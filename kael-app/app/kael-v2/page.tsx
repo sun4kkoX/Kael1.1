@@ -137,7 +137,42 @@ export default function KaelV2Preview() {
             <section className={"hero"}>
               <div className={"heroText"}><div className={"heroEyebrow"}><i /> KAEL INSIGHT <span>· PRÉVIA</span></div><h2>Os dados ganham<br /><em>uma nova perspectiva.</em></h2><p>A KAEL organiza sinais, revela relações e apresenta o que merece sua atenção. Aqui, a experiência está ilustrada com dados de demonstração.</p><button type="button" onClick={() => setChatOpen(true)}>Conversar com a KAEL <ChevronRight size={16} /></button></div>
               <div className={"orbit"} aria-hidden="true"><div className={"ringOne"} /><div className={"ringTwo"} /><div className={"ringThree"} /><div className={"core"}>K<i /></div><small>LEITURA CONTEXTUAL</small><b>DADOS · PADRÕES · DECISÕES</b></div>
-              <div className={"heroFoot"}><span><i /> AMOSTRA ILUSTRATIVA</span><span>INTERFACE V2</span></div>
+              
+<div className="heroNetwork" aria-hidden="true">
+  <svg viewBox="0 0 520 280" focusable="false">
+    <defs>
+      <linearGradient id="kaelNetworkStroke">
+        <stop offset="0%" stopColor="#8fac52" stopOpacity=".1"/>
+        <stop offset="50%" stopColor="#c5ed76"/>
+        <stop offset="100%" stopColor="#d9ffad" stopOpacity=".2"/>
+      </linearGradient>
+    </defs>
+    <g className="kaelNetworkLinks" fill="none" stroke="#d5f395" strokeWidth={2.4} strokeOpacity={1} strokeLinecap="round">
+      <path d="M65 82 L155 43 L265 87 L390 43 L455 112"/>
+      <path d="M65 82 L125 181 L265 137 L390 203 L455 112"/>
+      <path d="M155 43 L265 137 L390 43"/>
+      <path d="M125 181 L230 238 L390 203"/>
+      <path d="M265 87 L265 137 L230 238"/>
+      <path d="M265 137 L455 112"/>
+    </g>
+    <g>
+      <circle className="kaelNetworkRing" cx="265" cy="137" r="43"/>
+      <circle className="kaelNetworkRing ringSecond" cx="265" cy="137" r="61"/>
+      <circle className="kaelNetworkPulse" cx="265" cy="137" r="20"/>
+    </g>
+    <g>
+      <circle className="kaelNetworkNode" cx="65" cy="82" r="5"/>
+      <circle className="kaelNetworkNode" cx="155" cy="43" r="4"/>
+      <circle className="kaelNetworkNode" cx="390" cy="43" r="5"/>
+      <circle className="kaelNetworkNode" cx="455" cy="112" r="5"/>
+      <circle className="kaelNetworkNode" cx="390" cy="203" r="5"/>
+      <circle className="kaelNetworkNode" cx="230" cy="238" r="4"/>
+      <circle className="kaelNetworkNode" cx="125" cy="181" r="5"/>
+      <circle className="kaelNetworkCore" cx="265" cy="137" r="9"/>
+    </g>
+  </svg>
+</div>
+<div className={"heroFoot"}><span><i /> AMOSTRA ILUSTRATIVA</span><span>INTERFACE V2</span></div>
             </section>
 
             <div className={"sectionTitle"}><div><small>01 / INDICADORES</small><h2>Estado da operação</h2></div><span className={"sample"}>DADOS DE EXEMPLO</span></div>
