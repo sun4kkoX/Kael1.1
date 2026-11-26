@@ -3,7 +3,7 @@
 import { useLayoutEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Activity, ArrowUpRight, Bell, CalendarDays, Check, ChevronDown, ChevronRight,
-  Database, Download, FileSpreadsheet, LayoutDashboard, MessageCircle, MoreHorizontal,
+  Database, Download, FileSpreadsheet, LayoutDashboard, Menu, MessageCircle, MoreHorizontal,
   Search, Send, ShieldCheck, Sparkles, Table2, TrendingUp, X, Zap, Moon, Sun,
 } from "lucide-react";
 import {
@@ -58,6 +58,7 @@ function exportCsv(rows: typeof sourceRows) {
 
 export default function KaelV2Preview() {
   const [section, setSection] = useState<Section>("overview");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
 
   useLayoutEffect(() => {
@@ -101,7 +102,23 @@ export default function KaelV2Preview() {
 
   return (
     <main className="kael-v2-root shell" data-theme={theme}>
-      <aside className={"sidebar"}>
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          className="mobileMenuBackdrop"
+          aria-label="Fechar menu"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+      <aside className={mobileMenuOpen ? "sidebar mobileSidebarOpen" : "sidebar"}>
+<div className="mobileSidebarHeader">
+  <span>NAVEGAÇÃO</span>
+  <button type="button" className="mobileSidebarClose"
+    aria-label="Fechar menu" onClick={() => setMobileMenuOpen(false)}>
+    <X size={19} />
+  </button>
+</div>
+
         <div className={"brand"}>
           <div className={"brandMark"}>K<i /></div>
           <div><strong>KAEL<span>1.1</span></strong><small>INTELIGÊNCIA OPERACIONAL</small></div>
@@ -110,7 +127,7 @@ export default function KaelV2Preview() {
         <div className={"navCaption"}>MENU PRINCIPAL</div>
         <nav className={"nav"} aria-label="Navegação principal">
           {([ ["overview", "Visão geral", LayoutDashboard], ["sheets", "Planilhas inteligentes", Table2], ["results", "Resultados", TrendingUp] ] as const).map(([id, label, Icon]) => (
-            <button type="button" key={id} className={section === id ? "navActive" : "navItem"} onClick={() => setSection(id)}>
+            <button type="button" key={id} className={section === id ? "navActive" : "navItem"} onClick={() => { setSection(id); setMobileMenuOpen(false); }}>
               <Icon size={18} /><span>{label}</span>{section === id && <i />}
             </button>
           ))}
@@ -123,6 +140,12 @@ export default function KaelV2Preview() {
 
       <div className={"main"}>
         <header className={"topbar"}>
+<button type="button" className="mobileMenuToggle"
+  aria-label="Abrir menu" aria-expanded={mobileMenuOpen}
+  onClick={() => setMobileMenuOpen(true)}>
+  <Menu size={20} />
+</button>
+
           <div className={"crumb"}><span>KAEL</span><ChevronRight size={14} /><strong>{title}</strong></div>
           <div className={"topActions"}><span className={"demo"}><i /> MODO DEMONSTRAÇÃO</span><button type="button" className={"themeToggle"} onClick={toggleTheme} aria-label={theme === "light" ? "Ativar modo escuro" : "Ativar modo claro"} aria-pressed={theme === "dark"} title={theme === "light" ? "Ativar modo escuro" : "Ativar modo claro"}>{theme === "light" ? <Moon size={15} /> : <Sun size={15} />}<span>{theme === "light" ? "Modo escuro" : "Modo claro"}</span></button><button type="button" className={"iconBtn"} aria-label="Conversar com a KAEL" onClick={() => setChatOpen(true)}><MessageCircle size={18} /></button><button type="button" className={"iconBtn"} aria-label="Notificações demonstrativas" onClick={() => setChatOpen(true)}><Bell size={18} /></button><span className={"avatar"}>K</span></div>
         </header>

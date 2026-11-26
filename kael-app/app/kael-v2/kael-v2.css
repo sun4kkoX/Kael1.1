@@ -1207,3 +1207,162 @@ html[data-kael-theme="dark"] .kael-v2-root .metric:hover {
     animation: none !important;
   }
 }
+
+/* KAEL 1.1 — MOBILE DRAWER */
+
+/* KAEL 1.1 — MOBILE DRAWER */
+.kael-v2-root .mobileMenuToggle,
+.kael-v2-root .mobileSidebarHeader,
+.kael-v2-root .mobileMenuBackdrop {
+  display: none;
+}
+
+@media (max-width:760px) {
+  .kael-v2-root .mobileMenuToggle {
+    display: inline-flex;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #dfe7d3;
+    border-radius: 11px;
+    color: #40552d;
+    background: #fff;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .kael-v2-root .topbar {
+    gap: 9px;
+  }
+
+  .kael-v2-root .crumb {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .kael-v2-root .sidebar {
+    position: fixed !important;
+    inset: 0 auto 0 0 !important;
+    z-index: 1002 !important;
+    width: min(310px, 86vw) !important;
+    max-width: 86vw;
+    height: 100dvh !important;
+    max-height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 15px 15px calc(22px + env(safe-area-inset-bottom)) !important;
+    border-radius: 0 19px 19px 0 !important;
+    background: #f9fbf6;
+    box-shadow: 18px 0 55px rgba(13,25,13,.2);
+    transform: translateX(-110%);
+    transition: transform .28s cubic-bezier(.2,.75,.25,1);
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .kael-v2-root .sidebar.mobileSidebarOpen {
+    transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .kael-v2-root .mobileSidebarHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 42px;
+    margin-bottom: 10px;
+    color: #89947e;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .13em;
+  }
+
+  .kael-v2-root .mobileSidebarClose {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid #e1e8d8;
+    border-radius: 10px;
+    color: #415331;
+    background: #fff;
+    cursor: pointer;
+  }
+
+  .kael-v2-root .sidebar .workspace {
+    display: flex !important;
+  }
+
+  .kael-v2-root .sidebar .navCaption {
+    display: block !important;
+  }
+
+  .kael-v2-root .sidebar .sidebarSpacer {
+    display: block !important;
+    flex: 1 0 18px;
+  }
+
+  .kael-v2-root .sidebar .integrity,
+  .kael-v2-root .sidebar .utility,
+  .kael-v2-root .sidebar .profile {
+    display: flex !important;
+  }
+
+  .kael-v2-root .sidebar .nav {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .kael-v2-root .sidebar .nav button {
+    min-height: 46px;
+    touch-action: manipulation;
+  }
+
+  .kael-v2-root .mobileMenuBackdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1001;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    padding: 0;
+    background: rgba(8,15,9,.53);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    cursor: pointer;
+  }
+}
+
+@media (max-width:760px) {
+  html[data-kael-theme="dark"] .kael-v2-root .mobileMenuToggle,
+  html[data-kael-theme="dark"] .kael-v2-root .mobileSidebarClose {
+    border-color: #35452e;
+    color: #d6e9b4;
+    background: #1b271b;
+  }
+
+  html[data-kael-theme="dark"] .kael-v2-root .sidebar {
+    background: #111a12;
+  }
+
+  html[data-kael-theme="dark"] .kael-v2-root .mobileSidebarHeader {
+    color: #aab89c;
+  }
+
+  html[data-kael-theme="dark"] .kael-v2-root .mobileMenuBackdrop {
+    background: rgba(0,0,0,.67);
+  }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .kael-v2-root .sidebar {
+    transition: none !important;
+  }
+}
