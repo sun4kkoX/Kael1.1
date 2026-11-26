@@ -1366,3 +1366,159 @@ html[data-kael-theme="dark"] .kael-v2-root .metric:hover {
     transition: none !important;
   }
 }
+
+/* KAEL 1.1 — MOBILE KPI LAYOUT */
+
+/* KAEL 1.1 — MOBILE KPI LAYOUT */
+@media (max-width:760px) {
+  .kael-v2-root .metrics {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .kael-v2-root .metric {
+    min-width: 0;
+    min-height: 145px;
+    padding: 13px 12px;
+    border-radius: 15px;
+  }
+
+  .kael-v2-root .metricHead {
+    min-width: 0;
+    min-height: 34px;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 8px;
+    line-height: 1.4;
+  }
+
+  .kael-v2-root .metricHead > span {
+    flex: 0 0 27px;
+    width: 27px;
+    height: 27px;
+  }
+
+  .kael-v2-root .metric > strong {
+    display: block;
+    margin-top: 7px;
+    font-size: clamp(22px,6.2vw,28px);
+    line-height: 1.05;
+    white-space: nowrap;
+  }
+
+  .kael-v2-root .metric > small {
+    display: block;
+    margin-top: 6px;
+    font-size: 7px;
+    line-height: 1.45;
+  }
+
+  .kael-v2-root .spark {
+    right: 11px;
+    bottom: 9px;
+    max-width: 42%;
+    height: 23px;
+  }
+
+  .kael-v2-root .progress {
+    margin-top: 12px;
+    height: 5px;
+  }
+}
+
+@media (max-width:380px) {
+  .kael-v2-root .metrics {
+    gap: 8px;
+  }
+
+  .kael-v2-root .metric {
+    min-height: 139px;
+    padding: 11px 10px;
+  }
+
+  .kael-v2-root .metricHead {
+    font-size: 7px;
+  }
+
+  .kael-v2-root .metric > strong {
+    font-size: 22px;
+  }
+
+  .kael-v2-root .metricHead > span {
+    flex-basis: 24px;
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* KAEL 1.1 — MOBILE CHART EXPERIENCE */
+
+/* KAEL 1.1 — MOBILE CHART EXPERIENCE */
+@media(max-width:760px) {
+  .kael-v2-root .chart {
+    width:100%;
+    min-width:0;
+    height:220px;
+    margin-top:12px;
+  }
+
+  .kael-v2-root .chart .recharts-responsive-container {
+    min-width:0;
+    max-width:100%;
+  }
+
+  .kael-v2-root .ranges {
+    display:flex;
+    flex-wrap:nowrap;
+    gap:4px;
+    max-width:100%;
+    padding:4px;
+  }
+
+  .kael-v2-root .ranges button {
+    flex:1 1 0;
+    min-width:54px;
+    min-height:38px;
+    padding:8px 10px;
+    border-radius:8px;
+    font-size:10px;
+    touch-action:manipulation;
+    transition:background .2s ease, transform .2s ease;
+  }
+
+  .kael-v2-root .ranges button.rangeActive {
+    box-shadow:0 3px 10px rgba(120,155,60,.15);
+  }
+
+  .kael-v2-root .ranges button:active {
+    transform:scale(.96);
+  }
+
+  .kael-v2-root .chartFoot {
+    padding-top:11px;
+    line-height:1.5;
+  }
+}
+
+@media(max-width:390px) {
+  .kael-v2-root .chart {
+    height:205px;
+  }
+
+  .kael-v2-root .ranges {
+    gap:2px;
+  }
+
+  .kael-v2-root .ranges button {
+    min-width:0;
+    padding:7px 6px;
+    font-size:9px;
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .kael-v2-root .ranges button {
+    transition:none;
+  }
+}
