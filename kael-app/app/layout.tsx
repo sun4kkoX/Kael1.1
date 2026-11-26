@@ -30,7 +30,12 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" className={geistSans.variable}>
+    <html lang="pt-BR" className={geistSans.variable} suppressHydrationWarning>
+      <head>
+        <script id="kael-theme-init" dangerouslySetInnerHTML={{__html: `(function(){try{if(window.localStorage.getItem("kael-v2-theme")==="dark"){document.documentElement.setAttribute("data-kael-theme","dark");}}catch(e){}})();`}} />
+        <style id="kael-theme-prepaint">{`html[data-kael-theme="dark"],html[data-kael-theme="dark"] body{background:#0c130d!important;color-scheme:dark!important}`}</style>
+      </head>
+
       <body>{children}</body>
     </html>
   );

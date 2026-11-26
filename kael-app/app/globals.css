@@ -692,3 +692,10 @@ transition-duration: 0.01ms !important;
 animation-duration: 0.01ms !important;
 }
 }
+
+/* KAEL - fundo escuro antes da pintura */
+html[data-kael-theme="dark"]:has(.kael-v2-root),
+html[data-kael-theme="dark"]:has(.kael-v2-root) body {
+  background-color: #0c130d !important;
+  color-scheme: dark;
+}
