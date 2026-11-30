@@ -1,0 +1,308 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  Mail,
+  ShieldCheck,
+  Sparkles,
+  UserRound,
+} from "lucide-react";
+import styles from "./login.module.css";
+
+type Mode = "login" | "register" | "recover";
+
+export default function LoginPage() {
+  const [mode, setMode] = useState<Mode>("login");
+  const [showPassword, setShowPassword] = useState(false);
+  const [feedback, setFeedback] = useState("");
+
+  function changeMode(nextMode: Mode) {
+    setMode(nextMode);
+    setFeedback("");
+    setShowPassword(false);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    setFeedback(
+      mode === "recover"
+        ? "A recuperação de senha será conectada ao sistema de autenticação."
+        : "A interface está pronta. A autenticação real será conectada ao backend na próxima etapa."
+    );
+  }
+
+  const isRegister = mode === "register";
+  const isRecover = mode === "recover";
+
+  return (
+    <main className={styles.page}>
+      <div className={styles.ambient} aria-hidden="true">
+        <div className={styles.glowOne} />
+        <div className={styles.glowTwo} />
+        <div className={styles.glassOrb} />
+        <div className={styles.lightLine} />
+      </div>
+
+      <header className={styles.topbar}>
+        <a href="/login" className={styles.brand} aria-label="KAEL início">
+          <span className={styles.brandSymbol}>K</span>
+          <span className={styles.brandText}>
+            <strong>KAEL</strong>
+            <small>INTELLIGENCE PLATFORM</small>
+          </span>
+        </a>
+
+        <span className={styles.topbarLabel}>
+          <span className={styles.onlineDot} />
+          AMBIENTE SEGURO
+        </span>
+      </header>
+
+      <section className={styles.layout}>
+        <div className={styles.presentation}>
+          <div className={styles.eyebrow}>
+            <Sparkles size={15} />
+            INTELIGÊNCIA PARA NEGÓCIOS
+          </div>
+
+          <h1>
+            Da informação
+            <br />
+            à <span>decisão.</span>
+          </h1>
+
+          <p className={styles.description}>
+            Uma nova forma de organizar dados, compreender resultados
+            e transformar informações em decisões empresariais.
+          </p>
+
+          <div className={styles.features}>
+            <div className={styles.feature}>
+              <span className={styles.featureIcon}>
+                <ShieldCheck size={19} />
+              </span>
+              <span>
+                <strong>Precisão em primeiro lugar</strong>
+                <small>Informações baseadas nos seus dados.</small>
+              </span>
+            </div>
+
+            <div className={styles.feature}>
+              <span className={styles.featureIcon}>
+                <Building2 size={19} />
+              </span>
+              <span>
+                <strong>Inteligência empresarial</strong>
+                <small>Organização, análise e visão operacional.</small>
+              </span>
+            </div>
+          </div>
+
+          <div className={styles.presentationFooter}>
+            <span className={styles.footerLine} />
+            <span>TECNOLOGIA • DADOS • DECISÕES</span>
+          </div>
+        </div>
+
+        <section className={styles.loginCard}>
+          <div className={styles.cardReflection} aria-hidden="true" />
+
+          <div className={styles.cardContent}>
+            <div className={styles.cardLogo}>
+              <span>K</span>
+            </div>
+
+            <div className={styles.cardHeading}>
+              <span className={styles.cardEyebrow}>
+                {isRecover ? "RECUPERAÇÃO DE ACESSO" : "BEM-VINDO À KAEL"}
+              </span>
+
+              <h2>
+                {isRecover
+                  ? "Recupere seu acesso"
+                  : isRegister
+                    ? "Crie sua conta"
+                    : "Acesse sua conta"}
+              </h2>
+
+              <p>
+                {isRecover
+                  ? "Informe seu e-mail para iniciar a recuperação."
+                  : isRegister
+                    ? "Comece a organizar a inteligência do seu negócio."
+                    : "Entre para continuar no seu ambiente de trabalho."}
+              </p>
+            </div>
+
+            <form className={styles.form} onSubmit={handleSubmit}>
+              {isRegister && (
+                <>
+                  <label className={styles.field}>
+                    <span>Nome completo</span>
+                    <div className={styles.inputWrap}>
+                      <UserRound size={18} />
+                      <input
+                        type="text"
+                        name="name"
+                        placeholder="Seu nome"
+                        autoComplete="name"
+                        required
+                      />
+                    </div>
+                  </label>
+
+                  <label className={styles.field}>
+                    <span>Empresa</span>
+                    <div className={styles.inputWrap}>
+                      <Building2 size={18} />
+                      <input
+                        type="text"
+                        name="company"
+                        placeholder="Nome da empresa"
+                        autoComplete="organization"
+                        required
+                      />
+                    </div>
+                  </label>
+                </>
+              )}
+
+              <label className={styles.field}>
+                <span>E-mail</span>
+                <div className={styles.inputWrap}>
+                  <Mail size={18} />
+                  <input
+                    type="email"
+                    name="email"
+                    placeholder="seu@email.com"
+                    autoComplete="email"
+                    required
+                  />
+                </div>
+              </label>
+
+              {!isRecover && (
+                <label className={styles.field}>
+                  <span>Senha</span>
+                  <div className={styles.inputWrap}>
+                    <LockKeyhole size={18} />
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      name="password"
+                      placeholder="Sua senha"
+                      autoComplete={isRegister ? "new-password" : "current-password"}
+                      minLength={8}
+                      required
+                    />
+                    <button
+                      type="button"
+                      className={styles.passwordToggle}
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                    >
+                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
+                </label>
+              )}
+
+              {!isRegister && !isRecover && (
+                <div className={styles.formOptions}>
+                  <label className={styles.remember}>
+                    <input type="checkbox" />
+                    <span>Manter conectado</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    className={styles.textButton}
+                    onClick={() => changeMode("recover")}
+                  >
+                    Esqueceu a senha?
+                  </button>
+                </div>
+              )}
+
+              <button type="submit" className={styles.submitButton}>
+                <span>
+                  {isRecover
+                    ? "Continuar"
+                    : isRegister
+                      ? "Criar minha conta"
+                      : "Entrar na KAEL"}
+                </span>
+                <ArrowRight size={19} />
+              </button>
+
+              {feedback && (
+                <p className={styles.feedback} role="status">
+                  {feedback}
+                </p>
+              )}
+            </form>
+
+            {!isRecover && (
+              <>
+                <div className={styles.separator}>
+                  <span />
+                  <small>OU CONTINUE COM</small>
+                  <span />
+                </div>
+
+                <button
+                  type="button"
+                  className={styles.googleButton}
+                  onClick={() =>
+                    setFeedback("O acesso com Google será conectado na etapa de autenticação.")
+                  }
+                >
+                  <span className={styles.googleMark}>G</span>
+                  Continuar com Google
+                </button>
+              </>
+            )}
+
+            <div className={styles.cardBottom}>
+              {isRecover ? (
+                <button
+                  type="button"
+                  className={styles.backButton}
+                  onClick={() => changeMode("login")}
+                >
+                  <ArrowLeft size={16} />
+                  Voltar para o login
+                </button>
+              ) : (
+                <p>
+                  {isRegister ? "Já possui uma conta?" : "Ainda não tem uma conta?"}
+                  <button
+                    type="button"
+                    className={styles.textButton}
+                    onClick={() => changeMode(isRegister ? "login" : "register")}
+                  >
+                    {isRegister ? "Entrar" : "Criar conta"}
+                  </button>
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <footer className={styles.pageFooter}>
+        <span>© 2026 KAEL INTELLIGENCE PLATFORM</span>
+        <span className={styles.footerSecurity}>
+          <ShieldCheck size={14} />
+          AMBIENTE PROTEGIDO
+        </span>
+      </footer>
+    </main>
+  );
+}

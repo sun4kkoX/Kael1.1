@@ -1,0 +1,861 @@
+.page {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 28px clamp(22px, 6vw, 92px) 20px;
+  color: #effaf3;
+  background:
+    radial-gradient(ellipse at 78% 42%, rgba(27, 113, 75, 0.23), transparent 38%),
+    radial-gradient(ellipse at 12% 5%, rgba(30, 92, 66, 0.2), transparent 34%),
+    linear-gradient(135deg, #050d0a 0%, #091710 48%, #06100c 100%);
+}
+
+.ambient {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.glowOne,
+.glowTwo,
+.glassOrb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(75px);
+}
+
+.glowOne {
+  top: 16%;
+  left: 35%;
+  width: 340px;
+  height: 340px;
+  background: rgba(24, 154, 91, 0.14);
+}
+
+.glowTwo {
+  right: -100px;
+  bottom: -150px;
+  width: 470px;
+  height: 470px;
+  background: rgba(17, 105, 69, 0.2);
+}
+
+.glassOrb {
+  top: 18%;
+  right: 13%;
+  width: 280px;
+  height: 280px;
+  border: 1px solid rgba(124, 238, 176, 0.08);
+  background: radial-gradient(circle at 34% 28%, rgba(95, 221, 151, 0.14), rgba(8, 37, 25, 0.02) 70%);
+  box-shadow: inset 0 0 70px rgba(83, 214, 143, 0.06), 0 0 100px rgba(33, 153, 94, 0.08);
+  filter: blur(1px);
+}
+
+.lightLine {
+  position: absolute;
+  top: 47%;
+  left: -15%;
+  width: 130%;
+  height: 1px;
+  transform: rotate(-16deg);
+  background: linear-gradient(90deg, transparent, rgba(93, 220, 151, 0.1), transparent);
+  filter: blur(2px);
+}
+
+.topbar,
+.brand,
+.topbarLabel,
+.layout,
+.presentation,
+.features,
+.feature,
+.featureIcon,
+.presentationFooter,
+.cardLogo,
+.inputWrap,
+.formOptions,
+.remember,
+.submitButton,
+.separator,
+.googleButton,
+.cardBottom,
+.backButton,
+.pageFooter,
+.footerSecurity {
+  display: flex;
+}
+
+.topbar {
+  position: relative;
+  z-index: 1;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand {
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.brandSymbol {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid rgba(134, 243, 187, 0.35);
+  border-radius: 14px;
+  color: #b8ffd6;
+  background: linear-gradient(145deg, rgba(43, 126, 84, 0.65), rgba(8, 34, 23, 0.75));
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.15), 0 0 30px rgba(52, 199, 123, 0.12);
+  font-size: 24px;
+  font-weight: 750;
+}
+
+.brandText {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.brandText strong {
+  font-size: 19px;
+  letter-spacing: 0.16em;
+}
+
+.brandText small,
+.topbarLabel,
+.eyebrow,
+.cardEyebrow,
+.presentationFooter,
+.pageFooter {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.brandText small {
+  color: #83a997;
+  font-size: 8px;
+}
+
+.topbarLabel {
+  align-items: center;
+  gap: 9px;
+  color: #9cb9a8;
+}
+
+.onlineDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #64e6a0;
+  box-shadow: 0 0 12px rgba(100, 230, 160, 0.8);
+}
+
+.layout {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  width: min(1120px, 100%);
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(45px, 8vw, 120px);
+  margin: 30px auto;
+}
+
+.presentation {
+  max-width: 510px;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  padding: 40px 0;
+}
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #75e5a6;
+}
+
+.presentation h1 {
+  margin: 27px 0 20px;
+  color: #f1faf4;
+  font-size: clamp(42px, 5.5vw, 68px);
+  font-weight: 580;
+  line-height: 1.06;
+  letter-spacing: -0.065em;
+}
+
+.presentation h1 span {
+  color: #7ce5a8;
+  text-shadow: 0 0 35px rgba(88, 220, 145, 0.2);
+}
+
+.description {
+  max-width: 440px;
+  margin: 0;
+  color: #a0b6a9;
+  font-size: 15px;
+  line-height: 1.85;
+}
+
+.features {
+  flex-direction: column;
+  gap: 21px;
+  margin-top: 44px;
+}
+
+.feature {
+  align-items: center;
+  gap: 14px;
+}
+
+.featureIcon {
+  width: 42px;
+  height: 42px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(126, 228, 169, 0.19);
+  border-radius: 13px;
+  color: #8cebb5;
+  background: rgba(29, 82, 55, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
+}
+
+.feature > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.feature strong {
+  color: #e1f1e7;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.feature small {
+  color: #829c8d;
+  font-size: 11px;
+}
+
+.presentationFooter {
+  align-items: center;
+  gap: 13px;
+  margin-top: 63px;
+  color: #668474;
+  font-size: 8px;
+}
+
+.footerLine {
+  width: 34px;
+  height: 1px;
+  background: #4c9f70;
+}
+
+.loginCard {
+  position: relative;
+  width: min(100%, 430px);
+  flex: 0 0 430px;
+  overflow: hidden;
+  border: 1px solid rgba(150, 231, 181, 0.22);
+  border-radius: 29px;
+  background:
+    linear-gradient(145deg, rgba(37, 91, 62, 0.53), rgba(10, 34, 24, 0.76) 48%, rgba(7, 25, 18, 0.72));
+  box-shadow:
+    0 35px 100px rgba(0, 0, 0, 0.43),
+    0 0 65px rgba(40, 175, 103, 0.08),
+    inset 0 1px 1px rgba(240, 255, 245, 0.16),
+    inset 0 -1px 1px rgba(128, 239, 172, 0.07);
+  backdrop-filter: blur(32px);
+  -webkit-backdrop-filter: blur(32px);
+  animation: cardEnter 850ms cubic-bezier(.2,.8,.2,1) both;
+}
+
+.cardReflection {
+  position: absolute;
+  top: -120px;
+  left: -60px;
+  width: 380px;
+  height: 220px;
+  transform: rotate(-16deg);
+  border-radius: 50%;
+  background: linear-gradient(100deg, transparent, rgba(171, 255, 204, 0.055), transparent);
+  filter: blur(18px);
+  pointer-events: none;
+}
+
+.cardContent {
+  position: relative;
+  padding: 35px 36px 29px;
+}
+
+.cardLogo {
+  width: 48px;
+  height: 48px;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 23px;
+  border: 1px solid rgba(138, 242, 181, 0.35);
+  border-radius: 15px;
+  color: #b7ffd4;
+  background: linear-gradient(145deg, rgba(55, 145, 94, 0.55), rgba(8, 43, 27, 0.75));
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.15), 0 0 35px rgba(69, 216, 132, 0.16);
+  font-size: 26px;
+  font-weight: 750;
+}
+
+.cardLogo span {
+  display: block;
+  transform: translateY(-1px);
+}
+
+.cardHeading {
+  text-align: center;
+}
+
+.cardEyebrow {
+  color: #81dca7;
+  font-size: 8px;
+}
+
+.cardHeading h2 {
+  margin: 10px 0 8px;
+  color: #f1fbf4;
+  font-size: 25px;
+  font-weight: 620;
+  letter-spacing: -0.04em;
+}
+
+.cardHeading p {
+  margin: 0;
+  color: #9cb5a6;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  margin-top: 29px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: #d6e8dc;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.inputWrap {
+  min-height: 49px;
+  align-items: center;
+  gap: 11px;
+  padding: 0 14px;
+  border: 1px solid rgba(155, 211, 176, 0.14);
+  border-radius: 12px;
+  color: #80b995;
+  background: rgba(3, 19, 12, 0.39);
+  box-shadow: inset 0 1px 5px rgba(0,0,0,.12);
+  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+
+.inputWrap:focus-within {
+  border-color: rgba(105, 226, 151, 0.58);
+  background: rgba(8, 39, 24, 0.58);
+  box-shadow: 0 0 0 3px rgba(74, 205, 127, 0.08);
+}
+
+.inputWrap input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  color: #effaf3;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+}
+
+.inputWrap input::placeholder {
+  color: #718c7c;
+}
+
+.passwordToggle {
+  display: grid;
+  flex: 0 0 auto;
+  padding: 3px;
+  place-items: center;
+  border: 0;
+  color: #8caa98;
+  background: transparent;
+  cursor: pointer;
+}
+
+.formOptions {
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: -2px;
+}
+
+.remember {
+  align-items: center;
+  gap: 8px;
+  color: #9db5a6;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.remember input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: #53cf8b;
+}
+
+.textButton,
+.backButton {
+  padding: 0;
+  border: 0;
+  color: #8ae8ad;
+  background: transparent;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.textButton:hover,
+.backButton:hover {
+  color: #c0f8d3;
+}
+
+.submitButton {
+  min-height: 49px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 3px;
+  border: 1px solid rgba(177, 255, 207, 0.33);
+  border-radius: 12px;
+  color: #f5fff8;
+  background: linear-gradient(105deg, #258853, #39b875 55%, #268e59);
+  box-shadow: 0 9px 28px rgba(34, 170, 96, 0.2), inset 0 1px 0 rgba(255,255,255,.2);
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: transform 180ms ease, filter 180ms ease, box-shadow 180ms ease;
+}
+
+.submitButton:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.1);
+  box-shadow: 0 12px 32px rgba(34, 170, 96, 0.3), inset 0 1px 0 rgba(255,255,255,.2);
+}
+
+.feedback {
+  margin: -3px 0 0;
+  color: #a6efbe;
+  font-size: 10px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.separator {
+  align-items: center;
+  gap: 12px;
+  margin: 23px 0 16px;
+}
+
+.separator span {
+  height: 1px;
+  flex: 1;
+  background: rgba(174, 220, 190, 0.13);
+}
+
+.separator small {
+  color: #789384;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+}
+
+.googleButton {
+  width: 100%;
+  min-height: 45px;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  border: 1px solid rgba(173, 222, 188, 0.17);
+  border-radius: 11px;
+  color: #e0eee5;
+  background: rgba(8, 28, 19, 0.42);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease;
+}
+
+.googleButton:hover {
+  border-color: rgba(133, 225, 165, 0.35);
+  background: rgba(28, 73, 48, 0.46);
+}
+
+.googleMark {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  color: #e5fff0;
+  background: linear-gradient(135deg, #4285f4, #34a853 55%, #fbbc05);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.cardBottom {
+  min-height: 31px;
+  align-items: end;
+  justify-content: center;
+  margin-top: 17px;
+  color: #92ab9b;
+  font-size: 10px;
+}
+
+.cardBottom p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.backButton {
+  align-items: center;
+  gap: 7px;
+}
+
+.pageFooter {
+  position: relative
+cd /workspaces/Kael1.1/kael-app && tail -n 15 app/login/login.module.css
+cd /workspaces/Kael1.1/kael-app && cat >> app/login/login.module.css <<'EOF'
+  gap: 6px;
+  margin: 0;
+}
+
+.backButton {
+  align-items: center;
+  gap: 7px;
+}
+
+.pageFooter {
+  position: relative;
+  z-index: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  color: #668272;
+  font-size: 8px;
+}
+
+.footerSecurity {
+  align-items: center;
+  gap: 7px;
+  color: #82a891;
+}
+
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(17px) scale(.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 900px) {
+  .page {
+    padding-right: 28px;
+    padding-left: 28px;
+  }
+
+  .layout {
+    justify-content: center;
+    gap: 35px;
+  }
+
+  .presentation {
+    max-width: 360px;
+  }
+
+  .presentation h1 {
+    font-size: clamp(39px, 5vw, 53px);
+  }
+
+  .loginCard {
+    flex-basis: 400px;
+    width: min(400px, 52%);
+  }
+
+  .cardContent {
+    padding: 30px 27px 25px;
+  }
+}
+
+@media (max-width: 700px) {
+  .page {
+    min-height: 100svh;
+    padding: 18px 17px 16px;
+  }
+
+  .topbarLabel {
+    font-size: 7px;
+  }
+
+  .brandSymbol {
+    width: 39px;
+    height: 39px;
+  }
+
+  .brandText strong {
+    font-size: 16px;
+  }
+
+  .brandText small {
+    font-size: 7px;
+  }
+
+  .layout {
+    flex-direction: column;
+    gap: 22px;
+    margin: 30px auto 24px;
+  }
+
+  .presentation {
+    width: 100%;
+    max-width: 430px;
+    padding: 5px 3px 0;
+  }
+
+  .presentation h1 {
+    margin: 15px 0 10px;
+    font-size: clamp(35px, 10vw, 47px);
+  }
+
+  .description {
+    max-width: 370px;
+    font-size: 12px;
+    line-height: 1.65;
+  }
+
+  .features,
+  .presentationFooter {
+    display: none;
+  }
+
+  .eyebrow {
+    font-size: 8px;
+  }
+
+  .loginCard {
+    width: 100%;
+    max-width: 430px;
+    flex: 0 0 auto;
+    border-radius: 25px;
+  }
+
+  .cardContent {
+    padding: 25px 23px 23px;
+  }
+
+  .cardLogo {
+    width: 42px;
+    height: 42px;
+    margin-bottom: 17px;
+    font-size: 23px;
+  }
+
+  .cardHeading h2 {
+    font-size: 23px;
+  }
+
+  .form {
+    margin-top: 23px;
+  }
+
+  .pageFooter {
+    font-size: 7px;
+    letter-spacing: 0.09em;
+  }
+}
+
+
+@media (max-width: 380px) {
+  .topbarLabel {
+    letter-spacing: 0.08em;
+  }
+
+  .cardContent {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+
+  .formOptions {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loginCard {
+    animation: none;
+  }
+
+  .submitButton,
+  .inputWrap,
+  .googleButton {
+    transition: none;
+  }
+}
+
+/* KAEL - BOLHAS DE FUNDO ANIMADAS */
+
+.glowOne {
+  animation: kael-glow-drift-one 27s ease-in-out infinite;
+}
+
+.glowTwo {
+  animation: kael-glow-drift-two 32s ease-in-out infinite;
+}
+
+.glassorb {
+  animation: kael-glass-drift 24s ease-in-out infinite;
+}
+
+.ambient::before,
+.ambient::after {
+  content: "";
+  position: absolute;
+  display: block;
+  border: 1px solid rgba(142, 244, 185, 0.16);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.ambient::before {
+  width: 150px;
+  height: 150px;
+  top: 62%;
+  left: 12%;
+  background: radial-gradient(
+    circle at 30% 25%,
+    rgba(137, 250, 184, 0.17),
+    rgba(20, 87, 54, 0.035) 70%
+  );
+  box-shadow: inset 0 0 35px rgba(105, 235, 155, 0.09),
+    0 0 45px rgba(56, 190, 112, 0.08);
+  animation: kael-bubble-float-one 26s ease-in-out infinite;
+}
+
+.ambient::after {
+  width: 85px;
+  height: 85px;
+  top: 17%;
+  right: 11%;
+  background: radial-gradient(
+    circle at 30% 25%,
+    rgba(160, 255, 197, 0.19),
+    rgba(16, 73, 46, 0.025) 70%
+  );
+  box-shadow: inset 0 0 25px rgba(105, 235, 155, 0.1),
+    0 0 35px rgba(56, 190, 112, 0.09);
+  animation: kael-bubble-float-two 21s ease-in-out infinite;
+}
+
+@keyframes kael-glow-drift-one {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(45px, -35px, 0) scale(1.12);
+  }
+}
+
+@keyframes kael-glow-drift-two {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-55px, 30px, 0) scale(1.1);
+  }
+}
+
+@keyframes kael-glass-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-25px, 40px, 0) scale(1.08);
+  }
+}
+
+@keyframes kael-bubble-float-one {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(35px, -65px, 0);
+  }
+}
+
+@keyframes kael-bubble-float-two {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-30px, 55px, 0);
+  }
+}
+
+/* REFLEXO ESMERALDA RESPIRANDO */
+
+.lightLine {
+  animation: kael-light-breathe 18s ease-in-out infinite;
+}
+
+@keyframes kael-light-breathe {
+  0%, 100% {
+    opacity: 0.35;
+    filter: blur(2px);
+  }
+  50% {
+    opacity: 0.9;
+    filter: blur(5px);
+  }
+}
+
+/* ACESSIBILIDADE */
+
+@media (prefers-reduced-motion: reduce) {
+  .glowOne,
+  .glowTwo,
+  .glassorb,
+  .lightLine,
+  .ambient::before,
+  .ambient::after {
+    animation: none !important;
+    transform: none !important;
+  }
+}
