@@ -547,19 +547,6 @@
 }
 
 .pageFooter {
-  position: relative
-cd /workspaces/Kael1.1/kael-app && tail -n 15 app/login/login.module.css
-cd /workspaces/Kael1.1/kael-app && cat >> app/login/login.module.css <<'EOF'
-  gap: 6px;
-  margin: 0;
-}
-
-.backButton {
-  align-items: center;
-  gap: 7px;
-}
-
-.pageFooter {
   position: relative;
   z-index: 1;
   align-items: center;
