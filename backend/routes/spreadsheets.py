@@ -1,7 +1,12 @@
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
+from analysis_service import analyze_table
 from auth import require_authenticated_user
-from spreadsheet_service import MAX_FILE_SIZE, read_spreadsheet
+from spreadsheet_service import (
+    MAX_FILE_SIZE,
+    read_spreadsheet,
+    read_spreadsheet_for_analysis,
+)
 
 router = APIRouter(
     prefix="/api/spreadsheets",
@@ -9,27 +14,75 @@ router = APIRouter(
 )
 
 
-@router.post("/import")
-async def import_spreadsheet(
-    file: UploadFile = File(...),
-    _current_user: dict = Depends(require_authenticated_user),
-):
+async def read_upload(file: UploadFile):
     if not file.filename:
         raise HTTPException(
             status_code=400,
             detail="Selecione um arquivo.",
         )
 
-    try:
-        content = await file.read(MAX_FILE_SIZE + 1)
+    content = await file.read(MAX_FILE_SIZE + 1)
 
-        if len(content) > MAX_FILE_SIZE:
-            raise HTTPException(
-                status_code=413,
-                detail="O arquivo ultrapassa o limite de 10 MB.",
+    if len(content) > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail="O arquivo ultrapassa o limite de 10 MB.",
+        )
+
+    return file.filename, content
+
+
+@router.post("/import")
+async def import_spreadsheet(
+    file: UploadFile = File(...),
+    _current_user: dict = Depends(require_authenticated_user),
+):
+    try:
+        filename, content = await read_upload(file)
+        return read_spreadsheet(filename, content)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error),
+        ) from error
+
+    finally:
+        await file.close()
+
+
+@router.post("/analyze")
+async def analyze_spreadsheet(
+    file: UploadFile = File(...),
+    _current_user: dict = Depends(require_authenticated_user),
+):
+    try:
+        filename, content = await read_upload(file)
+
+        spreadsheet = read_spreadsheet_for_analysis(
+            filename,
+            content,
+        )
+
+        analyzed_sheets = []
+
+        for sheet in spreadsheet["sheets"]:
+            result = analyze_table(
+                sheet["columns"],
+                sheet["rows"],
             )
 
-        return read_spreadsheet(file.filename, content)
+            analyzed_sheets.append({
+                "name": sheet["name"],
+                **result,
+            })
+
+        return {
+            "filename": spreadsheet["filename"],
+            "format": spreadsheet["format"],
+            "sheet_count": len(analyzed_sheets),
+            "sheets": analyzed_sheets,
+        }
 
     except ValueError as error:
         raise HTTPException(

@@ -21,16 +21,23 @@ def _json_value(value):
     if hasattr(value, "item"):
         value = value.item()
 
-    if isinstance(value, float):
-        if not pd.notna(value):
-            return None
+    if isinstance(value, float) and not pd.notna(value):
+        return None
 
     return value if isinstance(
         value, (str, int, float, bool, type(None))
     ) else str(value)
 
 
-def _build_sheet(name: str, frame: pd.DataFrame) -> dict:
+def _clean_columns(frame):
+    return [
+        str(column).strip() if str(column).strip()
+        else f"Coluna {index + 1}"
+        for index, column in enumerate(frame.columns)
+    ]
+
+
+def _validate_frame(name, frame):
     if frame.shape[0] > MAX_ROWS:
         raise ValueError(
             f"A aba '{name}' ultrapassa o limite de {MAX_ROWS} linhas."
@@ -44,30 +51,8 @@ def _build_sheet(name: str, frame: pd.DataFrame) -> dict:
             f"A aba '{name}' ultrapassa o limite de {MAX_COLUMNS} colunas."
         )
 
-    columns = [
-        str(column).strip() if str(column).strip()
-        else f"Coluna {index + 1}"
-        for index, column in enumerate(frame.columns)
-    ]
 
-    preview = [
-        [_json_value(value) for value in row]
-        for row in frame.head(MAX_PREVIEW_ROWS).itertuples(
-            index=False, name=None
-        )
-    ]
-
-    return {
-        "name": name,
-        "columns": columns,
-        "row_count": int(len(frame)),
-        "column_count": int(len(columns)),
-        "preview": preview,
-        "preview_truncated": len(frame) > MAX_PREVIEW_ROWS,
-    }
-
-
-def read_spreadsheet(filename: str, content: bytes) -> dict:
+def _load_frames(filename, content):
     if not content:
         raise ValueError("O arquivo está vazio.")
 
@@ -81,11 +66,11 @@ def read_spreadsheet(filename: str, content: bytes) -> dict:
             "Formato não suportado. Envie um arquivo XLSX ou CSV."
         )
 
-    sheets = []
+    frames = []
 
     try:
         if extension == ".csv":
-            frame = None
+            decode_error = None
 
             for encoding in ("utf-8-sig", "cp1252"):
                 try:
@@ -97,14 +82,15 @@ def read_spreadsheet(filename: str, content: bytes) -> dict:
                         dtype=object,
                         nrows=MAX_ROWS + 1,
                     )
+                    frames.append(("Dados", frame))
                     break
-                except UnicodeDecodeError:
-                    continue
+                except UnicodeDecodeError as error:
+                    decode_error = error
 
-            if frame is None:
-                raise ValueError("Não foi possível decodificar o CSV.")
-
-            sheets.append(_build_sheet("Dados", frame))
+            if not frames:
+                raise ValueError(
+                    "Não foi possível decodificar o CSV."
+                ) from decode_error
 
         else:
             workbook = pd.ExcelFile(
@@ -124,7 +110,7 @@ def read_spreadsheet(filename: str, content: bytes) -> dict:
                     dtype=object,
                     nrows=MAX_ROWS + 1,
                 )
-                sheets.append(_build_sheet(sheet_name, frame))
+                frames.append((sheet_name, frame))
 
     except ValueError:
         raise
@@ -134,12 +120,67 @@ def read_spreadsheet(filename: str, content: bytes) -> dict:
             "Verifique se o arquivo está íntegro."
         ) from error
 
-    if not sheets:
+    if not frames:
         raise ValueError("Nenhuma aba foi encontrada no arquivo.")
 
+    for name, frame in frames:
+        _validate_frame(name, frame)
+
+    return Path(filename).name, extension.lstrip("."), frames
+
+
+def read_spreadsheet(filename, content):
+    safe_name, file_format, frames = _load_frames(filename, content)
+    sheets = []
+
+    for name, frame in frames:
+        columns = _clean_columns(frame)
+
+        preview = [
+            [_json_value(value) for value in row]
+            for row in frame.head(MAX_PREVIEW_ROWS).itertuples(
+                index=False, name=None
+            )
+        ]
+
+        sheets.append({
+            "name": name,
+            "columns": columns,
+            "row_count": int(len(frame)),
+            "column_count": len(columns),
+            "preview": preview,
+            "preview_truncated": len(frame) > MAX_PREVIEW_ROWS,
+        })
+
     return {
-        "filename": Path(filename).name,
-        "format": extension.lstrip("."),
+        "filename": safe_name,
+        "format": file_format,
         "sheet_count": len(sheets),
+        "sheets": sheets,
+    }
+
+
+def read_spreadsheet_for_analysis(filename, content):
+    safe_name, file_format, frames = _load_frames(filename, content)
+    sheets = []
+
+    for name, frame in frames:
+        columns = _clean_columns(frame)
+
+        rows = [
+            [_json_value(value) for value in row]
+            for row in frame.itertuples(index=False, name=None)
+        ]
+
+        sheets.append({
+            "name": name,
+            "columns": columns,
+            "rows": rows,
+            "row_count": len(rows),
+        })
+
+    return {
+        "filename": safe_name,
+        "format": file_format,
         "sheets": sheets,
     }
