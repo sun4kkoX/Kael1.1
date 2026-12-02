@@ -8,6 +8,7 @@ import settings
 from auth import require_authenticated_user
 from gemini_service import SpreadsheetPlan, create_spreadsheet_plan
 from routes.spreadsheets import router as spreadsheets_router
+from routes.pdfs import router as pdfs_router
 
 logger = getLogger("kael.api")
 
@@ -18,6 +19,7 @@ app = FastAPI(
 )
 
 app.include_router(spreadsheets_router)
+app.include_router(pdfs_router)
 
 app.add_middleware(
     CORSMiddleware,
