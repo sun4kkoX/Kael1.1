@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from analysis_service import analyze_table
 from auth import require_authenticated_user
+from insights_service import generate_insights
 from spreadsheet_service import (
     MAX_FILE_SIZE,
     read_spreadsheet,
@@ -72,9 +73,12 @@ async def analyze_spreadsheet(
                 sheet["rows"],
             )
 
+            insights = generate_insights(result)
+
             analyzed_sheets.append({
                 "name": sheet["name"],
                 **result,
+                "insights": insights,
             })
 
         return {
