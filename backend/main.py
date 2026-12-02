@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 import settings
 from auth import require_authenticated_user
 from gemini_service import SpreadsheetPlan, create_spreadsheet_plan
+from routes.spreadsheets import router as spreadsheets_router
 
 logger = getLogger("kael.api")
 
@@ -15,6 +16,8 @@ app = FastAPI(
     description="Backend inteligente da plataforma KAEL",
     version="0.1.0",
 )
+
+app.include_router(spreadsheets_router)
 
 app.add_middleware(
     CORSMiddleware,
