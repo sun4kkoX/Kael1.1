@@ -23,9 +23,8 @@ background: var(--background);
 body {
 min-height: 100vh;
 margin: 0;
-background:
-radial-gradient(ellipse at 78% -15%, rgba(36, 116, 81, 0.19), transparent 38%),
-var(--background);
+background: linear-gradient(rgba(3,10,7,.25),rgba(3,10,7,.35)), url("/images/kael-background.jpg") center / cover no-repeat fixed;
+
 color: var(--foreground);
 font-family: Arial, Helvetica, sans-serif;
 }

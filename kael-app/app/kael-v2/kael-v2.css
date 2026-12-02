@@ -4,7 +4,7 @@ min-height:100vh;
 display:grid;
 grid-template-columns:250px minmax(0,1fr);
 color:var(--ink);
-background:#f4f6f2;
+background: linear-gradient(rgba(3,10,7,.25),rgba(3,10,7,.35)), url("/images/kael-background.jpg") center / cover no-repeat fixed;
 font-family:Arial,Helvetica,sans-serif;
 letter-spacing:-.01em}.kael-v2-root.shell *{box-sizing:border-box}.kael-v2-root .sidebar{position:sticky;
 top:0;
@@ -1520,5 +1520,156 @@ html[data-kael-theme="dark"] .kael-v2-root .metric:hover {
 @media(prefers-reduced-motion:reduce) {
   .kael-v2-root .ranges button {
     transition:none;
+  }
+}
+
+
+/* KAEL 1.1 — MICROINTERACTIONS */
+.kael-v2-root button:not(.mobileMenuBackdrop) {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.kael-v2-root button:active:not(:disabled):not(.mobileMenuBackdrop) {
+  transform: scale(.975);
+}
+.kael-v2-root button:focus-visible {
+  outline: 2px solid #9fc765;
+  outline-offset: 3px;
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .kael-v2-root button:hover {
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+}
+@media (max-width:760px) {
+  .kael-v2-root .navItem,
+  .kael-v2-root .navActive,
+  .kael-v2-root .cateButton,
+  .kael-v2-root .utility,
+  .kael-v2-root .linkButton {
+    min-height: 40px;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  .kael-v2-root button {
+    transition: none !important;
+  }
+  .kael-v2-root button:active {
+    transform: none !important;
+  }
+}
+
+/* KAEL DARK EMERALD GLASS — REPAIR */
+.kael-v2-root.shell {
+  color: #eaf7ef;
+  background-color: #06110c;
+  background-image:
+    linear-gradient(rgba(3,12,8,.30), rgba(3,12,8,.42)),
+    url("/images/kael-background.jpg");
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+.kael-v2-root .main,
+.kael-v2-root .content {
+  background: transparent;
+}
+
+.kael-v2-root .sidebar,
+.kael-v2-root .topbar {
+  background: rgba(5,16,12,.66);
+  border-color: rgba(112,220,160,.18);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+
+.kael-v2-root .workspace,
+.kael-v2-root .integrity,
+.kael-v2-root .profile {
+  background: rgba(12,35,24,.48);
+  border-color: rgba(112,220,160,.20);
+  color: #e3f5e9;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.kael-v2-root .hero {
+  background: linear-gradient(125deg,rgba(5,25,16,.72),rgba(8,35,23,.48));
+  border: 1px solid rgba(112,220,160,.27);
+  box-shadow: 0 18px 55px rgba(0,0,0,.28), inset 0 1px rgba(255,255,255,.12);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.kael-v2-root .metric,
+.kael-v2-root .panel,
+.kael-v2-root .activityPanel {
+  color: #eaf7ef;
+  background: rgba(5,19,13,.64);
+  border: 1px solid rgba(112,220,160,.20);
+  box-shadow: 0 14px 38px rgba(0,0,0,.22), inset 0 1px rgba(255,255,255,.10);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.kael-v2-root .metric:hover {
+  border-color: rgba(112,240,170,.48);
+  box-shadow: 0 16px 42px rgba(0,0,0,.3), 0 0 20px rgba(55,190,115,.09);
+}
+
+.kael-v2-root .metricHead,
+.kael-v2-root .metric > strong,
+.kael-v2-root .metric > small,
+.kael-v2-root .panelHead h2,
+.kael-v2-root .panelHead p,
+.kael-v2-root .sectionTitle h2,
+.kael-v2-root .sectionTitle small,
+.kael-v2-root .legend,
+.kael-v2-root .disclaimer,
+.kael-v2-root .activityRow strong,
+.kael-v2-root .activityRow small,
+.kael-v2-root .profile strong,
+.kael-v2-root .workspace strong,
+.kael-v2-root .crumb {
+  color: #e3f2e8;
+}
+
+.kael-v2-root .metricHead span,
+.kael-v2-root .activityRow > span,
+.kael-v2-root .ranges,
+.kael-v2-root .ranges button.rangeActive {
+  background: rgba(49,133,85,.22);
+  border-color: rgba(112,220,160,.20);
+  color: #a6efc0;
+}
+
+.kael-v2-root .navItem,
+.kael-v2-root .utility,
+.kael-v2-root .profile small,
+.kael-v2-root .workspace small {
+  color: #b4cbbd;
+}
+
+.kael-v2-root .navActive {
+  color: #b5f5cb;
+  background: rgba(42,133,82,.28);
+  border: 1px solid rgba(112,220,160,.24);
+}
+
+.kael-v2-root .activityRow {
+  border-color: rgba(112,220,160,.13);
+}
+
+.kael-v2-root .recharts-cartesian-axis-tick-value,
+.kael-v2-root .recharts-legend-item-text {
+  fill: #b4cbbd;
+  color: #b4cbbd;
+}
+
+@media (max-width: 700px) {
+  .kael-v2-root.shell {
+    background-attachment: scroll;
   }
 }

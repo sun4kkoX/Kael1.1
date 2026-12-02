@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   Activity, ArrowUpRight, Bell, CalendarDays, Check, ChevronDown, ChevronRight,
   Database, Download, FileSpreadsheet, LayoutDashboard, Menu, MessageCircle, MoreHorizontal,
@@ -10,6 +10,7 @@ import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import "./kael-v2.css";
+import DocumentCreator from "./DocumentCreator";
 
 type Section = "overview" | "sheets" | "results";
 type Range = "7 dias" | "30 dias" | "90 dias";
@@ -56,28 +57,46 @@ function exportCsv(rows: typeof sourceRows) {
   URL.revokeObjectURL(url);
 }
 
+function subscribeToTheme(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener("kael-theme-change", onStoreChange);
+
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener("kael-theme-change", onStoreChange);
+  };
+}
+
+function getThemeSnapshot(): "light" | "dark" {
+  return window.localStorage.getItem("kael-v2-theme") === "dark"
+    ? "dark"
+    : "light";
+}
+
+function getThemeServerSnapshot(): "light" {
+  return "light";
+}
+
 export default function KaelV2Preview() {
   const [section, setSection] = useState<Section>("overview");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
-
-  useLayoutEffect(() => {
-    const savedTheme = window.localStorage.getItem("kael-v2-theme");
-    if (savedTheme === "light" || savedTheme === "dark") setTheme(savedTheme);
-  }, []);
+  const theme = useSyncExternalStore(
+    subscribeToTheme,
+    getThemeSnapshot,
+    getThemeServerSnapshot
+  );
 
   function toggleTheme() {
-    setTheme((current) => {
-      const next = current === "light" ? "dark" : "light";
-      window.localStorage.setItem("kael-v2-theme", next);
-      if (next === "dark") {
-        document.documentElement.setAttribute("data-kael-theme", "dark");
-      } else {
-        document.documentElement.removeAttribute("data-kael-theme");
-      }
+    const next = theme === "light" ? "dark" : "light";
+    window.localStorage.setItem("kael-v2-theme", next);
 
-      return next;
-    });
+    if (next === "dark") {
+      document.documentElement.setAttribute("data-kael-theme", "dark");
+    } else {
+      document.documentElement.removeAttribute("data-kael-theme");
+    }
+
+    window.dispatchEvent(new Event("kael-theme-change"));
   }
   const [range, setRange] = useState<Range>("7 dias");
   const [search, setSearch] = useState("");
@@ -225,9 +244,9 @@ export default function KaelV2Preview() {
             <section className={"activityPanel"}><div className={"panelHead"}><div><small>04 / HISTÓRICO</small><h2>Atividade recente</h2></div><button className={"linkButton"} type="button" onClick={() => setSection("sheets")}>Ver fontes demonstrativas <ChevronRight size={14} /></button></div><div className={"activityRow"}><span><FileSpreadsheet size={16} /></span><div><strong>Planilha de pedidos</strong><small>Exemplo de importação · Dados ilustrativos</small></div><time>09:42</time><b>DEMO</b></div><div className={"activityRow"}><span><ShieldCheck size={16} /></span><div><strong>Verificação de consistência</strong><small>Exemplo de validação · Não executada</small></div><time>09:18</time><b>DEMO</b></div><div className={"activityRow"}><span><TrendingUp size={16} /></span><div><strong>Resumo operacional</strong><small>Exemplo de relatório · Dados ilustrativos</small></div><time>Ontem</time><b>DEMO</b></div></section>
           </>}
 
-          {section === "sheets" && <section className={"sectionPage"}><div className={"headingRow"}><div><div className={"eyebrow"}><Table2 size={14} /> ORGANIZAÇÃO DE DADOS</div><h1>Seus dados, <em>em ordem.</em></h1><p>Uma visão estruturada das fontes e tabelas nesta demonstração.</p></div><button type="button" className={"exportButton"} onClick={() => exportCsv(rows)}><Download size={16} /> Exportar CSV</button></div><div className={"summaryCards"}><div><small>FONTES VISÍVEIS</small><strong>{String(rows.length).padStart(2, "0")}</strong><span>itens na amostra</span></div><div><small>ESTADO</small><strong>Demonstrativo</strong><span>nenhuma fonte conectada</span></div><div><small>INTEGRIDADE</small><strong>Não verificada</strong><span>aguardando dados reais</span></div></div><article className={"tablePanel"}><div className={"tableHead"}><div><h2>Fontes de dados</h2><p>Todos os registros abaixo são exemplos criados para esta prévia.</p></div><label className={"search"}><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar fonte ou categoria..." /><button type="button" onClick={() => setSearch("")} aria-label="Limpar busca"><X size={13} /></button></label></div><div className={"tableScroll"}><table><thead><tr><th>FONTE</th><th>CATEGORIA</th><th>REGISTROS</th><th>ATUALIZAÇÃO</th><th>ESTADO</th></tr></thead><tbody>{rows.map((row) => <tr key={row.name}><td><strong><Database size={14} /> {row.name}</strong></td><td>{row.type}</td><td>{row.records}</td><td>{row.updated}</td><td><span className={"status"}>DEMONSTRATIVO</span></td></tr>)}{rows.length === 0 && <tr><td colSpan={5} className={"noResults"}>Nenhuma fonte corresponde à busca.</td></tr>}</tbody></table></div><div className={"tableFoot"}>Exibindo {rows.length} de {sourceRows.length} registros demonstrativos · Exportação local CSV</div></article></section>}
+          {section === "sheets" && <DocumentCreator />}
 
-          {section === "results" && <section className={"sectionPage"}><div className={"headingRow"}><div><div className={"eyebrow"}><TrendingUp size={14} /> INTELIGÊNCIA E ANÁLISE</div><h1>Entenda o cenário.<br /><em>Escolha o próximo passo.</em></h1><p>Resultados de exemplo para apresentar como a KAEL organiza conclusões e contexto.</p></div><span className={"sample"}>DADOS ILUSTRATIVOS</span></div><div className={"resultCards"}><article><span><Activity size={18} /></span><small>VARIAÇÃO DO VOLUME</small><strong>+12,8%</strong><p>Variação presente apenas na amostra demonstrativa.</p></article><article><span><ShieldCheck size={18} /></span><small>QUALIDADE DOS DADOS</small><strong>98,4%</strong><p>Indicador ilustrativo; nenhuma validação real foi executada.</p></article><article><span><Database size={18} /></span><small>BASE DE ANÁLISE</small><strong>1.284</strong><p>Registros fictícios usados apenas na interface.</p></article></div><article className={"explanation"}><span><Sparkles size={20} /></span><div><small>COMO A KAEL DEVE TRABALHAR</small><h2>Conclusões sempre acompanhadas de contexto.</h2><p>Na versão conectada, cada resultado deverá indicar quais dados foram usados, qual período foi analisado, como o cálculo foi realizado e quais limitações existem. Esta prévia não executa análises reais.</p><button type="button" className={"linkButton"} onClick={() => setChatOpen(true)}>Conversar sobre esta experiência <ChevronRight size={14} /></button></div></article></section>}
+      {section === "results" && <section className={"sectionPage"}><div className={"headingRow"}><div><div className={"eyebrow"}><TrendingUp size={14} /> INTELIGÊNCIA E ANÁLISE</div><h1>Entenda o cenário.<br /><em>Escolha o próximo passo.</em></h1><p>Resultados de exemplo para apresentar como a KAEL organiza conclusões e contexto.</p></div><span className={"sample"}>DADOS ILUSTRATIVOS</span></div><div className={"resultCards"}><article><span><Activity size={18} /></span><small>VARIAÇÃO DO VOLUME</small><strong>+12,8%</strong><p>Variação presente apenas na amostra demonstrativa.</p></article><article><span><ShieldCheck size={18} /></span><small>QUALIDADE DOS DADOS</small><strong>98,4%</strong><p>Indicador ilustrativo; nenhuma validação real foi executada.</p></article><article><span><Database size={18} /></span><small>BASE DE ANÁLISE</small><strong>1.284</strong><p>Registros fictícios usados apenas na interface.</p></article></div><article className={"explanation"}><span><Sparkles size={20} /></span><div><small>COMO A KAEL DEVE TRABALHAR</small><h2>Conclusões sempre acompanhadas de contexto.</h2><p>Na versão conectada, cada resultado deverá indicar quais dados foram usados, qual período foi analisado, como o cálculo foi realizado e quais limitações existem. Esta prévia não executa análises reais.</p><button type="button" className={"linkButton"} onClick={() => setChatOpen(true)}>Conversar sobre esta experiência <ChevronRight size={14} /></button></div></article></section>}
 
           <footer className={"footer"}><strong>KAEL 1.1</strong><span>Inteligência operacional com precisão e rastreabilidade.</span><span>PRÉVIA V2 · DADOS DEMONSTRATIVOS</span></footer>
         </div>

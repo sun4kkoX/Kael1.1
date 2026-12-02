@@ -7,10 +7,7 @@
   overflow: hidden;
   padding: 28px clamp(22px, 6vw, 92px) 20px;
   color: #effaf3;
-  background:
-    radial-gradient(ellipse at 78% 42%, rgba(27, 113, 75, 0.23), transparent 38%),
-    radial-gradient(ellipse at 12% 5%, rgba(30, 92, 66, 0.2), transparent 34%),
-    linear-gradient(135deg, #050d0a 0%, #091710 48%, #06100c 100%);
+  background: linear-gradient(rgba(3,10,7,.25),rgba(3,10,7,.35)), url("/images/kael-background.jpg") center / cover no-repeat fixed;
 }
 
 .ambient {

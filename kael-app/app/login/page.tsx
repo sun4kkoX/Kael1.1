@@ -14,6 +14,7 @@ import {
   UserRound,
 } from "lucide-react";
 import styles from "./login.module.css";
+import { createClient } from "@/lib/supabase/client";
 
 type Mode = "login" | "register" | "recover";
 
@@ -21,6 +22,7 @@ export default function LoginPage() {
   const [mode, setMode] = useState<Mode>("login");
   const [showPassword, setShowPassword] = useState(false);
   const [feedback, setFeedback] = useState("");
+const [isSubmitting, setIsSubmitting] = useState(false);
 
   function changeMode(nextMode: Mode) {
     setMode(nextMode);
@@ -28,15 +30,76 @@ export default function LoginPage() {
     setShowPassword(false);
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
 
+async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+  if (isSubmitting) return;
+
+  const formData = new FormData(event.currentTarget);
+  const email = String(formData.get("email") ?? "").trim();
+  const password = String(formData.get("password") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  const company = String(formData.get("company") ?? "").trim();
+
+  setFeedback("");
+  setIsSubmitting(true);
+
+  try {
+    const supabase = createClient();
+
+    if (mode === "recover") {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth/callback?next=/update-password`,
+      });
+      if (error) throw error;
+      setFeedback("Se o e-mail estiver cadastrado, você receberá instruções de recuperação.");
+      return;
+    }
+
+    if (mode === "register") {
+      if (!name || !company || password.length < 8) {
+        setFeedback("Preencha seus dados e utilize uma senha com pelo menos 8 caracteres.");
+        return;
+      }
+
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { full_name: name, company },
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=/`,
+        },
+      });
+
+      if (error) throw error;
+      if (data.session) {
+        window.location.assign("/");
+        return;
+      }
+
+      setFeedback("Cadastro iniciado. Confira seu e-mail para confirmar a conta.");
+      return;
+    }
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) throw error;
+    window.location.assign("/");
+  } catch {
     setFeedback(
-      mode === "recover"
-        ? "A recuperação de senha será conectada ao sistema de autenticação."
-        : "A interface está pronta. A autenticação real será conectada ao backend na próxima etapa."
+      mode === "login"
+        ? "Não foi possível entrar. Confira seu e-mail e senha."
+        : mode === "register"
+          ? "Não foi possível criar a conta. Confira os dados e tente novamente."
+          : "Não foi possível iniciar a recuperação. Tente novamente."
     );
+  } finally {
+    setIsSubmitting(false);
   }
+}
 
   const isRegister = mode === "register";
   const isRecover = mode === "recover";

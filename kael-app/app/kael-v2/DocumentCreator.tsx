@@ -1,0 +1,492 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  FileSpreadsheet,
+  FileText,
+  Presentation,
+  Plus,
+  Trash2,
+  CheckCircle2,
+  Download,
+  Sparkles,
+} from "lucide-react";
+import * as XLSX from "xlsx";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
+import pptxgen from "pptxgenjs";
+import "./document-creator.css";
+
+type Sheet = {
+  id: string;
+  name: string;
+  columns: string[];
+  rows: string[][];
+};
+
+function makeSheet(name = "Planilha 1"): Sheet {
+  return {
+    id: `sheet-${Date.now()}-${Math.random()}`,
+    name,
+    columns: ["Empresa"],
+    rows: [[""]],
+  };
+}
+
+function safeFileName(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9-_]+/g, "-")
+    .replace(/^-|-$/g, "") || "documento-kael";
+}
+
+function extractCompanies(prompt: string): string[] {
+  const quoted = [
+    ...prompt.matchAll(/["'“”]([^"'“”]+)["'“”]/g),
+  ].map((match) => match[1].trim()).filter(Boolean);
+
+  if (quoted.length) return [...new Set(quoted)];
+
+  const match = prompt.match(/empresas?\s+(.+)/i);
+  if (!match) return [];
+
+  const phrase = match[1]
+    .split(/\s+com\s+(?:logo|a logo|identidade|cores)/i)[0]
+    .split(/[.;\n]/)[0]
+    .replace(/^(?:chamadas?|denominadas?)\s+/i, "")
+    .replace(/\s+e\s+/gi, ",");
+
+  return [...new Set(
+    phrase.split(",").map((item) => item.trim()).filter(Boolean),
+  )].slice(0, 20);
+}
+
+export default function DocumentCreator() {
+  const [prompt, setPrompt] = useState("");
+  const [title, setTitle] = useState("Nova planilha");
+  const [sheets, setSheets] = useState<Sheet[]>([makeSheet()]);
+  const [activeId, setActiveId] = useState(sheets[0].id);
+  const [notice, setNotice] = useState(
+    "Descreva o documento que deseja montar.",
+  );
+
+  const activeSheet = sheets.find((sheet) => sheet.id === activeId) ?? sheets[0];
+
+  const blankCells = useMemo(
+    () => sheets.reduce(
+      (total, sheet) =>
+        total + sheet.rows.reduce(
+          (count, row) =>
+            count + row.filter((cell) => !cell.trim()).length,
+          0,
+        ),
+      0,
+    ),
+    [sheets],
+  );
+
+  function updateActive(updater: (sheet: Sheet) => Sheet) {
+    setSheets((current) =>
+      current.map((sheet) =>
+        sheet.id === activeId ? updater(sheet) : sheet,
+      ),
+    );
+  }
+
+  async function generatePreview() {
+  const instruction = prompt.trim();
+
+  if (!instruction) {
+    setNotice("Escreva uma instrução antes de gerar a prévia.");
+    return;
+  }
+
+  setNotice("A KAEL está interpretando seu pedido com inteligência artificial...");
+
+  try {
+    const response = await fetch("/api/kael/spreadsheets/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ instruction }),
+    });
+
+    const data = await response.json() as {
+      detail?: string;
+      status?: string;
+      title?: string;
+      sheets?: Array<{
+        name: string;
+        columns: Array<{ name: string }>;
+        rows: Array<Array<string | null>>;
+      }>;
+      questions?: string[];
+      notes?: string[];
+    };
+
+    if (!response.ok) {
+      throw new Error(data.detail || `Erro HTTP ${response.status}`);
+    }
+
+    if (data.status === "needs_clarification") {
+      const questions = (data.questions || []).filter(Boolean);
+      setNotice(
+        questions.length
+          ? `Preciso esclarecer: ${questions.join(" ")}`
+          : "A KAEL precisa de mais informações antes de criar a planilha."
+      );
+      return;
+    }
+
+    if (data.status !== "ready" || !data.sheets?.length) {
+      throw new Error("A IA não retornou uma estrutura válida.");
+    }
+
+    const newSheets: Sheet[] = data.sheets.map((sheet, index) => {
+      const columns = sheet.columns.map((column) => column.name.trim());
+
+      if (!columns.length || columns.some((column) => !column)) {
+        throw new Error("Uma aba retornou cabeçalhos inválidos.");
+      }
+
+      const rows = sheet.rows.map((row) =>
+        columns.map((_, columnIndex) => {
+          const value = row[columnIndex];
+          return value == null ? "" : String(value);
+        })
+      );
+
+      return {
+        ...makeSheet(sheet.name || `Planilha ${index + 1}`),
+        columns,
+        rows,
+      };
+    });
+
+    setSheets(newSheets);
+    setActiveId(newSheets[0].id);
+    setTitle(data.title || "Documento KAEL");
+
+    const notes = (data.notes || []).filter(Boolean);
+    setNotice(
+      `Rascunho criado pela IA com ${newSheets.length} aba(s). Revise os dados antes de exportar.` +
+      (notes.length ? ` Observações: ${notes.join(" ")}` : "")
+    );
+  } catch (error) {
+    const message = error instanceof Error
+      ? error.message
+      : "Erro desconhecido.";
+
+    setNotice(`Não foi possível gerar a planilha: ${message}`);
+  }
+}
+
+  function addRow() {
+    updateActive((sheet) => ({
+      ...sheet,
+      rows: [...sheet.rows, sheet.columns.map(() => "")],
+    }));
+  }
+
+  function addColumn() {
+    updateActive((sheet) => ({
+      ...sheet,
+      columns: [...sheet.columns, "Nova coluna"],
+      rows: sheet.rows.map((row) => [...row, ""]),
+    }));
+  }
+
+  function addSheet() {
+    const sheet = makeSheet(`Planilha ${sheets.length + 1}`);
+    setSheets((current) => [...current, sheet]);
+    setActiveId(sheet.id);
+    setNotice("Nova aba criada.");
+  }
+
+  function updateCell(rowIndex: number, columnIndex: number, value: string) {
+    updateActive((sheet) => ({
+      ...sheet,
+      rows: sheet.rows.map((row, index) =>
+        index === rowIndex
+          ? row.map((cell, col) => col === columnIndex ? value : cell)
+          : row,
+      ),
+    }));
+  }
+
+  function updateColumn(index: number, value: string) {
+    updateActive((sheet) => ({
+      ...sheet,
+      columns: sheet.columns.map((column, i) =>
+        i === index ? value : column,
+      ),
+    }));
+  }
+
+  function removeRow(index: number) {
+    updateActive((sheet) => ({
+      ...sheet,
+      rows: sheet.rows.filter((_, i) => i !== index),
+    }));
+  }
+
+  function validate() {
+    const emptyHeaders = sheets.some((sheet) =>
+      sheet.columns.some((column) => !column.trim()),
+    );
+
+    if (emptyHeaders) {
+      setNotice("Existem colunas sem título. Revise os cabeçalhos.");
+      return;
+    }
+
+    setNotice(
+      blankCells
+        ? `Estrutura verificada. Existem ${blankCells} células vazias para preencher ou confirmar.`
+        : "Estrutura verificada. Nenhuma célula vazia foi encontrada.",
+    );
+  }
+
+  function exportExcel() {
+    const workbook = XLSX.utils.book_new();
+
+    sheets.forEach((sheet, index) => {
+      const data = [sheet.columns, ...sheet.rows];
+      const worksheet = XLSX.utils.aoa_to_sheet(data);
+      const name = sheet.name.slice(0, 31) || `Planilha ${index + 1}`;
+      XLSX.utils.book_append_sheet(workbook, worksheet, name);
+    });
+
+    XLSX.writeFile(workbook, `${safeFileName(title)}.xlsx`);
+    setNotice("Arquivo Excel preparado.");
+  }
+
+  function exportPDF() {
+    const pdf = new jsPDF({ orientation: "landscape" });
+
+    sheets.forEach((sheet, index) => {
+      if (index > 0) pdf.addPage();
+
+      pdf.setFontSize(18);
+      pdf.text(title, 14, 17);
+      pdf.setFontSize(11);
+      pdf.text(sheet.name, 14, 25);
+
+      autoTable(pdf, {
+        head: [sheet.columns],
+        body: sheet.rows,
+        startY: 31,
+        styles: { fontSize: 9, cellPadding: 3 },
+        headStyles: { fillColor: [24, 69, 54] },
+        margin: { left: 14, right: 14 },
+      });
+    });
+
+    pdf.save(`${safeFileName(title)}.pdf`);
+    setNotice("Arquivo PDF preparado.");
+  }
+
+  async function exportPowerPoint() {
+    const pptx = new pptxgen();
+    pptx.layout = "LAYOUT_WIDE";
+    pptx.author = "KAEL";
+    pptx.subject = "Documento criado na KAEL";
+
+    sheets.forEach((sheet) => {
+      const slide = pptx.addSlide();
+      slide.background = { color: "F5F8F6" };
+
+      slide.addText(title, {
+        x: 0.55,
+        y: 0.35,
+        w: 12,
+        h: 0.45,
+        fontSize: 24,
+        bold: true,
+        color: "173D30",
+      });
+
+      slide.addText(sheet.name, {
+        x: 0.58,
+        y: 0.92,
+        w: 12,
+        h: 0.3,
+        fontSize: 13,
+        color: "547367",
+      });
+
+      slide.addTable(
+        [sheet.columns, ...sheet.rows].map((row) =>
+          row.map((cell) => ({ text: String(cell) })),
+        ),
+        {
+          x: 0.55,
+          y: 1.45,
+          w: 12.2,
+          border: { type: "solid", color: "D7E2DB", pt: 1 },
+          fontSize: 11,
+          color: "24372D",
+          fill: { color: "FFFFFF" },
+          margin: 0.1,
+          rowH: 0.38,
+        },
+      );
+    });
+
+    await pptx.writeFile({ fileName: `${safeFileName(title)}.pptx` });
+    setNotice("Arquivo PowerPoint preparado.");
+  }
+
+  return (
+    <section className="documentCreator">
+      <header className="dcHeading">
+        <div>
+          <div className="dcEyebrow">
+            <Sparkles size={15} /> CRIAÇÃO INTELIGENTE
+          </div>
+          <h1>Transforme sua ideia em um documento.</h1>
+          <p>Descreva, revise a prévia e exporte nos formatos desejados.</p>
+        </div>
+        <span className="dcDraftStatus">PRÉVIA EDITÁVEL</span>
+      </header>
+
+      <article className="dcPromptPanel">
+        <label htmlFor="documentPrompt">O que deseja criar?</label>
+        <textarea
+          id="documentPrompt"
+          value={prompt}
+          onChange={(event) => setPrompt(event.target.value)}
+          placeholder={'Exemplo: Monte uma planilha com as empresas "A", "B" e "C".'}
+          rows={3}
+        />
+        <div className="dcPromptFooter">
+          <span>Os nomes informados serão usados. Nenhum valor será inventado.</span>
+          <button type="button" onClick={generatePreview}>
+            <Sparkles size={16} /> Gerar prévia
+          </button>
+        </div>
+      </article>
+
+      <article className="dcEditorPanel">
+        <div className="dcEditorTop">
+          <div>
+            <span className="dcEyebrow">DOCUMENTO EM EDIÇÃO</span>
+            <input
+              className="dcTitleInput"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              aria-label="Título do documento"
+            />
+          </div>
+          <span className="dcEditableLabel">
+            <CheckCircle2 size={14} /> Editável
+          </span>
+        </div>
+
+        <div className="dcTabs">
+          {sheets.map((sheet) => (
+            <button
+              type="button"
+              key={sheet.id}
+              className={sheet.id === activeId ? "selected" : ""}
+              onClick={() => setActiveId(sheet.id)}
+            >
+              {sheet.name}
+            </button>
+          ))}
+          <button type="button" className="dcAddTab" onClick={addSheet}>
+            <Plus size={14} /> Nova aba
+          </button>
+        </div>
+
+        <div className="dcTableWrap">
+          <table className="dcTable">
+            <thead>
+              <tr>
+                {activeSheet.columns.map((column, index) => (
+                  <th key={index}>
+                    <input
+                      value={column}
+                      onChange={(event) => updateColumn(index, event.target.value)}
+                      aria-label={`Nome da coluna ${index + 1}`}
+                    />
+                  </th>
+                ))}
+                <th aria-label="Ações" />
+              </tr>
+            </thead>
+            <tbody>
+              {activeSheet.rows.map((row, rowIndex) => (
+                <tr key={rowIndex}>
+                  {activeSheet.columns.map((_, columnIndex) => (
+                    <td key={columnIndex}>
+                      <input
+                        value={row[columnIndex] ?? ""}
+                        onChange={(event) =>
+                          updateCell(rowIndex, columnIndex, event.target.value)
+                        }
+                        aria-label={`Linha ${rowIndex + 1}, coluna ${columnIndex + 1}`}
+                      />
+                    </td>
+                  ))}
+                  <td>
+                    <button
+                      type="button"
+                      className="dcIconButton"
+                      onClick={() => removeRow(rowIndex)}
+                      aria-label={`Excluir linha ${rowIndex + 1}`}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="dcTableActions">
+          <button type="button" onClick={addRow}>
+            <Plus size={15} /> Adicionar linha
+          </button>
+          <button type="button" onClick={addColumn}>
+            <Plus size={15} /> Adicionar coluna
+          </button>
+          <button type="button" onClick={validate}>
+            <CheckCircle2 size={15} /> Validar estrutura
+          </button>
+        </div>
+      </article>
+
+      <div className="dcNotice" role="status">{notice}</div>
+
+      <section className="dcExportPanel">
+        <div>
+          <span className="dcEyebrow">ENTREGA</span>
+          <h2>Exporte seu documento</h2>
+          <p>Revise a prévia antes de compartilhar os arquivos.</p>
+        </div>
+        <div className="dcExportButtons">
+          <button type="button" onClick={exportExcel}>
+            <FileSpreadsheet size={17} /> Excel
+            <Download size={14} />
+          </button>
+          <button type="button" onClick={exportPDF}>
+            <FileText size={17} /> PDF
+            <Download size={14} />
+          </button>
+          <button type="button" onClick={exportPowerPoint}>
+            <Presentation size={17} /> PowerPoint
+            <Download size={14} />
+          </button>
+        </div>
+      </section>
+
+      <p className="dcDisclaimer">
+        Esta primeira versão interpreta nomes de empresas explicitamente
+        informados. A geração avançada por IA, logotipos e fórmulas automáticas
+        serão integrados em etapas posteriores.
+      </p>
+    </section>
+  );
+}
