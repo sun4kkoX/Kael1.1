@@ -800,7 +800,7 @@ transition-duration:.01ms!important}}
 .kael-v2-root .themeToggle{min-height:33px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 10px;border:1px solid #e5eadf;border-radius:9px;color:#66745d;background:#fff;font:inherit;font-size:8px;font-weight:700;cursor:pointer;white-space:nowrap;transition:background .2s ease,color .2s ease,border-color .2s ease,transform .2s ease}
 .kael-v2-root .themeToggle:hover{color:#435b2c;border-color:#cbd9b8;background:#f7faef;transform:translateY(-1px)}
 .kael-v2-root .themeToggle:focus-visible{outline:2px solid #8fac52;outline-offset:3px}
-html[data-kael-theme="dark"] .kael-v2-root{color-scheme:dark;color:#e7eee3;background:#0c130d;color:#e7eee3}
+html[data-kael-theme="dark"] .kael-v2-root{color-scheme:dark;color:#e7eee3;background-color:#0c130d;color:#e7eee3}
 html[data-kael-theme="dark"] .kael-v2-root .sidebar{background:#111a12;border-color:#283629}
 html[data-kael-theme="dark"] .kael-v2-root .brand strong{color:#edf4e8}
 html[data-kael-theme="dark"] .kael-v2-root .brand small{color:#899784}
