@@ -2,18 +2,135 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const MAX_MULTIPART_OVERHEAD = 64 * 1024;
+const MAX_REQUEST_SIZE = MAX_FILE_SIZE + MAX_MULTIPART_OVERHEAD;
 const ALLOWED_EXTENSIONS = [".xlsx", ".csv"];
 
 type Action = "import" | "analyze";
+
+async function readBoundedBody(
+  request: Request,
+): Promise<Uint8Array | null> {
+  const reader = request.body?.getReader();
+
+  if (!reader) return new Uint8Array();
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+
+      if (done) break;
+      if (!value) continue;
+
+      total += value.byteLength;
+
+      if (total > MAX_REQUEST_SIZE) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const result = new Uint8Array(total);
+  let offset = 0;
+
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return result;
+}
 
 export async function forwardSpreadsheetUpload(
   request: Request,
   action: Action,
 ) {
-  let incoming: FormData;
+  // 1. Autenticar antes de processar qualquer arquivo.
+  const supabase = await createClient();
+
+  const { data: claimsData, error: claimsError } =
+    await supabase.auth.getClaims();
+
+  const userId = claimsData?.claims?.sub;
+
+  if (
+    claimsError ||
+    typeof userId !== "string" ||
+    !userId
+  ) {
+    return NextResponse.json(
+      { detail: "Autenticação necessária." },
+      { status: 401 },
+    );
+  }
+
+  const { data: sessionData, error: sessionError } =
+    await supabase.auth.getSession();
+
+  const session = sessionData.session;
+  const accessToken = session?.access_token;
+
+  if (
+    sessionError ||
+    !accessToken ||
+    session.user.id !== userId
+  ) {
+    return NextResponse.json(
+      { detail: "Sessão inválida ou expirada." },
+      { status: 401 },
+    );
+  }
+
+  // 2. Validar o tamanho da requisição.
+  const contentLength = request.headers.get("content-length");
+
+  if (contentLength !== null) {
+    if (!/^\d+$/.test(contentLength)) {
+      return NextResponse.json(
+        { detail: "Tamanho da solicitação inválido." },
+        { status: 400 },
+      );
+    }
+
+    const size = Number(contentLength);
+
+    if (!Number.isSafeInteger(size)) {
+      return NextResponse.json(
+        { detail: "Tamanho da solicitação inválido." },
+        { status: 400 },
+      );
+    }
+
+    if (size > MAX_REQUEST_SIZE) {
+      return NextResponse.json(
+        { detail: "A solicitação ultrapassa o limite permitido." },
+        { status: 413 },
+      );
+    }
+  }
+
+  const contentType = request.headers.get("content-type") ?? "";
+
+  if (!contentType.toLowerCase().startsWith("multipart/form-data;")) {
+    return NextResponse.json(
+      { detail: "Envie o arquivo usando multipart/form-data." },
+      { status: 400 },
+    );
+  }
+
+  // 3. Ler o corpo com limite, antes de interpretar o formulário.
+  let boundedBody: Uint8Array | null;
 
   try {
-    incoming = await request.formData();
+    boundedBody = await readBoundedBody(request);
   } catch {
     return NextResponse.json(
       { detail: "Não foi possível receber o arquivo." },
@@ -21,14 +138,41 @@ export async function forwardSpreadsheetUpload(
     );
   }
 
-  const file = incoming.get("file");
-
-  if (!(file instanceof File)) {
+  if (boundedBody === null) {
     return NextResponse.json(
-      { detail: "Selecione um arquivo Excel ou CSV." },
+      { detail: "A solicitação ultrapassa o limite permitido." },
+      { status: 413 },
+    );
+  }
+
+  // 4. Interpretar o formulário somente após autenticação e limite.
+  let incoming: FormData;
+
+  try {
+    incoming = await new Response(
+      boundedBody.buffer as ArrayBuffer,
+      { headers: { "Content-Type": contentType } },
+    ).formData();
+  } catch {
+    return NextResponse.json(
+      { detail: "Não foi possível interpretar o formulário." },
       { status: 400 },
     );
   }
+
+  const files = incoming.getAll("file");
+
+  if (
+    files.length !== 1 ||
+    !(files[0] instanceof File)
+  ) {
+    return NextResponse.json(
+      { detail: "Envie exatamente um arquivo Excel ou CSV." },
+      { status: 400 },
+    );
+  }
+
+  const file = files[0];
 
   if (file.size === 0) {
     return NextResponse.json(
@@ -46,37 +190,16 @@ export async function forwardSpreadsheetUpload(
 
   const filename = file.name.toLowerCase();
 
-  if (!ALLOWED_EXTENSIONS.some((extension) => filename.endsWith(extension))) {
+  if (!ALLOWED_EXTENSIONS.some(
+    (extension) => filename.endsWith(extension)
+  )) {
     return NextResponse.json(
       { detail: "Formato inválido. Envie XLSX ou CSV." },
       { status: 400 },
     );
   }
 
-  const supabase = await createClient();
-
-  const { data: claimsData, error: claimsError } =
-    await supabase.auth.getClaims();
-
-  if (claimsError || typeof claimsData?.claims?.sub !== "string") {
-    return NextResponse.json(
-      { detail: "Autenticação necessária." },
-      { status: 401 },
-    );
-  }
-
-  const { data: sessionData, error: sessionError } =
-    await supabase.auth.getSession();
-
-  const accessToken = sessionData.session?.access_token;
-
-  if (sessionError || !accessToken) {
-    return NextResponse.json(
-      { detail: "Sessão inválida ou expirada." },
-      { status: 401 },
-    );
-  }
-
+  // 5. Localizar o backend.
   const backendBaseUrl =
     process.env.KAEL_BACKEND_URL ||
     (process.env.NODE_ENV === "development"
@@ -96,10 +219,20 @@ export async function forwardSpreadsheetUpload(
       backendBaseUrl,
     );
 
-    if (!["http:", "https:"].includes(endpoint.protocol)) {
-      throw new Error("Protocolo de backend inválido.");
+    const localDevelopment =
+      process.env.NODE_ENV === "development" &&
+      endpoint.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "::1", "[::1]"]
+        .includes(endpoint.hostname);
+
+    if (
+      endpoint.protocol !== "https:" &&
+      !localDevelopment
+    ) {
+      throw new Error("Backend precisa utilizar HTTPS.");
     }
 
+    // 6. Encaminhar arquivo e token validado.
     const outgoing = new FormData();
     outgoing.append("file", file, file.name);
 
@@ -124,10 +257,14 @@ export async function forwardSpreadsheetUpload(
         "Cache-Control": "no-store",
       },
     });
+
   } catch (error) {
     const timedOut =
       error instanceof Error &&
-      (error.name === "TimeoutError" || error.name === "AbortError");
+      (
+        error.name === "TimeoutError" ||
+        error.name === "AbortError"
+      );
 
     return NextResponse.json(
       {
