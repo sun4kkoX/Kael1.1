@@ -1,44 +1,185 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-export async function POST(request: Request) {
-  let body: unknown;
+const MAX_BODY_BYTES = 32 * 1024;
+
+async function readBoundedBody(
+  request: Request,
+): Promise<Uint8Array | null> {
+  const reader = request.body?.getReader();
+
+  if (!reader) return new Uint8Array();
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
 
   try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { detail: "Solicitação JSON inválida." },
-      { status: 400 }
-    );
+    while (true) {
+      const { done, value } = await reader.read();
+
+      if (done) break;
+
+      total += value.byteLength;
+
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
   }
 
-  // Validar a identidade pelo JWT antes de acessar o backend.
+  const result = new Uint8Array(total);
+  let offset = 0;
+
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return result;
+}
+
+export async function POST(request: Request) {
+  // 1. Autenticar antes de ler o corpo.
   const supabase = await createClient();
 
   const { data: claimsData, error: claimsError } =
     await supabase.auth.getClaims();
 
-  if (claimsError || typeof claimsData?.claims?.sub !== "string") {
+  const userId = claimsData?.claims?.sub;
+
+  if (
+    claimsError ||
+    typeof userId !== "string" ||
+    !userId
+  ) {
     return NextResponse.json(
       { detail: "Autenticação necessária." },
-      { status: 401 }
+      { status: 401 },
     );
   }
 
-  // Recuperar o token somente após validar suas claims.
   const { data: sessionData, error: sessionError } =
     await supabase.auth.getSession();
 
-  const accessToken = sessionData.session?.access_token;
+  const session = sessionData.session;
+  const accessToken = session?.access_token;
 
-  if (sessionError || !accessToken) {
+  if (
+    sessionError ||
+    !session ||
+    !accessToken ||
+    session.user.id !== userId
+  ) {
     return NextResponse.json(
       { detail: "Sessão inválida ou expirada." },
-      { status: 401 }
+      { status: 401 },
     );
   }
 
+  // 2. Validar o tamanho informado.
+  const contentLength = request.headers.get("content-length");
+
+  if (contentLength !== null) {
+    if (!/^\d+$/.test(contentLength)) {
+      return NextResponse.json(
+        { detail: "Tamanho da solicitação inválido." },
+        { status: 400 },
+      );
+    }
+
+    const size = Number(contentLength);
+
+    if (!Number.isSafeInteger(size)) {
+      return NextResponse.json(
+        { detail: "Tamanho da solicitação inválido." },
+        { status: 400 },
+      );
+    }
+
+    if (size > MAX_BODY_BYTES) {
+      return NextResponse.json(
+        { detail: "A solicitação ultrapassa o limite permitido." },
+        { status: 413 },
+      );
+    }
+  }
+
+  // 3. Exigir JSON.
+  const contentType = request.headers.get("content-type") ?? "";
+  const mediaType = contentType.split(";")[0].trim().toLowerCase();
+
+  if (mediaType !== "application/json") {
+    return NextResponse.json(
+      { detail: "Envie uma solicitação JSON." },
+      { status: 415 },
+    );
+  }
+
+  // 4. Ler o corpo com limite real de bytes.
+  let boundedBody: Uint8Array | null;
+
+  try {
+    boundedBody = await readBoundedBody(request);
+  } catch {
+    return NextResponse.json(
+      { detail: "Não foi possível receber a solicitação." },
+      { status: 400 },
+    );
+  }
+
+  if (boundedBody === null) {
+    return NextResponse.json(
+      { detail: "A solicitação ultrapassa o limite permitido." },
+      { status: 413 },
+    );
+  }
+
+  // 5. Interpretar e validar os dados.
+  let body: unknown;
+
+  try {
+    const json = new TextDecoder("utf-8", {
+      fatal: true,
+    }).decode(boundedBody);
+
+    body = JSON.parse(json);
+  } catch {
+    return NextResponse.json(
+      { detail: "Solicitação JSON inválida." },
+      { status: 400 },
+    );
+  }
+
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    Array.isArray(body)
+  ) {
+    return NextResponse.json(
+      { detail: "Estrutura da solicitação inválida." },
+      { status: 422 },
+    );
+  }
+
+  const instruction = (body as Record<string, unknown>).instruction;
+
+  if (
+    typeof instruction !== "string" ||
+    !instruction.trim() ||
+    Array.from(instruction).length > 5000
+  ) {
+    return NextResponse.json(
+      { detail: "Instrução inválida ou acima de 5000 caracteres." },
+      { status: 422 },
+    );
+  }
+
+  // 6. Configurar o backend.
   const backendBaseUrl =
     process.env.KAEL_BACKEND_URL ||
     (process.env.NODE_ENV === "development"
@@ -48,25 +189,49 @@ export async function POST(request: Request) {
   if (!backendBaseUrl) {
     return NextResponse.json(
       { detail: "Backend não configurado." },
-      { status: 503 }
+      { status: 503 },
     );
   }
 
+  let endpoint: URL;
+
   try {
-    const endpoint = new URL(
+    endpoint = new URL(
       "/api/spreadsheets/plan",
-      backendBaseUrl
+      backendBaseUrl,
+    );
+  } catch {
+    return NextResponse.json(
+      { detail: "Configuração do backend inválida." },
+      { status: 503 },
+    );
+  }
+
+  const localDevelopment =
+    process.env.NODE_ENV === "development" &&
+    endpoint.protocol === "http:" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(
+      endpoint.hostname,
     );
 
-    if (!["http:", "https:"].includes(endpoint.protocol)) {
-      throw new Error("Protocolo de backend inválido.");
-    }
+  if (
+    endpoint.username ||
+    endpoint.password ||
+    (endpoint.protocol !== "https:" && !localDevelopment)
+  ) {
+    return NextResponse.json(
+      { detail: "O backend precisa utilizar HTTPS." },
+      { status: 503 },
+    );
+  }
 
+  // 7. Encaminhar somente após validar a sessão e a entrada.
+  try {
     const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Authorization": `Bearer ${accessToken}`,
+        Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify(body),
       cache: "no-store",
@@ -87,8 +252,10 @@ export async function POST(request: Request) {
   } catch (error) {
     const timedOut =
       error instanceof Error &&
-      (error.name === "TimeoutError" ||
-        error.name === "AbortError");
+      (
+        error.name === "TimeoutError" ||
+        error.name === "AbortError"
+      );
 
     return NextResponse.json(
       {
@@ -96,7 +263,7 @@ export async function POST(request: Request) {
           ? "O backend demorou demais para responder."
           : "Não foi possível conectar ao backend da KAEL.",
       },
-      { status: timedOut ? 504 : 502 }
+      { status: timedOut ? 504 : 502 },
     );
   }
 }
