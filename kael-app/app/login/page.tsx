@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,16 +19,24 @@ import { createClient } from "@/lib/supabase/client";
 
 type Mode = "login" | "register" | "recover";
 
+const LEGAL_TERMS_VERSION = "0.1-draft-2026-12-03";
+const LEGAL_PRIVACY_VERSION = "0.1-draft-2026-12-03";
+
 export default function LoginPage() {
+  const router = useRouter();
   const [mode, setMode] = useState<Mode>("login");
   const [showPassword, setShowPassword] = useState(false);
   const [feedback, setFeedback] = useState("");
 const [isSubmitting, setIsSubmitting] = useState(false);
+  const [acknowledgedTerms, setAcknowledgedTerms] = useState(false);
+  const [acknowledgedPrivacy, setAcknowledgedPrivacy] = useState(false);
 
   function changeMode(nextMode: Mode) {
     setMode(nextMode);
     setFeedback("");
     setShowPassword(false);
+    setAcknowledgedTerms(false);
+    setAcknowledgedPrivacy(false);
   }
 
 
@@ -62,18 +71,32 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         return;
       }
 
+      if (!acknowledgedTerms || !acknowledgedPrivacy) {
+        setFeedback("Confirme que leu e está ciente das duas minutas para continuar.");
+        return;
+      }
+
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
-          data: { full_name: name, company },
+          data: {
+            full_name: name,
+            company,
+            kael_legal_acknowledgement: {
+              accepted: true,
+              action: "draft_acknowledgement",
+              terms_version: LEGAL_TERMS_VERSION,
+              privacy_version: LEGAL_PRIVACY_VERSION,
+            },
+          },
           emailRedirectTo: `${window.location.origin}/auth/callback?next=/`,
         },
       });
 
       if (error) throw error;
       if (data.session) {
-        window.location.assign("/");
+        router.push("/");
         return;
       }
 
@@ -87,7 +110,7 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     });
 
     if (error) throw error;
-    window.location.assign("/");
+    router.push("/");
   } catch {
     setFeedback(
       mode === "login"
@@ -204,7 +227,7 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
               </p>
             </div>
 
-            <form className={styles.form} onSubmit={handleSubmit}>
+            <form className={styles.form} onSubmit={handleSubmit} aria-busy={isSubmitting}>
               {isRegister && (
                 <>
                   <label className={styles.field}>
@@ -234,6 +257,48 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
                       />
                     </div>
                   </label>
+
+                  <label className={styles.legalConsent}>
+                    <input
+                      type="checkbox"
+                      checked={acknowledgedTerms}
+                      onChange={(event) => setAcknowledgedTerms(event.target.checked)}
+                      required
+                    />
+                    <span>
+                      Li e estou ciente da minuta dos{" "}
+                      <a
+                        href="https://github.com/sun4kkoX/Kael1.1/blob/kael-v2-preview/docs/legal/termos-de-uso.md"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Termos de Uso (v0.1)
+                      </a>.
+                    </span>
+                  </label>
+
+                  <label className={styles.legalConsent}>
+                    <input
+                      type="checkbox"
+                      checked={acknowledgedPrivacy}
+                      onChange={(event) => setAcknowledgedPrivacy(event.target.checked)}
+                      required
+                    />
+                    <span>
+                      Li e estou ciente da minuta da{" "}
+                      <a
+                        href="https://github.com/sun4kkoX/Kael1.1/blob/kael-v2-preview/docs/legal/politica-de-privacidade.md"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Política de Privacidade (v0.1)
+                      </a>.
+                    </span>
+                  </label>
+
+                  <p className={styles.legalDraftNote} role="note">
+                    Estes documentos ainda estão em revisão. Este registro confirma apenas ciência das minutas preliminares; o aceite das versões finais será solicitado antes da publicação.
+                  </p>
                 </>
               )}
 
@@ -293,7 +358,7 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
                 </div>
               )}
 
-              <button type="submit" className={styles.submitButton}>
+              <button type="submit" className={styles.submitButton} disabled={isSubmitting}>
                 <span>
                   {isRecover
                     ? "Continuar"

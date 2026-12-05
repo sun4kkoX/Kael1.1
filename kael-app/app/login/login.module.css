@@ -881,3 +881,43 @@
     transform: none !important;
   }
 }
+
+
+/* Ciência temporária das minutas jurídicas de pré-lançamento. */
+.legalConsent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: #a9c0b2;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.legalConsent input {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  margin: 2px 0 0;
+  accent-color: #53cf8b;
+}
+
+.legalConsent a {
+  color: #9af0b5;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.legalDraftNote {
+  margin: -7px 0 0;
+  color: #789384;
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+.submitButton:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
