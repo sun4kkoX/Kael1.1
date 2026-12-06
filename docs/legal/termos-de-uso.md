@@ -1,6 +1,6 @@
 # Termos de Uso — KAEL
 
-**Minuta interna — versão 0.1 — 03/12/2026**
+**Minuta interna — versão 0.2 — 06/12/2026**
 **Não publicar antes de preencher os campos marcados e obter revisão jurídica.**
 
 ## 1. Identificação e aceitação
@@ -23,6 +23,7 @@ O usuário poderá usar as ferramentas disponibilizadas para organizar, importar
 
 O usuário e a empresa que representa são responsáveis por:
 - possuir direitos, autorização e base legal para enviar arquivos e dados pessoais de terceiros;
+- evitar o envio de dados pessoais, sensíveis, sigilosos ou confidenciais a serviços de IA gratuitos, até que as condições de tratamento do fornecedor e a modalidade contratada tenham sido verificadas;
 - fornecer avisos e obter consentimentos quando a lei exigir;
 - revisar a exatidão, origem, integridade e pertinência dos arquivos e instruções;
 - não enviar dados ilícitos, informações de terceiros sem autorização, credenciais, segredos, dados sensíveis ou dados de crianças/adolescentes sem autorização contratual e avaliação específica da KAEL;
@@ -32,7 +33,7 @@ O usuário e a empresa que representa são responsáveis por:
 
 Alguns recursos podem utilizar modelos de inteligência artificial de fornecedores externos. Respostas geradas podem conter erros, omissões ou interpretações inadequadas. O usuário deve revisar os rascunhos, fórmulas, métricas, relatórios, apresentações e recomendações antes de tomar decisões ou utilizá-los perante terceiros.
 
-A KAEL deve informar quando um resultado é demonstrativo, estimado ou gerado por IA e não deve afirmar que verificou dados que não foram recebidos. O funcionamento de cada recurso poderá variar conforme a versão e a integração disponível.
+A KAEL deve informar quando um resultado é demonstrativo ou gerado por IA e não deve afirmar que verificou dados que não foram recebidos. O planejador de planilhas foi preparado para validar nomes de colunas, valores e fórmulas em relação ao texto original do pedido; quando um dado não estiver fundamentado, deverá pedir esclarecimento em vez de preenchê-lo por suposição. Esse controle está em validação e não deve ser tratado como garantia absoluta de ausência de erros.
 
 Não utilizar resultados gerados como substituto de aconselhamento profissional contábil, jurídico, financeiro, médico ou de outra atividade regulamentada.
 
