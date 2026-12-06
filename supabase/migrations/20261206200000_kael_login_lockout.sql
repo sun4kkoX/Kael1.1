@@ -4,7 +4,7 @@
 
 -- Ensure a fresh Supabase project has the private schema before creating its tables.
 create schema if not exists private;
-revoke all on schema private from public, anon, authenticated;
+-- Do not change schema-wide grants here: other private authorization objects may depend on them.
 
 create table if not exists private.kael_login_attempts (
   identifier_hash text primary key
