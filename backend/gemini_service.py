@@ -1,3 +1,5 @@
+import re
+import unicodedata
 from functools import lru_cache
 from typing import Literal
 
@@ -7,8 +9,15 @@ from pydantic import BaseModel, Field
 from settings import GEMINI_API_KEY, GEMINI_MODEL
 
 
+MAX_PLAN_SHEETS = 10
+MAX_PLAN_COLUMNS = 100
+MAX_PLAN_ROWS = 5000
+MAX_PLAN_CELL_LENGTH = 10_000
+MAX_PLAN_LABEL_LENGTH = 120
+
+
 class ColumnDraft(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=MAX_PLAN_LABEL_LENGTH)
     data_type: Literal[
         "text", "number", "date",
         "currency", "percentage", "formula"
@@ -16,17 +25,17 @@ class ColumnDraft(BaseModel):
 
 
 class SheetDraft(BaseModel):
-    name: str
-    columns: list[ColumnDraft]
-    rows: list[list[str | None]] = Field(default_factory=list)
+    name: str = Field(min_length=1, max_length=MAX_PLAN_LABEL_LENGTH)
+    columns: list[ColumnDraft] = Field(min_length=1, max_length=MAX_PLAN_COLUMNS)
+    rows: list[list[str | None]] = Field(default_factory=list, max_length=MAX_PLAN_ROWS)
 
 
 class SpreadsheetPlan(BaseModel):
     status: Literal["ready", "needs_clarification"]
-    title: str
-    sheets: list[SheetDraft]
-    questions: list[str] = Field(default_factory=list)
-    notes: list[str] = Field(default_factory=list)
+    title: str = Field(default="Documento KAEL", max_length=MAX_PLAN_LABEL_LENGTH)
+    sheets: list[SheetDraft] = Field(default_factory=list, max_length=MAX_PLAN_SHEETS)
+    questions: list[str] = Field(default_factory=list, max_length=10)
+    notes: list[str] = Field(default_factory=list, max_length=10)
 
 
 SYSTEM_INSTRUCTION = """
@@ -46,6 +55,168 @@ REGRAS OBRIGATÓRIAS:
 9. A estrutura é um rascunho para validação.
 10. Nunca afirme que verificou dados não recebidos.
 """
+
+
+def _normalize_grounding_text(value: str) -> str:
+    normalized = unicodedata.normalize("NFKD", value).casefold()
+    without_marks = "".join(
+        character
+        for character in normalized
+        if not unicodedata.combining(character)
+    )
+    return re.sub(r"\s+", " ", without_marks).strip()
+
+
+def _is_explicitly_grounded(candidate: str, instruction: str) -> bool:
+    candidate = _normalize_grounding_text(candidate)
+    source = _normalize_grounding_text(instruction)
+
+    if not candidate:
+        return False
+
+    # Word boundaries prevent a short hallucinated label such as "lucro"
+    # from being accepted merely because it appears inside another word.
+    return re.search(
+        rf"(?<![\w]){re.escape(candidate)}(?![\w])",
+        source,
+        flags=re.UNICODE,
+    ) is not None
+
+
+def _contains_explicit_formula(instruction: str) -> bool:
+    # A formula must be expressed with an explicit formula string in the
+    # original request. Natural-language intent alone is not enough.
+    return re.search(r"=\s*[A-Za-z0-9_(]", instruction) is not None
+
+
+def _needs_clarification(question: str) -> SpreadsheetPlan:
+    return SpreadsheetPlan(
+        status="needs_clarification",
+        title="Documento KAEL",
+        sheets=[],
+        questions=[question],
+        notes=[
+            "Nenhum nome, coluna, fórmula ou valor sem confirmação foi incluído."
+        ],
+    )
+
+
+def validate_plan_against_instruction(
+    instruction: str,
+    plan: SpreadsheetPlan,
+) -> SpreadsheetPlan:
+    """Reject model output that introduces facts not explicitly in the prompt."""
+    source = instruction.strip()
+
+    if not source:
+        raise ValueError("A instrução não pode estar vazia.")
+
+    if plan.status == "needs_clarification":
+        # Never display free-form model questions as trusted facts or guidance.
+        return _needs_clarification(
+            "Quais informações essenciais ainda faltam para definir a estrutura da planilha?"
+        )
+
+    if not plan.sheets or len(plan.sheets) > MAX_PLAN_SHEETS:
+        return _needs_clarification(
+            "Confirme os nomes das abas e a estrutura que deseja criar."
+        )
+
+    safe_sheets: list[SheetDraft] = []
+    explicit_formula = _contains_explicit_formula(source)
+
+    for sheet_index, sheet in enumerate(plan.sheets, start=1):
+        if not sheet.columns or len(sheet.columns) > MAX_PLAN_COLUMNS:
+            return _needs_clarification(
+                "Informe os nomes exatos das colunas que devem existir na planilha."
+            )
+
+        sheet_name = sheet.name.strip()
+        if not _is_explicitly_grounded(sheet_name, source):
+            # A neutral tab label is UI structure, not an invented business fact.
+            sheet_name = f"Planilha {sheet_index}"
+
+        seen_columns: set[str] = set()
+        safe_columns: list[ColumnDraft] = []
+
+        for column in sheet.columns:
+            column_name = column.name.strip()
+            normalized_column = _normalize_grounding_text(column_name)
+
+            if (
+                not column_name
+                or len(column_name) > MAX_PLAN_LABEL_LENGTH
+                or not _is_explicitly_grounded(column_name, source)
+            ):
+                return _needs_clarification(
+                    "Uma coluna sugerida não aparece explicitamente no pedido. Informe os títulos exatos das colunas."
+                )
+
+            if normalized_column in seen_columns:
+                return _needs_clarification(
+                    "Há títulos de coluna repetidos. Confirme os nomes distintos das colunas."
+                )
+            seen_columns.add(normalized_column)
+
+            if column.data_type == "formula" and not explicit_formula:
+                return _needs_clarification(
+                    "Informe a fórmula exata que deseja usar. A KAEL não cria fórmulas por suposição."
+                )
+
+            safe_columns.append(column.model_copy(update={"name": column_name}))
+
+        safe_rows: list[list[str | None]] = []
+        for row in sheet.rows:
+            if len(row) != len(safe_columns):
+                return _needs_clarification(
+                    "A estrutura das linhas não corresponde às colunas. Confirme a tabela desejada."
+                )
+
+            safe_row: list[str | None] = []
+            for column, value in zip(safe_columns, row):
+                if value is None:
+                    safe_row.append(None)
+                    continue
+
+                if len(value) > MAX_PLAN_CELL_LENGTH:
+                    return _needs_clarification(
+                        "Um valor sugerido ultrapassa o limite de tamanho. Revise os dados informados."
+                    )
+
+                if not _is_explicitly_grounded(value, source):
+                    return _needs_clarification(
+                        "A resposta contém nomes ou valores que não aparecem no pedido. Informe os dados exatos ou deixe essas células vazias."
+                    )
+
+                if column.data_type == "formula" and not value.startswith("="):
+                    return _needs_clarification(
+                        "Uma célula marcada como fórmula não contém a fórmula explícita esperada."
+                    )
+
+                safe_row.append(value)
+
+            safe_rows.append(safe_row)
+
+        safe_sheets.append(
+            SheetDraft(
+                name=sheet_name,
+                columns=safe_columns,
+                rows=safe_rows,
+            )
+        )
+
+    safe_title = plan.title.strip()
+    if not safe_title or not _is_explicitly_grounded(safe_title, source):
+        safe_title = "Documento KAEL"
+
+    # Notes from the model are deliberately discarded: they are not source data.
+    return SpreadsheetPlan(
+        status="ready",
+        title=safe_title,
+        sheets=safe_sheets,
+        questions=[],
+        notes=["Campos sem dados explícitos permanecem vazios."],
+    )
 
 
 @lru_cache(maxsize=1)
@@ -83,6 +254,5 @@ def create_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
     if not interaction.output_text:
         raise RuntimeError("Gemini não retornou uma resposta.")
 
-    return SpreadsheetPlan.model_validate_json(
-        interaction.output_text
-    )
+    plan = SpreadsheetPlan.model_validate_json(interaction.output_text)
+    return validate_plan_against_instruction(instruction, plan)
