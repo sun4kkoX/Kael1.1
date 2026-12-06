@@ -6,10 +6,13 @@ on:
       - main
       - kael-v2-preview
       - kael/security-hardening-phase1
+      - kael/security-remediation-20261206
   pull_request:
     branches:
       - main
       - kael-v2-preview
+      - kael/security-hardening-phase1
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,15 +25,18 @@ jobs:
   frontend:
     name: Frontend checks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: kael-app
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
@@ -82,12 +88,15 @@ jobs:
   backend:
     name: Backend checks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -109,3 +118,49 @@ jobs:
           GEMINI_API_KEY: ""
           GEMINI_MODEL: ""
         run: python -m pytest -q
+
+  database-security:
+    name: Supabase migrations and RLS tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install pinned Supabase CLI
+        run: |
+          npm install --global supabase@3.5.0
+          supabase --version
+
+      - name: Initialize local Supabase configuration
+        run: |
+          if [ ! -f supabase/config.toml ] && [ ! -f supabase/config.jsonc ]; then
+            supabase init
+          fi
+
+      - name: Start disposable local Supabase stack
+        run: |
+          supabase start --exclude realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+
+      - name: Run database security tests
+        run: supabase test db
+
+      - name: Verify migrations reproduce the local schema
+        run: |
+          supabase db diff --from migrations --to local --schema public,private --output /tmp/kael-schema-diff.sql
+          if [ -s /tmp/kael-schema-diff.sql ]; then
+            cat /tmp/kael-schema-diff.sql
+            echo "Migration replay differs from the local schema."
+            exit 1
+          fi
+
+      - name: Stop disposable local Supabase stack
+        if: always()
+        run: supabase stop --no-backup
