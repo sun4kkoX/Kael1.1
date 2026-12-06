@@ -298,7 +298,7 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        Termos de Uso (v0.1)
+                        Termos de Uso (v0.2)
                       </a>.
                     </span>
                   </label>
@@ -317,7 +317,7 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        Política de Privacidade (v0.1)
+                        Política de Privacidade (v0.2)
                       </a>.
                     </span>
                   </label>
