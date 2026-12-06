@@ -11,7 +11,6 @@ export const dynamic = "force-dynamic";
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_EMAIL_LENGTH = 254;
 const MAX_PASSWORD_LENGTH = 1024;
-const MAX_FAILED_ATTEMPTS = 10;
 
 type LockStatus = {
   locked?: boolean;
@@ -220,6 +219,21 @@ export async function POST(request: NextRequest) {
     email,
     password,
   });
+
+  if (error && (error.status === 429 || error.status >= 500)) {
+    const providerLimited = error.status === 429;
+
+    return jsonResponse(
+      {
+        code: providerLimited
+          ? "AUTH_PROVIDER_RATE_LIMITED"
+          : "AUTH_PROVIDER_UNAVAILABLE",
+        detail: "O serviço de autenticação está temporariamente indisponível.",
+      },
+      providerLimited ? 429 : 503,
+      providerLimited ? { "Retry-After": "60" } : {},
+    );
+  }
 
   if (error || !data.session) {
     const { data: failureData, error: failureError } = await admin.rpc(
