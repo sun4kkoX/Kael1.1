@@ -86,7 +86,7 @@ def _is_explicitly_grounded(candidate: str, instruction: str) -> bool:
 def _contains_explicit_formula(instruction: str) -> bool:
     # A formula must be expressed with an explicit formula string in the
     # original request. Natural-language intent alone is not enough.
-    return re.search(r"=\\s*[A-Za-z0-9_(]", instruction) is not None
+    return re.search(r"=\s*[A-Za-z0-9_(]", instruction) is not None
 
 
 def _has_explicit_column_value_pair(
@@ -102,12 +102,12 @@ def _has_explicit_column_value_pair(
     if not column or not candidate:
         return False
 
-    label = rf"(?<![\\w]){re.escape(column)}(?![\\w])"
-    literal = rf"(?<![\\w]){re.escape(candidate)}(?![\\w])"
+    label = rf"(?<![\w]){re.escape(column)}(?![\w])"
+    literal = rf"(?<![\w]){re.escape(candidate)}(?![\w])"
 
     patterns = (
-        rf"{label}\\s*[:=]\\s*{literal}",
-        rf"{literal}\\s+(?:em|para|na|no|de)\\s+{label}",
+        rf"{label}\s*[:=]\s*{literal}",
+        rf"{literal}\s+(?:em|para|na|no|de)\s+{label}",
     )
     return any(re.search(pattern, source, flags=re.UNICODE) for pattern in patterns)
 
