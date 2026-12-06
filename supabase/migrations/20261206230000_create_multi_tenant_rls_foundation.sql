@@ -429,7 +429,7 @@ grant execute on function public.remove_organization_member(uuid, uuid)
 comment on function private.has_org_role(uuid, text[]) is
   'Narrow membership lookup for RLS policies. Requires auth.uid(), active membership, fixed search_path, and restricted EXECUTE.';
 comment on function public.create_organization(text, text) is
-  'Creates a tenant and its first active owner membership atomically. No direct client table INSERT is granted.';
+  'Disabled for client and service roles until server-side quota and abuse controls are implemented and tested.';
 comment on function public.invite_organization_member(uuid, uuid, text) is
   'Creates pending invitations with role hierarchy: owner may invite admin; owner/admin may invite manager; owner/admin/manager may invite member.';
 comment on function public.accept_organization_invitation(uuid) is
