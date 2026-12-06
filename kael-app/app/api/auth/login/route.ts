@@ -2,11 +2,8 @@ import "server-only";
 
 import { createHmac } from "node:crypto";
 import { createClient as createSupabaseAdminClient } from "@supabase/supabase-js";
+import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { createClient as createSessionClient } from "@/lib/supabase/server";
-
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
 
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_EMAIL_LENGTH = 254;
@@ -175,6 +172,7 @@ export async function POST(request: NextRequest) {
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabasePublishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const supabaseSecretKey =
     process.env.SUPABASE_SECRET_KEY ??
     process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -182,6 +180,7 @@ export async function POST(request: NextRequest) {
 
   if (
     !supabaseUrl ||
+    !supabasePublishableKey ||
     !supabaseSecretKey ||
     !rateLimitSecret ||
     Buffer.byteLength(rateLimitSecret, "utf8") < 32
@@ -264,8 +263,24 @@ export async function POST(request: NextRequest) {
     return data;
   };
 
-  // Supabase Auth writes the session cookies through the SSR cookie adapter.
-  const supabase = await createSessionClient();
+  // Capture every Supabase SSR cookie on the exact response returned to the browser.
+  // This avoids relying on implicit cookie mutation from a request-scoped store.
+  const authResponse = jsonResponse({ ok: true }, 200);
+  const supabase = createServerClient(supabaseUrl, supabasePublishableKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet, headers) {
+        cookiesToSet.forEach(({ name, value, options }) => {
+          authResponse.cookies.set(name, value, options);
+        });
+        Object.entries(headers ?? {}).forEach(([key, value]) => {
+          authResponse.headers.set(key, value);
+        });
+      },
+    },
+  });
   let authResult: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>;
 
   try {
@@ -341,5 +356,5 @@ export async function POST(request: NextRequest) {
     console.error("KAEL login attempt reservation cleanup failed.");
   }
 
-  return jsonResponse({ ok: true }, 200);
+  return authResponse;
 }
