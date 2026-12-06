@@ -126,7 +126,7 @@ jobs:
     env:
       # Used by the CLI when it connects to the disposable local database.
       # This is a test-only value and is never used for the remote Supabase project.
-      SUPABASE_DB_PASSWORD: kael-ci-local-only-password
+      SUPABASE_DB_PASSWORD: postgres
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -148,36 +148,6 @@ jobs:
           if [ ! -f supabase/config.toml ] && [ ! -f supabase/config.jsonc ]; then
             supabase init
           fi
-
-      - name: Set deterministic password for disposable local database
-        run: |
-          python - <<'PY'
-          import re
-          from pathlib import Path
-
-          config_path = Path("supabase/config.jsonc")
-          config = config_path.read_text(encoding="utf-8")
-          db_object = re.search(r'"db"\s*:\s*\{', config)
-          if not db_object:
-              raise SystemExit("Supabase config is missing the db object.")
-
-          password = '"password": "kael-ci-local-only-password",'
-          db_start = db_object.end()
-          # Supabase init does not normally include db.password in config.jsonc.
-          # Insert the explicit local-only value before the other db settings.
-          if re.search(r'"password"\s*:', config[db_start:db_start + 500]):
-              config = config[:db_start] + re.sub(
-                  r'"password"\s*:\s*"[^"]*"',
-                  password[:-1],
-                  config[db_start:],
-                  count=1,
-              )
-          else:
-              config = config[:db_start] + "\n    " + password + config[db_start:]
-
-          config_path.write_text(config, encoding="utf-8")
-          PY
-          grep -q '"password": "kael-ci-local-only-password"' supabase/config.jsonc
 
       - name: Start disposable local Supabase stack
         run: |
