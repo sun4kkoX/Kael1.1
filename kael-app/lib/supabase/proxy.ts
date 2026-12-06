@@ -51,6 +51,11 @@ export async function updateSession(request: NextRequest) {
   const { data, error } = await supabase.auth.getClaims();
   const isAuthenticated = !error && Boolean(data?.claims?.sub);
   const pathname = request.nextUrl.pathname;
+  const isAdminPath =
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname === "/api/admin" ||
+    pathname.startsWith("/api/admin/");
 
   if (!isAuthenticated && !isPublicPath(pathname)) {
     if (pathname.startsWith("/api/")) {
@@ -74,6 +79,32 @@ export async function updateSession(request: NextRequest) {
     );
 
     return NextResponse.redirect(loginUrl);
+  }
+
+  if (isAuthenticated && isAdminPath) {
+    // A valid session is not an administrator. The private allowlist must
+    // explicitly approve the caller; any RPC error denies access.
+    const { data: isPlatformAdmin, error: adminCheckError } =
+      await supabase.rpc("is_platform_admin");
+
+    if (adminCheckError || isPlatformAdmin !== true) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json(
+          { detail: "Acesso restrito." },
+          {
+            status: 403,
+            headers: {
+              "Cache-Control": "no-store, max-age=0",
+            },
+          }
+        );
+      }
+
+      const homeUrl = request.nextUrl.clone();
+      homeUrl.pathname = "/";
+      homeUrl.search = "";
+      return NextResponse.redirect(homeUrl);
+    }
   }
 
   return supabaseResponse;
