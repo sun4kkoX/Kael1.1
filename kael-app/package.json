@@ -20,7 +20,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "recharts": "^3.11.1",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
@@ -31,5 +31,12 @@
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
+  },
+  "overrides": {
+    "cross-spawn@^7.0.6": "7.1.2",
+    "minimatch@^11.0.1": "11.0.10",
+    "pptxgenjs": {
+      "image-size": "2.3.0"
+    }
   }
 }
