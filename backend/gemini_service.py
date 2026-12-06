@@ -86,7 +86,30 @@ def _is_explicitly_grounded(candidate: str, instruction: str) -> bool:
 def _contains_explicit_formula(instruction: str) -> bool:
     # A formula must be expressed with an explicit formula string in the
     # original request. Natural-language intent alone is not enough.
-    return re.search(r"=\s*[A-Za-z0-9_(]", instruction) is not None
+    return re.search(r"=\\s*[A-Za-z0-9_(]", instruction) is not None
+
+
+def _has_explicit_column_value_pair(
+    column_name: str,
+    value: str,
+    instruction: str,
+) -> bool:
+    """Require typed values to be stated next to their exact column label."""
+    column = _normalize_grounding_text(column_name)
+    candidate = _normalize_grounding_text(value)
+    source = _normalize_grounding_text(instruction)
+
+    if not column or not candidate:
+        return False
+
+    label = rf"(?<![\\w]){re.escape(column)}(?![\\w])"
+    literal = rf"(?<![\\w]){re.escape(candidate)}(?![\\w])"
+
+    patterns = (
+        rf"{label}\\s*[:=]\\s*{literal}",
+        rf"{literal}\\s+(?:em|para|na|no|de)\\s+{label}",
+    )
+    return any(re.search(pattern, source, flags=re.UNICODE) for pattern in patterns)
 
 
 def _needs_clarification(question: str) -> SpreadsheetPlan:
@@ -188,10 +211,29 @@ def validate_plan_against_instruction(
                         "A resposta contém nomes ou valores que não aparecem no pedido. Informe os dados exatos ou deixe essas células vazias."
                     )
 
-                if column.data_type == "formula" and not value.startswith("="):
-                    return _needs_clarification(
-                        "Uma célula marcada como fórmula não contém a fórmula explícita esperada."
-                    )
+                if column.data_type in {"number", "currency", "percentage", "date"}:
+                    if not _has_explicit_column_value_pair(
+                        column.name,
+                        value,
+                        source,
+                    ):
+                        return _needs_clarification(
+                            "Associe cada valor numérico, moeda, percentual ou data ao título da coluna, por exemplo: 'Vendas: R$ 100,00'."
+                        )
+
+                if column.data_type == "formula":
+                    if not value.startswith("="):
+                        return _needs_clarification(
+                            "Uma célula marcada como fórmula não contém a fórmula explícita esperada."
+                        )
+                    if not _has_explicit_column_value_pair(
+                        column.name,
+                        value,
+                        source,
+                    ):
+                        return _needs_clarification(
+                            "Associe a fórmula explicitamente à coluna correspondente, por exemplo: 'Total: =B2*C2'."
+                        )
 
                 safe_row.append(value)
 
