@@ -1,6 +1,7 @@
 from logging import getLogger
 
 from fastapi import Depends, FastAPI, HTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
@@ -21,6 +22,8 @@ app = FastAPI(
 app.include_router(spreadsheets_router)
 app.include_router(pdfs_router)
 
+app.add_middleware(RequestBodyLimitMiddleware)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],
@@ -29,6 +32,98 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "Authorization"],
 )
+
+
+MAX_UPLOAD_REQUEST_BYTES = 10 * 1024 * 1024 + 64 * 1024
+MAX_PLAN_REQUEST_BYTES = 32 * 1024
+
+
+class RequestBodyLimitMiddleware:
+    """Bound upload and AI-plan request bytes before multipart/JSON parsing."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+        self.limits = {
+            "/api/spreadsheets/import": MAX_UPLOAD_REQUEST_BYTES,
+            "/api/spreadsheets/analyze": MAX_UPLOAD_REQUEST_BYTES,
+            "/api/pdfs/read": MAX_UPLOAD_REQUEST_BYTES,
+            "/api/pdfs/analyze": MAX_UPLOAD_REQUEST_BYTES,
+            "/api/spreadsheets/plan": MAX_PLAN_REQUEST_BYTES,
+        }
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope.get("method") != "POST":
+            await self.app(scope, receive, send)
+            return
+
+        limit = self.limits.get(scope.get("path", ""))
+        if limit is None:
+            await self.app(scope, receive, send)
+            return
+
+        headers = {
+            key.lower(): value
+            for key, value in scope.get("headers", [])
+        }
+        raw_length = headers.get(b"content-length")
+        if raw_length is not None:
+            try:
+                declared_length = int(raw_length)
+            except (TypeError, ValueError):
+                await self._reject(send, 400, "Tamanho da solicitação inválido.")
+                return
+
+            if declared_length < 0:
+                await self._reject(send, 400, "Tamanho da solicitação inválido.")
+                return
+            if declared_length > limit:
+                await self._reject(send, 413, "A solicitação ultrapassa o limite permitido.")
+                return
+
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            if message["type"] != "http.request":
+                continue
+
+            body.extend(message.get("body", b""))
+            if len(body) > limit:
+                await self._reject(send, 413, "A solicitação ultrapassa o limite permitido.")
+                return
+            if not message.get("more_body", False):
+                break
+
+        body_bytes = bytes(body)
+        delivered = False
+
+        async def replay_receive() -> Message:
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {
+                    "type": "http.request",
+                    "body": body_bytes,
+                    "more_body": False,
+                }
+            return {"type": "http.disconnect"}
+
+        await self.app(scope, replay_receive, send)
+
+    @staticmethod
+    async def _reject(send: Send, status: int, detail: str) -> None:
+        body = ("{\\"detail\\":\\"" + detail + "\\"}").encode("utf-8")
+        await send({
+            "type": "http.response.start",
+            "status": status,
+            "headers": [
+                (b"content-type", b"application/json; charset=utf-8"),
+                (b"cache-control", b"no-store"),
+                (b"content-length", str(len(body)).encode("ascii")),
+            ],
+        })
+        await send({"type": "http.response.body", "body": body})
 
 
 class PlanRequest(BaseModel):
