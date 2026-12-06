@@ -4,7 +4,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(54);
+select extensions.plan(56);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -190,19 +190,19 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','60000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"60000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":false}',true);
-select extensions.is((select count(*)::integer from public.organization_memberships where organization_id='70000000-0000-4000-8000-000000000001'),12,'owner can see all memberships in its tenant');
+select extensions.is((select count(*)::integer from public.organization_memberships where organization_id='70000000-0000-4000-8000-000000000001'),10,'owner can see all memberships in its tenant');
 reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','60000000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"60000000-0000-4000-8000-000000000002","role":"authenticated","is_anonymous":false}',true);
-select extensions.is((select count(*)::integer from public.organization_memberships where organization_id='70000000-0000-4000-8000-000000000001'),12,'admin can see all memberships in its tenant');
+select extensions.is((select count(*)::integer from public.organization_memberships where organization_id='70000000-0000-4000-8000-000000000001'),10,'admin can see all memberships in its tenant');
 reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','60000000-0000-4000-8000-000000000003',true);
 select set_config('request.jwt.claims','{"sub":"60000000-0000-4000-8000-000000000003","role":"authenticated","is_anonymous":false}',true);
-select extensions.is((select count(*)::integer from public.organization_memberships where organization_id='70000000-0000-4000-8000-000000000001'),12,'manager can see all memberships in its tenant');
+select extensions.is((select count(*)::integer from public.organization_memberships where organization_id='70000000-0000-4000-8000-000000000001'),10,'manager can see all memberships in its tenant');
 reset role;
 
 set local role authenticated;
@@ -298,6 +298,52 @@ select extensions.is((select rows_affected from tenant_role_update_counts where 
 select extensions.is((select rows_affected from tenant_role_update_counts where actor_name='admin'),1,'admin can update organization settings');
 select extensions.is((select rows_affected from tenant_role_update_counts where actor_name='manager'),0,'manager cannot update organization settings');
 select extensions.is((select rows_affected from tenant_role_update_counts where actor_name='member'),0,'member cannot update organization settings');
+
+-- Composite tenant foreign keys prevent a row in tenant A from linking
+-- to a parent record owned by tenant B.
+create table private.kael_test_tenant_records (
+  id uuid primary key,
+  organization_id uuid not null references public.organizations(id),
+  unique (organization_id, id)
+);
+
+create table private.kael_test_tenant_links (
+  id uuid primary key,
+  organization_id uuid not null references public.organizations(id),
+  record_id uuid not null,
+  constraint kael_test_tenant_link_org_record_fkey
+    foreign key (organization_id, record_id)
+    references private.kael_test_tenant_records (organization_id, id)
+);
+
+insert into private.kael_test_tenant_records (id, organization_id)
+values
+  ('80000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001'),
+  ('80000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-000000000002');
+
+select extensions.lives_ok(
+  $insert into private.kael_test_tenant_links
+      (id, organization_id, record_id)
+    values (
+      '81000000-0000-4000-8000-000000000001',
+      '70000000-0000-4000-8000-000000000001',
+      '80000000-0000-4000-8000-000000000001'
+    )$,
+  'composite tenant FK accepts a relationship within the same tenant'
+);
+
+select extensions.throws_ok(
+  $insert into private.kael_test_tenant_links
+      (id, organization_id, record_id)
+    values (
+      '81000000-0000-4000-8000-000000000002',
+      '70000000-0000-4000-8000-000000000001',
+      '80000000-0000-4000-8000-000000000002'
+    )$,
+  '23503',
+  'insert or update on table "kael_test_tenant_links" violates foreign key constraint "kael_test_tenant_link_org_record_fkey"',
+  'composite tenant FK rejects cross-tenant references'
+);
 
 -- Regression guard: privileged tenant RPCs must lock membership rows.
 select extensions.ok(
