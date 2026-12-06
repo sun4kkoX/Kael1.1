@@ -19,8 +19,8 @@ import { createClient } from "@/lib/supabase/client";
 
 type Mode = "login" | "register" | "recover";
 
-const LEGAL_TERMS_VERSION = "0.1-draft-2026-12-03";
-const LEGAL_PRIVACY_VERSION = "0.1-draft-2026-12-03";
+const LEGAL_TERMS_VERSION = "0.2-draft-2026-12-06";
+const LEGAL_PRIVACY_VERSION = "0.2-draft-2026-12-06";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -294,7 +294,7 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
                     <span>
                       Li e estou ciente da minuta dos{" "}
                       <a
-                        href="https://github.com/sun4kkoX/Kael1.1/blob/kael-v2-preview/docs/legal/termos-de-uso.md"
+                        href="https://github.com/sun4kkoX/Kael1.1/blob/kael/security-hardening-phase1/docs/legal/termos-de-uso.md"
                         target="_blank"
                         rel="noreferrer"
                       >
@@ -313,7 +313,7 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
                     <span>
                       Li e estou ciente da minuta da{" "}
                       <a
-                        href="https://github.com/sun4kkoX/Kael1.1/blob/kael-v2-preview/docs/legal/politica-de-privacidade.md"
+                        href="https://github.com/sun4kkoX/Kael1.1/blob/kael/security-hardening-phase1/docs/legal/politica-de-privacidade.md"
                         target="_blank"
                         rel="noreferrer"
                       >
@@ -323,7 +323,7 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
                   </label>
 
                   <p className={styles.legalDraftNote} role="note">
-                    Estes documentos ainda estão em revisão. Este registro confirma apenas ciência das minutas preliminares; o aceite das versões finais será solicitado antes da publicação.
+                    Estes documentos ainda são minutas. Este registro confirma apenas ciência das versões preliminares, não o aceite jurídico final. A versão definitiva será apresentada para aceite antes da oferta pública.
                   </p>
                 </>
               )}
