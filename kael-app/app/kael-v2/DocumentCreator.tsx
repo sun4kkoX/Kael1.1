@@ -41,27 +41,6 @@ function safeFileName(value: string) {
     .replace(/^-|-$/g, "") || "documento-kael";
 }
 
-function extractCompanies(prompt: string): string[] {
-  const quoted = [
-    ...prompt.matchAll(/["'“”]([^"'“”]+)["'“”]/g),
-  ].map((match) => match[1].trim()).filter(Boolean);
-
-  if (quoted.length) return [...new Set(quoted)];
-
-  const match = prompt.match(/empresas?\s+(.+)/i);
-  if (!match) return [];
-
-  const phrase = match[1]
-    .split(/\s+com\s+(?:logo|a logo|identidade|cores)/i)[0]
-    .split(/[.;\n]/)[0]
-    .replace(/^(?:chamadas?|denominadas?)\s+/i, "")
-    .replace(/\s+e\s+/gi, ",");
-
-  return [...new Set(
-    phrase.split(",").map((item) => item.trim()).filter(Boolean),
-  )].slice(0, 20);
-}
-
 export default function DocumentCreator() {
   const [prompt, setPrompt] = useState("");
   const [title, setTitle] = useState("Nova planilha");
@@ -142,18 +121,32 @@ export default function DocumentCreator() {
       throw new Error("A IA não retornou uma estrutura válida.");
     }
 
+    if (data.sheets.length > 10) {
+      throw new Error("A resposta excede o limite de 10 abas.");
+    }
+
     const newSheets: Sheet[] = data.sheets.map((sheet, index) => {
       const columns = sheet.columns.map((column) => column.name.trim());
 
-      if (!columns.length || columns.some((column) => !column)) {
-        throw new Error("Uma aba retornou cabeçalhos inválidos.");
+      if (
+        !columns.length ||
+        columns.length > 100 ||
+        columns.some((column) => !column) ||
+        new Set(columns.map((column) => column.toLocaleLowerCase("pt-BR"))).size !== columns.length
+      ) {
+        throw new Error("Uma aba retornou cabeçalhos inválidos ou repetidos.");
+      }
+
+      if (
+        !Array.isArray(sheet.rows) ||
+        sheet.rows.length > 5000 ||
+        sheet.rows.some((row) => !Array.isArray(row) || row.length !== columns.length)
+      ) {
+        throw new Error("A estrutura das linhas não corresponde às colunas.");
       }
 
       const rows = sheet.rows.map((row) =>
-        columns.map((_, columnIndex) => {
-          const value = row[columnIndex];
-          return value == null ? "" : String(value);
-        })
+        row.map((value) => value == null ? "" : String(value))
       );
 
       return {
@@ -483,9 +476,8 @@ export default function DocumentCreator() {
       </section>
 
       <p className="dcDisclaimer">
-        Esta primeira versão interpreta nomes de empresas explicitamente
-        informados. A geração avançada por IA, logotipos e fórmulas automáticas
-        serão integrados em etapas posteriores.
+        A IA só pode utilizar nomes, colunas, valores e fórmulas explicitamente
+        informados. Revise a prévia antes de exportar; células sem dados permanecem vazias.
       </p>
     </section>
   );
