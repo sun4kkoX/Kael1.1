@@ -174,7 +174,7 @@ def validate_plan_against_instruction(
 
             safe_row: list[str | None] = []
             for column, value in zip(safe_columns, row):
-                if value is None:
+                if value is None or not value.strip():
                     safe_row.append(None)
                     continue
 
