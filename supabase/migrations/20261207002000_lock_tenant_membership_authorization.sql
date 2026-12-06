@@ -136,30 +136,43 @@ begin
         message = 'Organization ownership cannot be removed by this operation.';
     end if;
   else
-    -- Lock the actor's active membership before reading the target. This
-    -- serializes authorization against concurrent removal of the actor.
+    -- Lock both rows in deterministic user_id order. Stable lock ordering
+    -- avoids deadlocks when two administrators concurrently target each
+    -- other's memberships, while still serializing against self-leave.
+    perform membership.user_id
+    from public.organization_memberships as membership
+    where membership.organization_id = p_organization_id
+      and (
+        (
+          membership.user_id = v_actor_id
+          and membership.status = 'active'
+        )
+        or (
+          membership.user_id = p_user_id
+          and membership.status in ('active', 'invited', 'suspended')
+        )
+      )
+    order by membership.user_id
+    for update;
+
     select membership.member_role
       into v_actor_role
     from public.organization_memberships as membership
     where membership.organization_id = p_organization_id
       and membership.user_id = v_actor_id
-      and membership.status = 'active'
-    for update;
+      and membership.status = 'active';
 
     if not found then
       raise exception using errcode = '42501',
         message = 'Insufficient organization permissions.';
     end if;
 
-    -- Lock the target before checking the hierarchy. Concurrent self-leave
-    -- or a second removal now serializes on the same membership row.
     select membership.member_role
       into v_target_role
     from public.organization_memberships as membership
     where membership.organization_id = p_organization_id
       and membership.user_id = p_user_id
-      and membership.status in ('active', 'invited', 'suspended')
-    for update;
+      and membership.status in ('active', 'invited', 'suspended');
 
     if not found then
       raise exception using errcode = 'P0002',
