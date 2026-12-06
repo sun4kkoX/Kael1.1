@@ -115,20 +115,20 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','60000000-0000-4000-8000-000000000003',true);
 select set_config('request.jwt.claims','{"sub":"60000000-0000-4000-8000-000000000003","role":"authenticated","is_anonymous":true}',true);
 select extensions.throws_ok(
-  $select public.invite_organization_member(
+  $$select public.invite_organization_member(
       '70000000-0000-4000-8000-000000000001',
       '60000000-0000-4000-8000-000000000029',
       'member'
-    )$,
+    )$$,
   '42501',
   'Authenticated account required.',
   'anonymous Auth session cannot invite a member'
 );
 select extensions.throws_ok(
-  $select public.remove_organization_member(
+  $$select public.remove_organization_member(
       '70000000-0000-4000-8000-000000000002',
       '60000000-0000-4000-8000-000000000013'
-    )$,
+    )$$,
   '42501',
   'Authenticated account required.',
   'anonymous Auth session cannot remove a tenant member'
@@ -375,24 +375,24 @@ values
   ('80000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-000000000002');
 
 select extensions.lives_ok(
-  $insert into private.kael_test_tenant_links
+  $$insert into private.kael_test_tenant_links
       (id, organization_id, record_id)
     values (
       '81000000-0000-4000-8000-000000000001',
       '70000000-0000-4000-8000-000000000001',
       '80000000-0000-4000-8000-000000000001'
-    )$,
+    )$$,
   'composite tenant FK accepts a relationship within the same tenant'
 );
 
 select extensions.throws_ok(
-  $insert into private.kael_test_tenant_links
+  $$insert into private.kael_test_tenant_links
       (id, organization_id, record_id)
     values (
       '81000000-0000-4000-8000-000000000002',
       '70000000-0000-4000-8000-000000000001',
       '80000000-0000-4000-8000-000000000002'
-    )$,
+    )$$,
   '23503',
   'insert or update on table "kael_test_tenant_links" violates foreign key constraint "kael_test_tenant_link_org_record_fkey"',
   'composite tenant FK rejects cross-tenant references'
