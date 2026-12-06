@@ -57,9 +57,9 @@ alter table public.organizations enable row level security;
 alter table public.organization_memberships enable row level security;
 
 revoke all on table public.organizations
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 revoke all on table public.organization_memberships
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 
 grant select on table public.organizations to authenticated;
 grant update (name, slug) on table public.organizations to authenticated;
@@ -101,7 +101,7 @@ as $function$
 $function$;
 
 revoke all on function private.has_org_role(uuid, text[])
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 grant execute on function private.has_org_role(uuid, text[])
   to authenticated;
 
@@ -283,7 +283,7 @@ end;
 $function$;
 
 revoke all on function public.invite_organization_member(uuid, uuid, text)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 grant execute on function public.invite_organization_member(uuid, uuid, text)
   to authenticated;
 
@@ -321,7 +321,7 @@ end;
 $function$;
 
 revoke all on function public.accept_organization_invitation(uuid)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 grant execute on function public.accept_organization_invitation(uuid)
   to authenticated;
 
@@ -422,7 +422,7 @@ end;
 $function$;
 
 revoke all on function public.remove_organization_member(uuid, uuid)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 grant execute on function public.remove_organization_member(uuid, uuid)
   to authenticated;
 
