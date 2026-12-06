@@ -1,8 +1,8 @@
 # Pacote jurídico e privacidade — KAEL
 
 **Status: rascunhos internos para revisão. Não publicar nem apresentar como políticas finais.**
-**Revisão técnica de referência:** 03/12/2026
-**Branch de destino:** `kael-v2-preview`
+**Revisão técnica de referência:** 06/12/2026
+**Branch de revisão:** `kael/security-hardening-phase1` (PR em rascunho; não mesclada nem publicada)
 
 Este diretório reúne minutas e pendências para preparar a KAEL para operação B2B no Brasil. Os documentos foram redigidos a partir do código revisado e de informações verificadas no projeto. Eles não substituem análise de advogado nem confirmam, por si só, conformidade com a LGPD.
 
@@ -13,6 +13,7 @@ Este diretório reúne minutas e pendências para preparar a KAEL para operaçã
 - [Política de Cookies](./politica-de-cookies.md)
 - [Acordo de Tratamento de Dados (DPA)](./acordo-de-tratamento-de-dados.md)
 - [Pendências para publicação e lançamento](./pendencias-para-publicacao.md)
+- [Política de Segurança da Informação — minuta interna](./politica-de-seguranca-da-informacao.md)
 
 ## Fatos técnicos confirmados nesta revisão
 
@@ -24,6 +25,11 @@ Este diretório reúne minutas e pendências para preparar a KAEL para operaçã
 6. O projeto Supabase está na região `us-east-2` (Ohio, Estados Unidos). A região da base principal não descreve, sozinha, todos os locais de processamento de fornecedores.
 7. Não foram encontrados scripts de analytics/marketing, ferramenta de publicidade, checkout/pagamento ou embeds externos nos arquivos de frontend revisados. Isso deve ser revalidado antes de instalar qualquer fornecedor.
 8. A tela principal ainda identifica seus indicadores e conversas como demonstração. Não publicar números demonstrativos como resultados reais.
+9. O primeiro slot da allowlist global `private.platform_admins` foi associado à conta Criador indicada pelo proprietário; o segundo permanece vazio. Isso não concede acesso automático aos dados de empresas clientes.
+10. Uma migration multiempresa com organizações, memberships, funções e políticas RLS foi preparada nesta branch, junto com testes pgTAP; ainda não foi aplicada ao banco Supabase conectado nem validada em ambiente de teste.
+11. A branch adiciona pré-validação de XLSX/CSV/PDF e limites de requisição; as proteções não devem ser descritas como ativas no produto publicado até o merge, deploy e teste operacional.
+12. A validação determinística do plano de planilha compara nomes de colunas, valores e fórmulas gerados com o pedido original e devolve esclarecimento quando encontra dados não fundamentados. O comportamento ainda precisa passar nos testes da branch.
+13. O lockout de login está implementado na branch, mas depende da migration e de segredos server-only antes de ser ativado.
 
 ## Regra para publicação
 

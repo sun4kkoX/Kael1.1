@@ -1,0 +1,111 @@
+name: KAEL CI
+
+on:
+  push:
+    branches:
+      - main
+      - kael-v2-preview
+      - kael/security-hardening-phase1
+  pull_request:
+    branches:
+      - main
+      - kael-v2-preview
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kael-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: kael-app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: kael-app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Dependency vulnerability report
+        run: |
+          set +e
+          npm audit --audit-level=low --json > /tmp/npm-audit.json
+          audit_status=$?
+          set -e
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("/tmp/npm-audit.json", "utf8"));
+          const vulnerabilities = Object.entries(report.vulnerabilities || {}).map(([name, item]) => ({
+            name,
+            severity: item.severity,
+            direct: item.isDirect,
+            affectedRange: item.range,
+            advisories: (item.via || []).map((advisory) =>
+              typeof advisory === "string"
+                ? advisory
+                : { title: advisory.title, url: advisory.url, range: advisory.range }
+            ),
+            fixAvailable: item.fixAvailable,
+          }));
+          console.log(JSON.stringify({
+            totals: report.metadata?.vulnerabilities,
+            vulnerabilities,
+          }, null, 2));
+          NODE
+          exit "$audit_status"
+
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Production build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+        run: npm run build
+
+  backend:
+    name: Backend checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt pytest httpx pip-audit
+
+      - name: Python dependency vulnerability audit
+        run: pip-audit --strict
+
+      - name: Run backend tests
+        working-directory: backend
+        env:
+          SUPABASE_URL: https://example.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          GEMINI_API_KEY: ""
+          GEMINI_MODEL: ""
+        run: python -m pytest -q

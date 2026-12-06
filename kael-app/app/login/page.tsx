@@ -19,15 +19,15 @@ import { createClient } from "@/lib/supabase/client";
 
 type Mode = "login" | "register" | "recover";
 
-const LEGAL_TERMS_VERSION = "0.1-draft-2026-12-03";
-const LEGAL_PRIVACY_VERSION = "0.1-draft-2026-12-03";
+const LEGAL_TERMS_VERSION = "0.2-draft-2026-12-06";
+const LEGAL_PRIVACY_VERSION = "0.2-draft-2026-12-06";
 
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("login");
   const [showPassword, setShowPassword] = useState(false);
   const [feedback, setFeedback] = useState("");
-const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [acknowledgedTerms, setAcknowledgedTerms] = useState(false);
   const [acknowledgedPrivacy, setAcknowledgedPrivacy] = useState(false);
 
@@ -54,6 +54,39 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
   setIsSubmitting(true);
 
   try {
+    if (mode === "login") {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+        cache: "no-store",
+      });
+
+      if (response.status === 429) {
+        const result = await response.json().catch(() => null);
+        setFeedback(
+          result?.code === "LOGIN_TEMPORARILY_BLOCKED"
+            ? "Foram atingidas 10 tentativas incorretas. Por segurança, aguarde 1 hora antes de tentar novamente."
+            : "O serviço recebeu muitas tentativas. Aguarde um pouco e tente novamente."
+        );
+        return;
+      }
+
+      if (response.status === 401) {
+        setFeedback("E-mail ou senha incorretos.");
+        return;
+      }
+
+      if (!response.ok) {
+        setFeedback("A autenticação está temporariamente indisponível. Tente novamente.");
+        return;
+      }
+
+      router.replace("/");
+      router.refresh();
+      return;
+    }
+
     const supabase = createClient();
 
     if (mode === "recover") {
@@ -104,13 +137,6 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
       return;
     }
 
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (error) throw error;
-    router.push("/");
   } catch {
     setFeedback(
       mode === "login"
@@ -268,7 +294,7 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
                     <span>
                       Li e estou ciente da minuta dos{" "}
                       <a
-                        href="https://github.com/sun4kkoX/Kael1.1/blob/kael-v2-preview/docs/legal/termos-de-uso.md"
+                        href="https://github.com/sun4kkoX/Kael1.1/blob/kael/security-hardening-phase1/docs/legal/termos-de-uso.md"
                         target="_blank"
                         rel="noreferrer"
                       >
@@ -287,7 +313,7 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
                     <span>
                       Li e estou ciente da minuta da{" "}
                       <a
-                        href="https://github.com/sun4kkoX/Kael1.1/blob/kael-v2-preview/docs/legal/politica-de-privacidade.md"
+                        href="https://github.com/sun4kkoX/Kael1.1/blob/kael/security-hardening-phase1/docs/legal/politica-de-privacidade.md"
                         target="_blank"
                         rel="noreferrer"
                       >
@@ -297,7 +323,7 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
                   </label>
 
                   <p className={styles.legalDraftNote} role="note">
-                    Estes documentos ainda estão em revisão. Este registro confirma apenas ciência das minutas preliminares; o aceite das versões finais será solicitado antes da publicação.
+                    Estes documentos ainda são minutas. Este registro confirma apenas ciência das versões preliminares, não o aceite jurídico final. A versão definitiva será apresentada para aceite antes da oferta pública.
                   </p>
                 </>
               )}

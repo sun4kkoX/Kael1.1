@@ -3,6 +3,17 @@ import { createClient } from "@/lib/supabase/server";
 
 const MAX_BODY_BYTES = 32 * 1024;
 
+function hasTrustedOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}
+
 async function readBoundedBody(
   request: Request,
 ): Promise<Uint8Array | null> {
@@ -44,6 +55,13 @@ async function readBoundedBody(
 }
 
 export async function POST(request: Request) {
+  if (!hasTrustedOrigin(request)) {
+    return NextResponse.json(
+      { detail: "Solicitação não permitida." },
+      { status: 403 },
+    );
+  }
+
   // 1. Autenticar antes de ler o corpo.
   const supabase = await createClient();
 

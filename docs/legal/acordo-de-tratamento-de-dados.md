@@ -1,6 +1,6 @@
 # Acordo de Tratamento de Dados Pessoais (DPA) — KAEL
 
-**Minuta de trabalho para contratos B2B — versão 0.1 — 03/12/2026**
+**Minuta de trabalho para contratos B2B — versão 0.2 — 06/12/2026**
 **Não assinar nem publicar sem preencher anexos, verificar fornecedores e obter revisão jurídica.**
 
 Este documento é uma estrutura inicial de alocação de responsabilidades entre cliente empresarial e operadora da KAEL. Não é o texto das cláusulas-padrão contratuais da ANPD e não substitui a adoção integral do mecanismo de transferência internacional que vier a ser exigido no caso concreto.
@@ -37,6 +37,9 @@ O cliente deverá documentar a origem dos dados, as finalidades e as bases legai
 
 ## 5. Confidencialidade e segurança
 
+As medidas preparadas na branch de revisão incluem autenticação e autorização server-side, proteção do limite de corpo de uploads, validação estrutural de XLSX e PDF, proteção contra arquivos comprimidos suspeitos e uma fundação de isolamento por tenant com RLS. Essas medidas ainda não devem ser tratadas como implantadas ou certificadas: dependem de revisão, aplicação das migrations, implantação e testes em ambiente controlado.
+
+
 A KAEL deverá limitar o acesso ao pessoal autorizado, exigir deveres de confidencialidade, proteger credenciais e segredos, manter controles técnicos e administrativos proporcionais ao risco, corrigir vulnerabilidades e registrar e tratar incidentes.
 
 Os controles específicos, evidências, auditorias e níveis de serviço deverão constar do Anexo II após auditoria da infraestrutura. Não prometer criptografia, certificação, prazo de resposta ou nível de disponibilidade sem evidência contratual/técnica.
@@ -48,11 +51,17 @@ Suboperadores e fornecedores que podem participar do fluxo identificado nesta re
 | Fornecedor | Finalidade identificada | Localidade/pendência |
 |---|---|---|
 | Supabase | Autenticação e infraestrutura do projeto | Base principal em Ohio, EUA (`us-east-2`); revisar DPA, suboperadores e demais locais de processamento |
-| Google Gemini API | Recebe instrução textual para planejamento de planilhas | Confirmar conta paga, DPA, logs, retenção e países de processamento |
+| Google Gemini API | Recebe instrução textual para planejamento de planilhas | Usar somente cota paga com Cloud Billing ativo para dados de clientes; confirmar DPA, logs, retenção e países de processamento |
 | Hospedagem do frontend/backend | Execução da aplicação e APIs | Identificar provedor e região antes da assinatura |
 | E-mail transacional | Confirmação de conta e recuperação de senha | Identificar provedor e região |
 
 O Anexo I deve ser atualizado com razão social dos fornecedores, serviços utilizados, finalidade, país, categorias de dados, mecanismo de transferência e link do DPA/suboperadores. Mudanças deverão seguir o procedimento de aviso e oposição acordado entre as partes.
+
+### Restrição de uso da Gemini API
+
+A KAEL não encaminhará dados pessoais, sensíveis, confidenciais ou sigilosos de clientes por meio de serviços não pagos da Gemini API. Os termos adicionais da Google para serviços não pagos permitem o uso de prompts e respostas para melhoria de produtos e revisão humana. Para dados de clientes, a operação deverá utilizar a cota paga associada a um projeto Google Cloud com faturamento ativo, após confirmar o DPA, os suboperadores, as finalidades, a retenção limitada para segurança e os países de processamento/cache.
+
+Se o status de cobrança ou as condições contratuais não puderem ser confirmados, o recurso de IA deverá ser desabilitado para conteúdo do cliente. O parâmetro `store=False` não substitui essas condições contratuais.
 
 ## 7. Atendimento aos titulares e solicitações
 

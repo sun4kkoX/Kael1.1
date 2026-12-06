@@ -8,6 +8,7 @@ MAX_FILE_SIZE = 10 * 1024 * 1024
 
 MAX_PDF_PAGES = 100
 MAX_TOTAL_TEXT_CHARS = 1_000_000
+MAX_PDF_OBJECTS = 25_000
 
 
 def read_pdf(filename: str, content: bytes) -> dict:
@@ -24,7 +25,13 @@ def read_pdf(filename: str, content: bytes) -> dict:
         raise ValueError("O arquivo não possui uma assinatura PDF válida.")
 
     try:
-        reader = PdfReader(BytesIO(content), strict=False)
+        # Strict parsing rejects malformed cross-reference structures rather than
+        # attempting permissive recovery on untrusted uploads.
+        reader = PdfReader(BytesIO(content), strict=True)
+
+        object_count = sum(len(objects) for objects in reader.xref.values())
+        if object_count > MAX_PDF_OBJECTS:
+            raise ValueError("O PDF contém objetos demais para processamento seguro.")
 
         if reader.is_encrypted:
             try:

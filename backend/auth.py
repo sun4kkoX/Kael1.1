@@ -94,3 +94,61 @@ def require_authenticated_user(
         "id": str(user_id),
         "email": user.get("email"),
     }
+
+
+
+def require_platform_admin(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    current_user: dict = Depends(require_authenticated_user),
+) -> dict:
+    """Require membership in the private two-slot platform-admin allowlist."""
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=401,
+            detail="Autenticação necessária.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not settings.SUPABASE_URL or not settings.SUPABASE_PUBLISHABLE_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="Autorização administrativa indisponível.",
+        )
+
+    rpc_url = (
+        settings.SUPABASE_URL.rstrip("/")
+        + "/rest/v1/rpc/is_platform_admin"
+    )
+    request = Request(
+        rpc_url,
+        data=b"{}",
+        headers={
+            "apikey": settings.SUPABASE_PUBLISHABLE_KEY,
+            "Authorization": f"Bearer {credentials.credentials}",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+
+    try:
+        with urlopen(request, timeout=8) as response:
+            raw = response.read(16)
+
+        is_admin = json.loads(raw.decode("utf-8"))
+    except HTTPException:
+        raise
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+        # Do not silently grant access when the authorization source is down.
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível verificar a permissão administrativa.",
+        )
+
+    if is_admin is not True:
+        raise HTTPException(
+            status_code=403,
+            detail="Acesso restrito.",
+        )
+
+    return current_user

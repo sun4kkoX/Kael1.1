@@ -1,6 +1,6 @@
 # Pendências legais e técnicas — KAEL
 
-**Atualizado em:** 03/12/2026
+**Atualizado em:** 06/12/2026
 Este checklist diferencia fatos observados em código de decisões que ainda dependem dos responsáveis pela KAEL.
 
 ## A. Identidade e governança — bloqueia publicação das políticas
@@ -20,11 +20,14 @@ Este checklist diferencia fatos observados em código de decisões que ainda dep
 - [x] A API Gemini recebe a instrução textual enviada para planejamento de planilha.
 - [x] Frontend usa cookies da integração Supabase SSR para sessão.
 - [x] Preferência de tema fica em `localStorage`, chave `kael-v2-theme`.
-- [x] Endpoints revisados exigem sessão e limitam corpos/arquivos.
+- [x] Endpoints revisados exigem sessão e têm limites de corpo/arquivo na branch de hardening.
+- [x] Pré-validação de estrutura XLSX, bloqueio de macros/links externos/objetos incorporados, limite de expansão ZIP e proteção XML foram adicionados na branch.
+- [x] PDF tem assinatura obrigatória, parsing estrito e limite de objetos no código da branch.
+- [ ] Confirmar os novos controles após implantação controlada; não afirmar que já estão ativos em produção.
 - [ ] Identificar hospedagem efetiva do frontend e região.
 - [ ] Identificar hospedagem efetiva do backend e região.
 - [ ] Identificar serviço de e-mail transacional e região.
-- [ ] Confirmar plano/quota Gemini usado em produção: pago com Cloud Billing ativo ou gratuito.
+- [ ] Confirmar plano/quota Gemini usado em produção: pago com Cloud Billing ativo ou gratuito. Não liberar dados de clientes enquanto não houver evidência da modalidade paga.
 - [ ] Revisar DPA e lista de suboperadores da Supabase e Google.
 - [ ] Confirmar logs, telemetria, suporte, caches, arquivos temporários e backups de todos os fornecedores.
 - [ ] Mapear todos os domínios, subdomínios, cookies, localStorage, IndexedDB, pixels e requisições a terceiros no ambiente publicado.
@@ -47,7 +50,7 @@ Este checklist diferencia fatos observados em código de decisões que ainda dep
 
 - [ ] Publicar Termos e Política de Privacidade em páginas estáveis, acessíveis antes do envio do cadastro.
 - [ ] Implementar checkbox obrigatório para aceite dos Termos, desmarcado por padrão, com links claros.
-- [ ] Registrar no servidor o usuário, a versão exata dos Termos/Política, data/hora e evento de aceite. Não usar somente `user_metadata` editável pelo usuário como prova confiável.
+- [ ] Validar end-to-end o registro no servidor do usuário, versão exata dos Termos/Política, data/hora e evento de ciência das minutas. A tabela privada/trigger de registro de ciência já existe, mas a versão final de aceite jurídico ainda precisa ser implementada. Não usar somente `user_metadata` editável pelo usuário como prova confiável.
 - [ ] Separar consentimento opcional de marketing de aceite contratual; nunca condicionar o serviço a marketing.
 - [ ] Exibir informação clara sobre fornecedores e transferência internacional no aviso de privacidade.
 - [ ] Não coletar nome da empresa ou outros campos sem finalidade documentada.
@@ -75,7 +78,10 @@ Este checklist diferencia fatos observados em código de decisões que ainda dep
 - [ ] Confirmar política comercial, preço, renovação, cancelamento e reembolso antes de habilitar cobrança.
 - [ ] Publicar DPA e contrato B2B final, quando aplicável.
 - [ ] Definir SLA, suporte, disponibilidade, continuidade, exportação e processo de encerramento.
-- [ ] Implementar segregação real de dados entre clientes e auditar autorização server-side antes de aceitar dados empresariais.
+- [ ] Aplicar e validar a migration multiempresa `20261206230000_create_multi_tenant_rls_foundation.sql` em ambiente de desenvolvimento.
+- [ ] Migrar cada futura tabela de dados operacionais para `organization_id` e políticas RLS por tenant antes de armazenar dados de clientes.
+- [ ] Executar os testes de isolamento com duas organizações; a migration e os testes estão preparados na branch, mas ainda não foram executados nem aplicados.
+- [ ] Auditar autorização server-side antes de aceitar dados empresariais.
 - [ ] Testar exclusão de conta e dados associados.
 - [ ] Confirmar que os indicadores demonstrativos permanecem identificados e não são apresentados como resultados reais.
 
@@ -90,6 +96,25 @@ Este checklist diferencia fatos observados em código de decisões que ainda dep
 - Os arquivos de frontend revisados não mostraram scripts de analytics/marketing, checkout de pagamento ou widgets incorporados.
 - A tabela privada `private.platform_admins` é estrutura de autorização da plataforma, não um cadastro público de clientes.
 
-## I. Condição mínima para publicar
+## I. Controles técnicos de autenticação — preparados na branch, ainda não ativados
+
+- [ ] Aplicar e validar a migration `20261206200000_kael_login_lockout.sql` em ambiente de desenvolvimento. A migration não foi aplicada no projeto Supabase conectado.
+- [ ] Configurar `SUPABASE_SECRET_KEY` e `KAEL_LOGIN_RATE_LIMIT_SECRET` somente no ambiente servidor (não versionar).
+- [ ] Validar dez falhas, resposta 429, duração de uma hora, recuperação após sucesso e tratamento de indisponibilidade do banco.
+- [ ] Configurar proteção contra abuso por IP e CAPTCHA no provedor de autenticação.
+- [ ] Definir retenção final dos contadores, logs e registros de segurança.
+- [ ] Revisar e aprovar esta descrição com o responsável jurídico antes de publicar a Política de Privacidade.
+
+
+## K. Estado das mudanças de segurança em 06/12/2026
+
+- [x] Primeiro slot da allowlist `private.platform_admins` associado à conta Criador indicada pelo proprietário; slot 2 continua vazio.
+- [x] Migrations originais da allowlist de dois administradores preservadas como fonte no repositório; nenhuma segunda tabela de administradores deve ser criada.
+- [x] Correções de dependências aplicadas no lockfile da branch: a verificação `npm audit` do workflow temporário retornou zero vulnerabilidades.
+- [x] Workflow temporário de regeneração do lockfile removido após a execução.
+- [ ] Confirmar CI, CodeQL e testes de segurança para o HEAD final da branch.
+- [ ] Não mesclar nem publicar a branch enquanto migrations, segredos, testes com Supabase de desenvolvimento e revisão jurídica não estiverem concluídos.
+
+## J. Condição mínima para publicar
 
 Publicar os documentos somente depois de preencher A, fechar os itens críticos de B e C, validar o fluxo de aceite de D, auditar o domínio de produção em E e obter revisão jurídica. Itens técnicos e contratuais não devem ser marcados como concluídos sem evidência/teste.

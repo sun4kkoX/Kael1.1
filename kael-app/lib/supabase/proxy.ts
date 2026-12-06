@@ -1,6 +1,20 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+const PUBLIC_PATHS = new Set([
+  "/login",
+  "/auth/callback",
+  "/update-password",
+  "/api/auth/login",
+]);
+
+function isPublicPath(pathname: string): boolean {
+  return (
+    PUBLIC_PATHS.has(pathname) ||
+    pathname.startsWith("/auth/callback/")
+  );
+}
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
@@ -31,7 +45,67 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  await supabase.auth.getClaims();
+  // Verify the JWT signature/claims before allowing access to app routes.
+  // Proxy is an early gate only; sensitive APIs must re-check authorization
+  // next to the data source as well.
+  const { data, error } = await supabase.auth.getClaims();
+  const isAuthenticated = !error && Boolean(data?.claims?.sub);
+  const pathname = request.nextUrl.pathname;
+  const isAdminPath =
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname === "/api/admin" ||
+    pathname.startsWith("/api/admin/");
+
+  if (!isAuthenticated && !isPublicPath(pathname)) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { detail: "Autenticação necessária." },
+        {
+          status: 401,
+          headers: {
+            "Cache-Control": "no-store, max-age=0",
+          },
+        }
+      );
+    }
+
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.search = "";
+    loginUrl.searchParams.set(
+      "next",
+      request.nextUrl.pathname + request.nextUrl.search
+    );
+
+    return NextResponse.redirect(loginUrl);
+  }
+
+  if (isAuthenticated && isAdminPath) {
+    // A valid session is not an administrator. The private allowlist must
+    // explicitly approve the caller; any RPC error denies access.
+    const { data: isPlatformAdmin, error: adminCheckError } =
+      await supabase.rpc("is_platform_admin");
+
+    if (adminCheckError || isPlatformAdmin !== true) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json(
+          { detail: "Acesso restrito." },
+          {
+            status: 403,
+            headers: {
+              "Cache-Control": "no-store, max-age=0",
+            },
+          }
+        );
+      }
+
+      const homeUrl = request.nextUrl.clone();
+      homeUrl.pathname = "/";
+      homeUrl.search = "";
+      return NextResponse.redirect(homeUrl);
+    }
+  }
 
   return supabaseResponse;
 }
