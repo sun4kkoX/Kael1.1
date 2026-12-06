@@ -1,7 +1,7 @@
 # Política de Cookies — KAEL
 
-**Minuta interna — versão 0.1 — 03/12/2026**
-**Não publicar antes da auditoria no domínio de produção.**
+**Minuta interna — versão 0.2 — 06/12/2026**
+**Não publicar antes da auditoria no domínio de produção e revisão jurídica.**
 
 ## 1. O que são cookies
 
@@ -11,9 +11,9 @@ Cookies são pequenos arquivos gravados pelo navegador que podem permitir o func
 
 ### Cookies necessários de autenticação
 
-O fluxo de autenticação utiliza `@supabase/ssr` e a API de cookies do Next.js para manter e atualizar a sessão autenticada. Esses cookies são necessários para que o usuário permaneça conectado e para que rotas protegidas consigam validar a sessão.
+O fluxo de autenticação utiliza `@supabase/ssr` e a API de cookies do Next.js para manter e atualizar a sessão. A sessão inclui tokens de acesso e renovação, necessários para manter o usuário autenticado e renovar a sessão.
 
-Os nomes, atributos (`Secure`, `HttpOnly`, `SameSite`), duração e eventual fragmentação dos cookies devem ser confirmados por inspeção do navegador no domínio de produção, após login, renovação e logout. A implementação usa as opções fornecidas pela biblioteca; esta minuta não inventa nomes ou prazos exatos.
+A documentação atual do Supabase indica que o nome padrão é `sb-<project_ref>-auth-token`, podendo a sessão ser dividida em cookies numerados quando necessário. O nome efetivo deste projeto, a fragmentação e os atributos (`Secure`, `HttpOnly`, `SameSite`, `Path`, expiração e domínio) ainda devem ser inspecionados no navegador no domínio de produção, após cadastro, login, renovação, logout e recuperação. A KAEL não deve presumir atributos que não foram verificados.
 
 ### Preferência de tema — não é cookie
 
@@ -21,7 +21,7 @@ A interface guarda a preferência de tema claro/escuro em `localStorage` com a c
 
 ## 3. Analytics, publicidade e terceiros
 
-Na revisão dos arquivos de frontend em 03/12/2026, não foram encontrados scripts de analytics, publicidade comportamental ou widgets incorporados de terceiros. Isso não garante que nenhum cookie adicional seja definido por infraestrutura, ferramentas adicionadas posteriormente ou configurações de produção.
+Na revisão dos arquivos de frontend desta branch em 06/12/2026, não foram encontrados scripts de analytics, publicidade comportamental ou widgets incorporados de terceiros. Isso não garante que nenhuma outra tecnologia seja ativada pela hospedagem, CDN, domínio de produção ou integrações posteriores.
 
 Antes de instalar analytics, pixels publicitários, chat externo, mapas, vídeos incorporados ou outros fornecedores, a KAEL deverá:
 1. identificar a finalidade, os dados, o fornecedor, a duração e os destinatários;
@@ -51,4 +51,9 @@ Dúvidas sobre cookies e privacidade: **[E-MAIL DE PRIVACIDADE]**.
 A redação final deve considerar o Guia Orientativo Cookies e Proteção de Dados Pessoais da ANPD:
 https://www.gov.br/anpd/pt-br/centrais-de-conteudo/materiais-educativos-e-publicacoes/guia_orientativo_cookies_e_protecao_de_dados_pessoais
 
-**Pendências de publicação:** auditoria de cookies no domínio real, inventário de atributos e duração, revisão de infraestrutura/CDN, confirmação de fornecedores e inclusão do contato oficial.
+**Pendências de publicação:** auditoria de cookies no domínio real, registro dos atributos e duração efetivamente observados, revisão de infraestrutura/CDN, confirmação de fornecedores e inclusão do contato oficial. A sessão de autenticação depende desses cookies; bloqueá-los pode impedir o login.
+
+
+## Referência técnica adicional
+
+A documentação do Supabase SSR descreve o armazenamento em cookies e a nomenclatura padrão da sessão: https://supabase.com/docs/guides/auth/server-side/advanced-guide. A confirmação final deve ser feita no domínio efetivamente publicado.
