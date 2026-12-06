@@ -296,6 +296,9 @@ export async function POST(request: NextRequest) {
   const { data, error } = authResult;
   const authErrorStatus =
     error && typeof error.status === "number" ? error.status : undefined;
+  const authErrorCode =
+    error && typeof error.code === "string" ? error.code : undefined;
+  const invalidCredentials = authErrorCode === "invalid_credentials";
 
   if (error && (authErrorStatus === 429 || (authErrorStatus ?? 0) >= 500)) {
     await completeAttempt("neutral");
@@ -314,8 +317,10 @@ export async function POST(request: NextRequest) {
   }
 
   if (error || !data.session) {
+    // Only a confirmed invalid-credentials error counts toward lockout.
+    // Other 400/401 errors (for example, unconfirmed email) must not punish the user.
     const completion = await completeAttempt(
-      authErrorStatus === 400 || authErrorStatus === 401 ? "failed" : "neutral",
+      invalidCredentials ? "failed" : "neutral",
     );
 
     if (!completion?.completed) {
@@ -339,7 +344,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (authErrorStatus !== 400 && authErrorStatus !== 401) {
+    if (!invalidCredentials && authErrorStatus !== 400 && authErrorStatus !== 401) {
       return jsonResponse(
         { detail: "O serviço de autenticação está temporariamente indisponível." },
         503,
