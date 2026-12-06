@@ -1,0 +1,116 @@
+name: Temporary dependency lock refresh
+
+on:
+  push:
+    branches:
+      - kael/security-hardening-phase1
+    paths:
+      - .github/workflows/temporary-lock-refresh.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kael-temporary-lock-refresh
+  cancel-in-progress: true
+
+jobs:
+  refresh-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout security branch
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: kael-app/package-lock.json
+
+      - name: Regenerate lockfile without force upgrades
+        working-directory: kael-app
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Install from the regenerated lockfile
+        working-directory: kael-app
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Report remaining dependency advisories
+        working-directory: kael-app
+        run: |
+          npm audit --json > /tmp/kael-npm-audit.json || true
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("/tmp/kael-npm-audit.json", "utf8"));
+          console.log(JSON.stringify({
+            totals: report.metadata?.vulnerabilities,
+            vulnerabilities: Object.entries(report.vulnerabilities || {}).map(([name, item]) => ({
+              name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              advisories: (item.via || []).map((entry) =>
+                typeof entry === "string"
+                  ? entry
+                  : { title: entry.title, url: entry.url, range: entry.range }
+              ),
+              fixAvailable: item.fixAvailable,
+            })),
+          }, null, 2));
+          NODE
+
+      - name: TypeScript
+        working-directory: kael-app
+        run: npx tsc --noEmit
+
+      - name: ESLint
+        working-directory: kael-app
+        run: npm run lint
+
+      - name: Production build
+        working-directory: kael-app
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+        run: npm run build
+
+      - name: PowerPoint export smoke test
+        working-directory: kael-app
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const PptxGenJS = require("pptxgenjs");
+          (async () => {
+            const pptx = new PptxGenJS();
+            pptx.layout = "LAYOUT_WIDE";
+            const slide = pptx.addSlide();
+            slide.addText("KAEL export smoke test", { x: 1, y: 1, w: 8, h: 1 });
+            slide.addTable([["Coluna"], ["Valor de teste"]], { x: 1, y: 2, w: 5, h: 1 });
+            const output = "/tmp/kael-export-smoke.pptx";
+            await pptx.writeFile({ fileName: output });
+            if (!fs.existsSync(output) || fs.statSync(output).size < 1024) {
+              throw new Error("PptxGenJS did not produce a valid-sized output file.");
+            }
+            console.log("PptxGenJS table export smoke test passed.");
+          })().catch((error) => {
+            console.error(error);
+            process.exitCode = 1;
+          });
+          NODE
+
+      - name: Commit regenerated lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- kael-app/package-lock.json; then
+            echo "Lockfile already matches package.json."
+            exit 0
+          fi
+          git diff --check
+          git add kael-app/package-lock.json
+          git commit -m "chore(deps): regenerate patched npm lockfile"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
