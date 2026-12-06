@@ -21,8 +21,9 @@
 6. Hierarquia de convites: owner pode convidar admin/manager/member; admin pode convidar manager/member; manager pode convidar member.
 7. Não é possível convidar ou remover outro owner nesta primeira versão. Transferência de propriedade precisa de fluxo específico.
 8. A função `private.has_org_role` é uma função auxiliar `SECURITY DEFINER` estreita, com `search_path` vazio, validação por `auth.uid()` e execução concedida somente a `authenticated`. Ela consulta apenas memberships ativos.
-9. Nenhuma política usa `user_metadata` ou campos enviados pelo cliente como fonte de autorização.
-10. Administrador da plataforma não atravessa o isolamento dos tenants.
+9. As RPCs de convite e remoção bloqueiam a linha da membership do solicitante com `FOR UPDATE`; a remoção também bloqueia a linha do alvo antes de avaliar seu papel. Isso serializa operações concorrentes com saída própria ou remoção por outro administrador.
+10. Nenhuma política usa `user_metadata` ou campos enviados pelo cliente como fonte de autorização.
+11. Administrador da plataforma não atravessa o isolamento dos tenants.
 
 ## Regra obrigatória para tabelas de dados futuras
 
@@ -76,12 +77,38 @@ create policy business_records_update_manager
 
 O exemplo é um padrão de implementação, não uma migration executada: não existe atualmente uma tabela `business_records` no projeto.
 
+### Integridade de relações entre tenants
+
+Ao criar tabelas que se relacionem com outras tabelas empresariais, não basta ter FKs independentes para `organization_id` e para o ID do registro pai. Isso permite que uma linha da empresa A referencie um registro da empresa B, mesmo que as consultas tenham RLS.
+
+Use uma chave estrangeira composta que inclua o tenant. A tabela pai precisa ter uma constraint `UNIQUE (organization_id, id)`, e a tabela filha referencia o par:
+
+```sql
+create table public.business_records (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id),
+  unique (organization_id, id)
+);
+
+create table public.business_record_lines (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id),
+  record_id uuid not null,
+  constraint business_record_lines_tenant_record_fkey
+    foreign key (organization_id, record_id)
+    references public.business_records (organization_id, id)
+);
+```
+
+Assim, o próprio PostgreSQL rejeita uma relação que cruze empresas, mesmo quando uma operação privilegiada ou um bug de aplicação tente gravá-la. A RLS continua necessária para controlar leitura e alteração; a FK composta protege a integridade referencial.
+
+
 ## RPCs desta fundação
 
 - `create_organization(name, slug)`: implementação preparada, mas com `EXECUTE` revogado de `PUBLIC`, `anon`, `authenticated` e `service_role` até existir uma política de cotas e um endpoint servidor validado.
 - `invite_organization_member(organization_id, user_id, role)`: cria convite pendente segundo a hierarquia de papéis.
 - `accept_organization_invitation(organization_id)`: ativa somente o convite do próprio usuário autenticado.
-- `remove_organization_member(organization_id, user_id)`: permite saída própria ou remoção segundo hierarquia, preservando o owner.
+- `remove_organization_member(organization_id, user_id)`: permite saída própria ou remoção segundo hierarquia, preservando o owner e bloqueando as linhas envolvidas para serializar operações concorrentes.
 - `private.has_org_role(organization_id, allowed_roles)`: helper de RLS; não é uma função pública de consulta de dados.
 
 ## Validação antes de ativar
