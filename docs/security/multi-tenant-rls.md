@@ -8,7 +8,7 @@
 - `public.organization_memberships`: vínculo do usuário à empresa, papel e estado.
 - Papéis: `owner`, `admin`, `manager`, `member`.
 - Estados: `invited`, `active`, `suspended`. Apenas `active` concede acesso aos dados da empresa.
-- O primeiro usuário que cria uma organização recebe o papel `owner` por uma função transacional.
+- O papel `owner` é atribuído somente por uma função transacional confiável; a criação está temporariamente desativada para todos os papéis de aplicação até a definição e validação de cotas.
 - O slot de administrador global da KAEL não concede acesso automático aos dados dos clientes. A autorização de plataforma e a autorização de tenant são independentes.
 
 ## Regras de segurança
@@ -78,7 +78,7 @@ O exemplo é um padrão de implementação, não uma migration executada: não e
 
 ## RPCs desta fundação
 
-- `create_organization(name, slug)`: cria organização e owner inicial de forma atômica.
+- `create_organization(name, slug)`: implementação preparada, mas com `EXECUTE` revogado de `PUBLIC`, `anon`, `authenticated` e `service_role` até existir uma política de cotas e um endpoint servidor validado.
 - `invite_organization_member(organization_id, user_id, role)`: cria convite pendente segundo a hierarquia de papéis.
 - `accept_organization_invitation(organization_id)`: ativa somente o convite do próprio usuário autenticado.
 - `remove_organization_member(organization_id, user_id)`: permite saída própria ou remoção segundo hierarquia, preservando o owner.
@@ -99,9 +99,9 @@ Aplicar somente em Supabase de desenvolvimento/preview depois de confirmar o amb
 
 ## Limitação adicional antes de expor a criação de organizações
 
-A RPC `create_organization(name, slug)` está concedida a qualquer usuário autenticado e ainda não impõe uma cota de criação por conta, empresa ou janela de tempo. Isso permite que uma conta autenticada crie muitas organizações com slugs distintos e aumente o volume de registros.
+A criação de organizações está fechada para todos os papéis de aplicação. Não existe atualmente uma regra de quota aprovada por conta/plano ou janela de tempo, nem um endpoint servidor que a imponha. A RPC permanece sem `EXECUTE` para `PUBLIC`, `anon`, `authenticated` e `service_role`.
 
-**Bloqueador antes de produção:** definir a regra de negócio (por exemplo, limite de organizações por conta/plano ou criação por convite), aplicar throttling server-side e testar chamadas diretas à RPC. Não presumir que esconder o botão na interface seja controle de segurança.
+**Bloqueador antes de ativar:** definir a regra de negócio, implementar a quota no servidor e no banco, testar chamadas diretas e paralelas à RPC e só então conceder o privilégio mínimo ao endpoint confiável. Não presumir que esconder o botão da interface seja controle de segurança.
 
 ## Limite desta etapa
 
