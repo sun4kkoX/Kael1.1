@@ -4,7 +4,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select extensions.plan(27);
+select extensions.plan(35);
 
 -- Synthetic accounts use the exact current draft versions. The production
 -- legal trigger remains enabled and is not bypassed by test setup.
@@ -272,6 +272,58 @@ select extensions.is(
    where identifier_hash = repeat('a', 64)),
   0,
   'global cleanup removes stale attempt rows for other identifiers'
+);
+
+select extensions.ok(
+  not has_table_privilege('service_role', 'public.organizations', 'SELECT'),
+  'service_role has no direct read permission on tenant organizations'
+);
+select extensions.ok(
+  not has_table_privilege('service_role', 'public.organizations', 'TRUNCATE'),
+  'service_role cannot truncate tenant organizations directly'
+);
+select extensions.ok(
+  not has_table_privilege('service_role', 'public.organization_memberships', 'SELECT'),
+  'service_role has no direct read permission on tenant memberships'
+);
+select extensions.ok(
+  not has_function_privilege('service_role', 'private.has_org_role(uuid,text[])', 'EXECUTE'),
+  'service_role cannot execute the tenant role helper directly'
+);
+select extensions.ok(
+  not has_function_privilege('service_role', 'public.invite_organization_member(uuid,uuid,text)', 'EXECUTE'),
+  'service_role cannot execute the invitation RPC directly'
+);
+select extensions.ok(
+  not has_function_privilege('service_role', 'public.accept_organization_invitation(uuid)', 'EXECUTE'),
+  'service_role cannot execute the invitation acceptance RPC directly'
+);
+select extensions.ok(
+  not has_function_privilege('service_role', 'public.remove_organization_member(uuid,uuid)', 'EXECUTE'),
+  'service_role cannot execute the member removal RPC directly'
+);
+select extensions.ok(
+  not exists (
+    select 1
+    from pg_default_acl as defaults
+    cross join lateral aclexplode(defaults.defaclacl) as privileges
+    where defaults.defaclrole = 'postgres'::regrole
+      and defaults.defaclnamespace = 'public'::regnamespace
+      and defaults.defaclobjtype = 'r'
+      and privileges.grantee in (
+        0,
+        'anon'::regrole::oid,
+        'authenticated'::regrole::oid,
+        'service_role'::regrole::oid
+      )
+      and privileges.privilege_type in (
+        'TRUNCATE',
+        'REFERENCES',
+        'TRIGGER',
+        'MAINTAIN'
+      )
+  ),
+  'future public tables do not grant powerful default privileges to API roles or PUBLIC'
 );
 
 select * from extensions.finish();
