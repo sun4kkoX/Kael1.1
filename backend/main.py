@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
 import settings
-from auth import require_authenticated_user
+from auth import require_authenticated_user, require_platform_admin
 from gemini_service import SpreadsheetPlan, create_spreadsheet_plan
 from routes.spreadsheets import router as spreadsheets_router
 from routes.pdfs import router as pdfs_router
@@ -50,6 +50,13 @@ def health():
         "service": "KAEL Backend",
         "version": "0.1.0",
     }
+
+
+@app.get("/api/admin/verify")
+def verify_platform_admin(
+    current_admin: dict = Depends(require_platform_admin),
+):
+    return {"is_platform_admin": True}
 
 
 @app.post("/api/spreadsheets/plan", response_model=SpreadsheetPlan)
