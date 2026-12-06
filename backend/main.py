@@ -113,7 +113,7 @@ class RequestBodyLimitMiddleware:
 
     @staticmethod
     async def _reject(send: Send, status: int, detail: str) -> None:
-        body = ("{\\"detail\\":\\"" + detail + "\\"}").encode("utf-8")
+        body = json.dumps({"detail": detail}).encode("utf-8")
         await send({
             "type": "http.response.start",
             "status": status,
