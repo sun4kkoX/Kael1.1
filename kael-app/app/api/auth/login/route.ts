@@ -12,9 +12,17 @@ const MAX_BODY_BYTES = 16 * 1024;
 const MAX_EMAIL_LENGTH = 254;
 const MAX_PASSWORD_LENGTH = 1024;
 
-type LockStatus = {
+type LoginReservation = {
+  allowed?: boolean;
   locked?: boolean;
-  attempts_remaining?: number;
+  busy?: boolean;
+  reservation_id?: string;
+  retry_after_seconds?: number;
+};
+
+type LoginCompletion = {
+  completed?: boolean;
+  locked?: boolean;
   retry_after_seconds?: number;
 };
 
@@ -99,8 +107,16 @@ async function readBoundedJson(
   }
 }
 
-function isLockStatus(value: unknown): value is LockStatus {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isLoginReservation(value: unknown): value is LoginReservation {
+  return isRecord(value);
+}
+
+function isLoginCompletion(value: unknown): value is LoginCompletion {
+  return isRecord(value);
 }
 
 function makeIdentifierHash(email: string, secret: string): string {
@@ -117,17 +133,26 @@ function validEmail(email: string): boolean {
   );
 }
 
+function retryAfter(value: unknown, fallback: number): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed)
+    ? Math.max(1, Math.min(3600, Math.ceil(parsed)))
+    : fallback;
+}
+
 export async function POST(request: NextRequest) {
-  // Same-origin protection for browser login requests.
+  // A browser login POST must originate from this exact site.
   const origin = request.headers.get("origin");
-  if (origin) {
-    try {
-      if (new URL(origin).origin !== new URL(request.url).origin) {
-        return jsonResponse({ detail: "Solicitação não permitida." }, 403);
-      }
-    } catch {
+  if (!origin) {
+    return jsonResponse({ detail: "Solicitação não permitida." }, 403);
+  }
+
+  try {
+    if (new URL(origin).origin !== new URL(request.url).origin) {
       return jsonResponse({ detail: "Solicitação não permitida." }, 403);
     }
+  } catch {
+    return jsonResponse({ detail: "Solicitação não permitida." }, 403);
   }
 
   const body = await readBoundedJson(request);
@@ -139,10 +164,7 @@ export async function POST(request: NextRequest) {
     typeof body.email === "string"
       ? body.email.normalize("NFKC").trim().toLowerCase()
       : "";
-  const password =
-    typeof body.password === "string"
-      ? body.password
-      : "";
+  const password = typeof body.password === "string" ? body.password : "";
 
   if (
     !validEmail(email) ||
@@ -171,59 +193,97 @@ export async function POST(request: NextRequest) {
   }
 
   const identifierHash = makeIdentifierHash(email, rateLimitSecret);
-  const admin = createSupabaseAdminClient(
-    supabaseUrl,
-    supabaseSecretKey,
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-        detectSessionInUrl: false,
-      },
+  const admin = createSupabaseAdminClient(supabaseUrl, supabaseSecretKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+      detectSessionInUrl: false,
     },
-  );
+  });
 
-  // Fail closed: if the lockout store is unavailable, do not bypass it.
-  const { data: lockData, error: lockError } = await admin.rpc(
-    "kael_login_lock_status",
+  // Reserve atomically before calling Auth. This prevents parallel requests
+  // from racing past the ten-attempt ceiling.
+  const { data: reservationData, error: reservationError } = await admin.rpc(
+    "kael_reserve_login_attempt",
     { p_identifier_hash: identifierHash },
   );
 
-  if (lockError || !isLockStatus(lockData)) {
+  if (reservationError || !isLoginReservation(reservationData)) {
     return jsonResponse(
       { detail: "Autenticação temporariamente indisponível." },
       503,
     );
   }
 
-  if (lockData.locked === true) {
-    const retryAfter = Math.max(
-      1,
-      Math.min(3600, Number(lockData.retry_after_seconds) || 3600),
-    );
+  if (reservationData.locked === true) {
+    const seconds = retryAfter(reservationData.retry_after_seconds, 3600);
 
     return jsonResponse(
       {
         code: "LOGIN_TEMPORARILY_BLOCKED",
         detail: "Muitas tentativas incorretas. Aguarde antes de tentar novamente.",
-        retry_after_seconds: retryAfter,
+        retry_after_seconds: seconds,
       },
       429,
-      { "Retry-After": String(retryAfter) },
+      { "Retry-After": String(seconds) },
     );
   }
 
+  if (reservationData.busy === true) {
+    const seconds = retryAfter(reservationData.retry_after_seconds, 5);
+
+    return jsonResponse(
+      {
+        code: "LOGIN_ATTEMPTS_BUSY",
+        detail: "Há tentativas de acesso em processamento. Aguarde alguns segundos.",
+        retry_after_seconds: seconds,
+      },
+      429,
+      { "Retry-After": String(seconds) },
+    );
+  }
+
+  const reservationId = reservationData.reservation_id;
+  if (reservationData.allowed !== true || typeof reservationId !== "string") {
+    return jsonResponse(
+      { detail: "Autenticação temporariamente indisponível." },
+      503,
+    );
+  }
+
+  const completeAttempt = async (
+    outcome: "failed" | "success" | "neutral",
+  ): Promise<LoginCompletion | null> => {
+    const { data, error } = await admin.rpc("kael_complete_login_attempt", {
+      p_identifier_hash: identifierHash,
+      p_reservation_id: reservationId,
+      p_outcome: outcome,
+    });
+
+    if (error || !isLoginCompletion(data)) return null;
+    return data;
+  };
+
   // Supabase Auth writes the session cookies through the SSR cookie adapter.
   const supabase = await createSessionClient();
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
+  let authResult: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>;
 
+  try {
+    authResult = await supabase.auth.signInWithPassword({ email, password });
+  } catch {
+    await completeAttempt("neutral");
+    return jsonResponse(
+      { detail: "O serviço de autenticação está temporariamente indisponível." },
+      503,
+    );
+  }
+
+  const { data, error } = authResult;
   const authErrorStatus =
-    error && typeof error.status === "number" ? error.status : 400;
+    error && typeof error.status === "number" ? error.status : undefined;
 
-  if (error && (authErrorStatus === 429 || authErrorStatus >= 500)) {
+  if (error && (authErrorStatus === 429 || (authErrorStatus ?? 0) >= 500)) {
+    await completeAttempt("neutral");
     const providerLimited = authErrorStatus === 429;
 
     return jsonResponse(
@@ -239,51 +299,46 @@ export async function POST(request: NextRequest) {
   }
 
   if (error || !data.session) {
-    const { data: failureData, error: failureError } = await admin.rpc(
-      "kael_record_login_failure",
-      { p_identifier_hash: identifierHash },
+    const completion = await completeAttempt(
+      authErrorStatus === 400 || authErrorStatus === 401 ? "failed" : "neutral",
     );
 
-    if (failureError || !isLockStatus(failureData)) {
+    if (!completion?.completed) {
       return jsonResponse(
         { detail: "Autenticação temporariamente indisponível." },
         503,
       );
     }
 
-    if (failureData.locked === true) {
-      const retryAfter = Math.max(
-        1,
-        Math.min(3600, Number(failureData.retry_after_seconds) || 3600),
-      );
+    if (completion.locked === true) {
+      const seconds = retryAfter(completion.retry_after_seconds, 3600);
 
       return jsonResponse(
         {
           code: "LOGIN_TEMPORARILY_BLOCKED",
-          detail: "Muitas tentativas incorretas. Aguarde 1 hora antes de tentar novamente.",
-          retry_after_seconds: retryAfter,
+          detail: "Foram atingidas 10 tentativas incorretas. Aguarde 1 hora antes de tentar novamente.",
+          retry_after_seconds: seconds,
         },
         429,
-        { "Retry-After": String(retryAfter) },
+        { "Retry-After": String(seconds) },
+      );
+    }
+
+    if (authErrorStatus !== 400 && authErrorStatus !== 401) {
+      return jsonResponse(
+        { detail: "O serviço de autenticação está temporariamente indisponível." },
+        503,
       );
     }
 
     // Do not reveal whether the email exists.
-    return jsonResponse(
-      { detail: "E-mail ou senha incorretos." },
-      401,
-    );
+    return jsonResponse({ detail: "E-mail ou senha incorretos." }, 401);
   }
 
-  // A successful password sign-in resets the counter. A cleanup failure
-  // must not invalidate an otherwise successful authenticated session.
-  const { error: clearError } = await admin.rpc(
-    "kael_clear_login_failures",
-    { p_identifier_hash: identifierHash },
-  );
-
-  if (clearError) {
-    console.error("KAEL login counter cleanup failed.");
+  const completion = await completeAttempt("success");
+  if (!completion?.completed) {
+    // Keep the successful session; the stale reservation expires automatically.
+    console.error("KAEL login attempt reservation cleanup failed.");
   }
 
   return jsonResponse({ ok: true }, 200);
