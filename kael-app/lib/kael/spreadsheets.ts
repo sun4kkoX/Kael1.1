@@ -6,6 +6,17 @@ const MAX_MULTIPART_OVERHEAD = 64 * 1024;
 const MAX_REQUEST_SIZE = MAX_FILE_SIZE + MAX_MULTIPART_OVERHEAD;
 const ALLOWED_EXTENSIONS = [".xlsx", ".csv"];
 
+function hasTrustedOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}
+
 type Action = "import" | "analyze";
 
 async function readBoundedBody(
@@ -53,6 +64,13 @@ export async function forwardSpreadsheetUpload(
   request: Request,
   action: Action,
 ) {
+  if (!hasTrustedOrigin(request)) {
+    return NextResponse.json(
+      { detail: "Solicitação não permitida." },
+      { status: 403 },
+    );
+  }
+
   // 1. Autenticar antes de processar qualquer arquivo.
   const supabase = await createClient();
 
