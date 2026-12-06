@@ -1,7 +1,7 @@
 # Pacote jurídico e privacidade — KAEL
 
 **Status: rascunhos internos para revisão. Não publicar nem apresentar como políticas finais.**
-**Revisão técnica de referência:** 03/12/2026
+**Revisão técnica de referência:** 06/12/2026
 **Branch de destino:** `kael-v2-preview`
 
 Este diretório reúne minutas e pendências para preparar a KAEL para operação B2B no Brasil. Os documentos foram redigidos a partir do código revisado e de informações verificadas no projeto. Eles não substituem análise de advogado nem confirmam, por si só, conformidade com a LGPD.
@@ -13,6 +13,7 @@ Este diretório reúne minutas e pendências para preparar a KAEL para operaçã
 - [Política de Cookies](./politica-de-cookies.md)
 - [Acordo de Tratamento de Dados (DPA)](./acordo-de-tratamento-de-dados.md)
 - [Pendências para publicação e lançamento](./pendencias-para-publicacao.md)
+- [Política de Segurança da Informação — minuta interna](./politica-de-seguranca-da-informacao.md)
 
 ## Fatos técnicos confirmados nesta revisão
 
