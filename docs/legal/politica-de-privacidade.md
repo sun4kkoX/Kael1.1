@@ -79,6 +79,12 @@ Entre os controles observados no código estão autenticação antes do processa
 
 Esses controles reduzem riscos, mas não significam segurança absoluta nem substituem auditoria de infraestrutura, gestão de segredos, permissões, backups, monitoramento, testes de invasão, resposta a incidentes e segregação dos dados por cliente. Não inserir segredos ou chaves privadas em arquivos enviados, prompts ou campos de cadastro.
 
+### Controle de tentativas de autenticação — implementação em preparação
+
+A KAEL está preparando um controle temporário para reduzir tentativas automatizadas de descoberta de senhas. Na versão planejada, o sistema registrará um identificador HMAC derivado do e-mail normalizado (sem armazenar a senha ou o e-mail nessa tabela), bloqueará novas tentativas de senha após dez falhas no período de uma hora e manterá o bloqueio por até uma hora. Um login válido removerá o contador.
+
+**Este controle ainda não deve ser apresentado como ativo:** depende da aplicação e validação da migration, da configuração das chaves exclusivamente no servidor e da implantação da versão correspondente. O prazo efetivo de retenção dos registros e dos logs de infraestrutura ainda precisa ser confirmado antes da publicação desta Política.
+
 ## 9. Direitos dos titulares
 
 Nos termos da LGPD, o titular poderá solicitar, conforme aplicável: confirmação e acesso ao tratamento, correção, anonimização, bloqueio ou eliminação de dados, informação sobre compartilhamentos, portabilidade quando regulamentada e aplicável, revogação do consentimento e demais direitos previstos em lei.
