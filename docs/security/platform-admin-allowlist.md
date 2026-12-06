@@ -8,6 +8,7 @@
 - A tabela fica no schema privado `private`, com RLS habilitado e sem permissões diretas para usuários da aplicação.
 - A função `public.is_platform_admin()` compara o UUID autenticado pelo Supabase (`auth.uid()`) com os dois slots.
 - O cliente não envia um e-mail, UUID ou campo `is_admin` para decidir sua própria permissão.
+- O proxy do Next.js também exige a RPC para qualquer rota `/admin` ou `/api/admin`; sessão válida, sozinha, não basta.
 - A API FastAPI valida primeiro o token do Supabase e depois chama a função RPC com o JWT do próprio usuário.
 - Falha de rede, resposta inválida ou falta de configuração não concede acesso.
 
