@@ -175,6 +175,7 @@ begin
   if p_identifier_hash is null
      or p_identifier_hash !~ '^[0-9a-f]{64}$'
      or p_reservation_id is null
+     or p_outcome is null
      or p_outcome not in ('failed', 'success', 'neutral') then
     raise exception using
       errcode = '22023',
