@@ -220,8 +220,11 @@ export async function POST(request: NextRequest) {
     password,
   });
 
-  if (error && (error.status === 429 || error.status >= 500)) {
-    const providerLimited = error.status === 429;
+  const authErrorStatus =
+    error && typeof error.status === "number" ? error.status : 400;
+
+  if (error && (authErrorStatus === 429 || authErrorStatus >= 500)) {
+    const providerLimited = authErrorStatus === 429;
 
     return jsonResponse(
       {
