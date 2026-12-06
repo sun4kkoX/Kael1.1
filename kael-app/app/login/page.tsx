@@ -27,7 +27,7 @@ export default function LoginPage() {
   const [mode, setMode] = useState<Mode>("login");
   const [showPassword, setShowPassword] = useState(false);
   const [feedback, setFeedback] = useState("");
-const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [acknowledgedTerms, setAcknowledgedTerms] = useState(false);
   const [acknowledgedPrivacy, setAcknowledgedPrivacy] = useState(false);
 
@@ -54,6 +54,36 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
   setIsSubmitting(true);
 
   try {
+    if (mode === "login") {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+        cache: "no-store",
+      });
+
+      if (response.status === 429) {
+        setFeedback(
+          "Muitas tentativas incorretas. Por segurança, aguarde 1 hora antes de tentar novamente."
+        );
+        return;
+      }
+
+      if (response.status === 401) {
+        setFeedback("E-mail ou senha incorretos.");
+        return;
+      }
+
+      if (!response.ok) {
+        setFeedback("A autenticação está temporariamente indisponível. Tente novamente.");
+        return;
+      }
+
+      router.replace("/");
+      router.refresh();
+      return;
+    }
+
     const supabase = createClient();
 
     if (mode === "recover") {
@@ -104,13 +134,6 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
       return;
     }
 
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (error) throw error;
-    router.push("/");
   } catch {
     setFeedback(
       mode === "login"
