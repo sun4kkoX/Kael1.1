@@ -95,7 +95,7 @@ class DeterministicPlanValidationTests(unittest.TestCase):
 
     def test_accepts_exact_formula_from_instruction(self):
         instruction = (
-            "Crie as colunas Quantidade, Preço e Total e use a fórmula =B2*C2."
+            "Crie as colunas Quantidade, Preço e Total com os valores 2 e R$ 10,00, e use a fórmula =B2*C2."
         )
         candidate = plan(
             [
