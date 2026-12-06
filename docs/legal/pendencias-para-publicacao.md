@@ -1,6 +1,6 @@
 # Pendências legais e técnicas — KAEL
 
-**Atualizado em:** 03/12/2026
+**Atualizado em:** 06/12/2026
 Este checklist diferencia fatos observados em código de decisões que ainda dependem dos responsáveis pela KAEL.
 
 ## A. Identidade e governança — bloqueia publicação das políticas
@@ -90,6 +90,15 @@ Este checklist diferencia fatos observados em código de decisões que ainda dep
 - Os arquivos de frontend revisados não mostraram scripts de analytics/marketing, checkout de pagamento ou widgets incorporados.
 - A tabela privada `private.platform_admins` é estrutura de autorização da plataforma, não um cadastro público de clientes.
 
-## I. Condição mínima para publicar
+## I. Controles técnicos de autenticação — em preparação
+
+- [ ] Aplicar e validar a migration `20261206200000_kael_login_lockout.sql` em ambiente de desenvolvimento.
+- [ ] Configurar `SUPABASE_SECRET_KEY` e `KAEL_LOGIN_RATE_LIMIT_SECRET` somente no ambiente servidor (não versionar).
+- [ ] Validar dez falhas, resposta 429, duração de uma hora, recuperação após sucesso e tratamento de indisponibilidade do banco.
+- [ ] Configurar proteção contra abuso por IP e CAPTCHA no provedor de autenticação.
+- [ ] Definir retenção final dos contadores, logs e registros de segurança.
+- [ ] Revisar e aprovar esta descrição com o responsável jurídico antes de publicar a Política de Privacidade.
+
+## J. Condição mínima para publicar
 
 Publicar os documentos somente depois de preencher A, fechar os itens críticos de B e C, validar o fluxo de aceite de D, auditar o domínio de produção em E e obter revisão jurídica. Itens técnicos e contratuais não devem ser marcados como concluídos sem evidência/teste.
