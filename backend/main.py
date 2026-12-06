@@ -1,4 +1,5 @@
 from logging import getLogger
+import json
 
 from fastapi import Depends, FastAPI, HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -22,7 +23,6 @@ app = FastAPI(
 app.include_router(spreadsheets_router)
 app.include_router(pdfs_router)
 
-app.add_middleware(RequestBodyLimitMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -124,6 +124,9 @@ class RequestBodyLimitMiddleware:
             ],
         })
         await send({"type": "http.response.body", "body": body})
+
+
+app.add_middleware(RequestBodyLimitMiddleware)
 
 
 class PlanRequest(BaseModel):
