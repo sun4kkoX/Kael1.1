@@ -4,7 +4,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(58);
+select extensions.plan(61);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -28,6 +28,10 @@ insert into public.organizations (id, name, slug, created_by)
 values
   ('70000000-0000-4000-8000-000000000001','Role Matrix A','role-matrix-a','60000000-0000-4000-8000-000000000001'),
   ('70000000-0000-4000-8000-000000000002','Role Matrix B','role-matrix-b','60000000-0000-4000-8000-000000000008');
+
+-- A global platform admin is deliberately not a member of either tenant.
+insert into private.platform_admins (slot, user_id)
+values (1, '60000000-0000-4000-8000-000000000030');
 
 insert into public.organization_memberships (
   organization_id, user_id, member_role, status, invited_by, accepted_at
@@ -143,6 +147,28 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','60000000-0000-4000-8000-000000000030',true);
 select set_config('request.jwt.claims','{"sub":"60000000-0000-4000-8000-000000000030","role":"authenticated","is_anonymous":false}',true);
 select extensions.throws_ok($$select public.accept_organization_invitation('70000000-0000-4000-8000-000000000001')$$,'P0002','No pending invitation exists for this account.','non-invitee cannot accept another users invitation');
+reset role;
+
+-- A platform administrator has platform-level authority only. It does not
+-- create an implicit membership in any customer organization.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','60000000-0000-4000-8000-000000000030',true);
+select set_config('request.jwt.claims','{"sub":"60000000-0000-4000-8000-000000000030","role":"authenticated","is_anonymous":false}',true);
+select extensions.is(
+  public.is_platform_admin(),
+  true,
+  'allowlisted user is recognized as a platform administrator'
+);
+select extensions.is(
+  private.has_org_role('70000000-0000-4000-8000-000000000001', null),
+  false,
+  'platform administrator has no implicit tenant role'
+);
+select extensions.is(
+  (select count(*)::integer from public.organizations),
+  0,
+  'platform administrator cannot see customer organizations without membership'
+);
 reset role;
 
 select extensions.is(
