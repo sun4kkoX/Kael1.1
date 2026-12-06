@@ -286,19 +286,22 @@ select extensions.is(
   true,
   'accepted invitation grants active access to tenant A'
 );
+create temporary table kael_member_update_count (rows_affected integer);
+with changed as (
+  update public.organizations
+  set name = 'Member attempted owner edit'
+  where id = '30000000-0000-4000-8000-000000000001'
+  returning id
+)
+insert into kael_member_update_count
+select count(*)::integer from changed;
+
 select extensions.is(
-  (
-    with changed as (
-      update public.organizations
-      set name = 'Member attempted owner edit'
-      where id = '30000000-0000-4000-8000-000000000001'
-      returning id
-    )
-    select count(*)::integer from changed
-  ),
+  (select rows_affected from kael_member_update_count),
   0,
   'ordinary member cannot update organization settings'
 );
+drop table kael_member_update_count;
 select extensions.throws_ok(
   $$select public.invite_organization_member(
       '30000000-0000-4000-8000-000000000001',
