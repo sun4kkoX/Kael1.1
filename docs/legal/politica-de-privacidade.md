@@ -1,9 +1,9 @@
 # Política de Privacidade — KAEL
 
-**Minuta interna — versão 0.1 — 03/12/2026**
+**Minuta interna — versão 0.2 — 06/12/2026**
 **Não publicar antes de preencher os campos marcados e obter revisão jurídica.**
 
-> Esta minuta descreve o fluxo técnico observado no código em 03/12/2026. A identidade jurídica da responsável, os fornecedores de hospedagem, a retenção de logs e o mecanismo de transferência internacional ainda precisam ser confirmados.
+> Esta minuta descreve o fluxo técnico confirmado no projeto e as mudanças preparadas em branch isolada em 06/12/2026. Não representa, por si só, o comportamento do ambiente publicado. A identidade jurídica da responsável, os fornecedores de hospedagem, a retenção de logs e o mecanismo de transferência internacional ainda precisam ser confirmados.
 
 ## 1. Quem é responsável pelo tratamento
 
@@ -43,11 +43,13 @@ A base legal deve ser definida por finalidade e contexto, conforme os arts. 7º 
 
 ## 4. Uso de inteligência artificial
 
-O fluxo de planejamento de planilhas encaminha o texto da instrução digitada pelo usuário à API Gemini, da Google, para produzir uma estrutura de rascunho. No código revisado, a chamada envia a instrução textual e usa `store=False`; esse parâmetro, isoladamente, não comprova ausência de retenção ou uso pelo fornecedor.
+O fluxo de planejamento de planilhas encaminha o texto da instrução digitada pelo usuário à API Gemini, da Google, para produzir uma estrutura de rascunho. O código envia a instrução textual e usa `store=False`; esse parâmetro controla o armazenamento do recurso de interação, mas não substitui os termos de tratamento de dados do fornecedor nem comprova ausência de retenção ou uso para melhoria do serviço.
 
-**Condição de lançamento:** o plano de cobrança e as condições da conta Google usada pela KAEL devem ser confirmados antes de permitir o envio de conteúdo real de clientes. Nos termos atuais da Gemini API, o uso de serviços não pagos pode permitir que prompts e respostas sejam usados para melhoria dos serviços e revisados por pessoas; nos serviços pagos, prompts e respostas não são usados para essa melhoria, mas podem ser registrados por período limitado para segurança e armazenados transitoriamente ou em cache em países onde a Google ou seus agentes mantenham instalações. Consulte os termos vigentes da Google antes do uso.
+**Condição de lançamento:** a KAEL deve confirmar e documentar o tipo de serviço associado ao projeto Google Cloud antes de permitir conteúdo real de clientes. Os termos adicionais da Gemini API, vigentes desde 23/03/2026, diferenciam:
+- **Serviços não pagos:** a Google pode usar prompts e respostas para fornecer, melhorar e desenvolver produtos e tecnologias de aprendizado de máquina; revisores humanos podem ler, anotar e processar entradas e saídas. A própria Google orienta a não enviar informações pessoais, sensíveis ou confidenciais nessa modalidade.
+- **Serviços pagos:** prompts e respostas não são usados para melhoria dos produtos; podem ser registrados por período limitado para segurança, prevenção de abuso e divulgações legais/regulatórias, e armazenados transitoriamente ou em cache em países onde a Google ou seus agentes mantenham instalações.
 
-Até que essa verificação esteja concluída, não se deve inserir informações pessoais, sensíveis, sigilosas ou confidenciais em prompts enviados ao serviço gratuito. A IA pode errar; resultados devem ser revisados por pessoas antes de decisões empresariais. A KAEL não deve inventar dados ou afirmar que verificou informações que não recebeu.
+O uso pago depende de projeto Google Cloud com faturamento ativo, conforme os termos. A KAEL deve confirmar essa condição por evidência administrativa; não basta configurar `store=False`. Até que isso seja confirmado, a integração não deve processar informações pessoais, sensíveis, sigilosas ou confidenciais de clientes. A IA pode errar; resultados devem ser revisados por pessoas antes de decisões empresariais. A KAEL não deve inventar dados ou afirmar que verificou informações que não recebeu.
 
 ## 5. Compartilhamento e fornecedores
 
@@ -67,7 +69,7 @@ Antes da operação com dados reais, a KAEL deve identificar os países de desti
 
 ## 7. Armazenamento e retenção
 
-O código revisado não mostrou persistência dos arquivos enviados em tabela própria ou bucket da KAEL. Os arquivos são encaminhados ao backend para processamento e os resultados retornam à aplicação. Isso não permite afirmar que todo dado desaparece imediatamente: arquivos temporários, memória, logs, backups, telemetria e retenção dos provedores dependem da infraestrutura de produção e ainda precisam de auditoria.
+O código revisado não mostrou persistência dos arquivos enviados em tabela própria ou bucket de Storage da KAEL. Os arquivos são encaminhados ao backend para processamento e os resultados retornam à aplicação; os handlers fecham os arquivos temporários ao concluir a requisição. Isso não permite afirmar que todo dado desaparece imediatamente: o framework pode manter o conteúdo temporariamente em memória ou arquivo temporário, e logs, backups, telemetria, caches e retenção dos provedores dependem da infraestrutura de produção e ainda precisam de auditoria.
 
 Prazos definitivos por categoria: **[DEFINIR E VALIDAR: conta, registros de autenticação, solicitações, logs, arquivos temporários, backups, suporte, documentos fiscais e registros de consentimento]**.
 
@@ -75,13 +77,15 @@ Os dados devem ser eliminados ou anonimizados quando deixarem de ser necessário
 
 ## 8. Segurança
 
-Entre os controles observados no código estão autenticação antes do processamento de solicitações protegidas, validação de sessão, limites de tamanho de requisições e arquivos, encaminhamento ao backend com token de autenticação, exigência de HTTPS para backend de produção e respostas com `Cache-Control: no-store` em rotas protegidas revisadas.
+Na branch isolada de revisão foram preparados autenticação antes do processamento de solicitações protegidas, validação de sessão, limites de requisição no Next.js e no FastAPI, pré-validação de XLSX/CSV/PDF, restrições de conteúdo XLSX e encaminhamento ao backend com token de autenticação. Também foi preparada uma fundação multiempresa com RLS e memberships por organização.
+
+**Limite importante:** as mudanças desta branch ainda não foram mescladas nem implantadas. A migration multiempresa ainda não foi aplicada ao banco e a segregação efetiva de dados empresariais somente poderá ser afirmada depois de migrar as tabelas de negócio para `organization_id`, aplicar RLS e passar nos testes com dois ou mais tenants. Não há bucket próprio de arquivos; os uploads atualmente são processados sem persistência do produto.
 
 Esses controles reduzem riscos, mas não significam segurança absoluta nem substituem auditoria de infraestrutura, gestão de segredos, permissões, backups, monitoramento, testes de invasão, resposta a incidentes e segregação dos dados por cliente. Não inserir segredos ou chaves privadas em arquivos enviados, prompts ou campos de cadastro.
 
-### Controle de tentativas de autenticação — implementação em preparação
+### Controle de tentativas de autenticação — preparado em branch, ainda não ativado
 
-A KAEL está preparando um controle temporário para reduzir tentativas automatizadas de descoberta de senhas. Na versão planejada, o sistema registrará um identificador HMAC derivado do e-mail normalizado (sem armazenar a senha ou o e-mail nessa tabela), bloqueará novas tentativas de senha após dez falhas no período de uma hora e manterá o bloqueio por até uma hora. Um login válido removerá o contador.
+A branch `kael/security-hardening-phase1` contém um controle temporário para reduzir tentativas automatizadas de descoberta de senhas. Na versão planejada, o sistema registrará um identificador HMAC derivado do e-mail normalizado (sem armazenar a senha ou o e-mail nessa tabela), bloqueará novas tentativas de senha após dez falhas no período de uma hora e manterá o bloqueio por até uma hora. Um login válido removerá o contador.
 
 **Este controle ainda não deve ser apresentado como ativo:** depende da aplicação e validação da migration, da configuração das chaves exclusivamente no servidor e da implantação da versão correspondente. O prazo efetivo de retenção dos registros e dos logs de infraestrutura ainda precisa ser confirmado antes da publicação desta Política.
 
