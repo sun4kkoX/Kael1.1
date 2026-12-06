@@ -1,6 +1,10 @@
+import csv
+import io
+import posixpath
+import zipfile
+from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
-from datetime import date, datetime
 
 import pandas as pd
 
@@ -9,6 +13,23 @@ MAX_ROWS = 5000
 MAX_COLUMNS = 100
 MAX_PREVIEW_ROWS = 100
 MAX_SHEETS = 10
+
+# XLSX is a ZIP/XML container. These limits are checked before openpyxl parses
+# any workbook XML, reducing ZIP-bomb, XML-bomb and pathological archive risk.
+MAX_XLSX_MEMBERS = 2000
+MAX_XLSX_MEMBER_SIZE = 32 * 1024 * 1024
+MAX_XLSX_UNCOMPRESSED_SIZE = 64 * 1024 * 1024
+MAX_XLSX_COMPRESSION_RATIO = 200
+MAX_CSV_FIELD_SIZE = 1 * 1024 * 1024
+
+FORBIDDEN_XLSX_PATHS = (
+    "xl/externallinks/",
+    "xl/embeddings/",
+    "xl/activex/",
+    "xl/macrosheets/",
+    "xl/dialogsheets/",
+    "xl/vbaProject.bin",
+)
 
 
 def _json_value(value):
@@ -52,6 +73,132 @@ def _validate_frame(name, frame):
         )
 
 
+def _validate_csv_header(content: bytes) -> None:
+    """Reject pathological CSV headers before pandas allocates a DataFrame."""
+    decoded = None
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            decoded = content.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+
+    if decoded is None:
+        raise ValueError("Não foi possível decodificar o CSV.")
+
+    sample = decoded[:8192]
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;|\t")
+        delimiter = dialect.delimiter
+    except csv.Error:
+        delimiter = ","
+
+    try:
+        csv.field_size_limit(MAX_CSV_FIELD_SIZE)
+        reader = csv.reader(io.StringIO(decoded), delimiter=delimiter, strict=True)
+        header = next(reader, None)
+    except (csv.Error, StopIteration) as error:
+        raise ValueError("O cabeçalho do CSV é inválido.") from error
+
+    if not header:
+        raise ValueError("O CSV não possui cabeçalhos.")
+
+    if len(header) > MAX_COLUMNS:
+        raise ValueError(
+            f"O CSV ultrapassa o limite de {MAX_COLUMNS} colunas."
+        )
+
+    if any(len(field) > MAX_CSV_FIELD_SIZE for field in header):
+        raise ValueError("O cabeçalho do CSV ultrapassa o limite permitido.")
+
+
+def _validate_xlsx_archive(content: bytes) -> None:
+    """Validate XLSX ZIP metadata and critical parts before XML parsing."""
+    if not content.startswith(b"PK"):
+        raise ValueError("O arquivo não possui uma assinatura XLSX válida.")
+
+    try:
+        with zipfile.ZipFile(BytesIO(content), "r") as archive:
+            members = archive.infolist()
+            if not members or len(members) > MAX_XLSX_MEMBERS:
+                raise ValueError("O XLSX possui uma quantidade inválida de componentes.")
+
+            names = set()
+            total_uncompressed = 0
+
+            for member in members:
+                name = member.filename
+                normalized = posixpath.normpath(name)
+
+                if (
+                    not name
+                    or name.startswith("/")
+                    or "\\" in name
+                    or normalized in {".", ".."}
+                    or normalized.startswith("../")
+                ):
+                    raise ValueError("O XLSX contém caminhos internos inválidos.")
+
+                if normalized in names:
+                    raise ValueError("O XLSX contém componentes internos duplicados.")
+                names.add(normalized)
+
+                lowered = normalized.lower()
+                if any(lowered.startswith(prefix.lower()) for prefix in FORBIDDEN_XLSX_PATHS):
+                    raise ValueError(
+                        "O XLSX contém macros, links externos ou objetos incorporados não permitidos."
+                    )
+
+                if member.is_dir():
+                    continue
+
+                if member.flag_bits & 0x1:
+                    raise ValueError("Arquivos XLSX protegidos por criptografia não são aceitos.")
+
+                if member.compress_type not in {
+                    zipfile.ZIP_STORED,
+                    zipfile.ZIP_DEFLATED,
+                }:
+                    raise ValueError("O XLSX utiliza um método de compressão não permitido.")
+
+                if member.file_size > MAX_XLSX_MEMBER_SIZE:
+                    raise ValueError("Um componente interno do XLSX é grande demais.")
+
+                total_uncompressed += member.file_size
+                if total_uncompressed > MAX_XLSX_UNCOMPRESSED_SIZE:
+                    raise ValueError("O XLSX excede o limite de dados descompactados.")
+
+                if member.file_size > 1024 * 1024:
+                    if member.compress_size == 0:
+                        raise ValueError("O XLSX contém um componente com compressão inválida.")
+                    ratio = member.file_size / member.compress_size
+                    if ratio > MAX_XLSX_COMPRESSION_RATIO:
+                        raise ValueError("O XLSX possui uma taxa de compressão suspeita.")
+
+            required = {
+                "[Content_Types].xml",
+                "_rels/.rels",
+                "xl/workbook.xml",
+            }
+            if not required.issubset(names):
+                raise ValueError("O arquivo não possui uma estrutura XLSX válida.")
+
+            content_types = archive.read("[Content_Types].xml")
+            if b"macroEnabled" in content_types or b"vbaProject" in content_types:
+                raise ValueError("Planilhas com macros não são permitidas.")
+
+            corrupt_member = archive.testzip()
+            if corrupt_member is not None:
+                raise ValueError("O XLSX possui um componente corrompido.")
+
+    except ValueError:
+        raise
+    except (zipfile.BadZipFile, OSError, RuntimeError, EOFError) as error:
+        raise ValueError(
+            "O arquivo XLSX está corrompido ou possui uma estrutura inválida."
+        ) from error
+
+
 def _load_frames(filename, content):
     if not content:
         raise ValueError("O arquivo está vazio.")
@@ -70,6 +217,7 @@ def _load_frames(filename, content):
 
     try:
         if extension == ".csv":
+            _validate_csv_header(content)
             decode_error = None
 
             for encoding in ("utf-8-sig", "cp1252"):
@@ -81,6 +229,7 @@ def _load_frames(filename, content):
                         encoding=encoding,
                         dtype=object,
                         nrows=MAX_ROWS + 1,
+                        on_bad_lines="error",
                     )
                     frames.append(("Dados", frame))
                     break
@@ -93,9 +242,14 @@ def _load_frames(filename, content):
                 ) from decode_error
 
         else:
+            _validate_xlsx_archive(content)
             workbook = pd.ExcelFile(
                 BytesIO(content),
                 engine="openpyxl",
+                engine_kwargs={
+                    "read_only": True,
+                    "data_only": True,
+                },
             )
 
             if len(workbook.sheet_names) > MAX_SHEETS:
