@@ -41,7 +41,10 @@ jobs:
 
       - name: Dependency vulnerability report
         run: |
-          npm audit --json > /tmp/npm-audit.json || true
+          set +e
+          npm audit --audit-level=low --json > /tmp/npm-audit.json
+          audit_status=$?
+          set -e
           node - <<'NODE'
           const fs = require("node:fs");
           const report = JSON.parse(fs.readFileSync("/tmp/npm-audit.json", "utf8"));
@@ -62,6 +65,7 @@ jobs:
             vulnerabilities,
           }, null, 2));
           NODE
+          exit "$audit_status"
 
       - name: TypeScript
         run: npx tsc --noEmit
