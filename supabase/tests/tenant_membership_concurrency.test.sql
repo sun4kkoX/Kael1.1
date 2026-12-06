@@ -177,8 +177,6 @@ revoke all on function private.kael_test_log_tenant_removal() from public, anon,
 revoke all on function private.kael_test_manager_invite() from public, anon, authenticated, service_role;
 revoke all on function private.kael_test_owner_remove() from public, anon, authenticated, service_role;
 
-commit;
-
 begin;
 select extensions.plan(7);
 
@@ -188,12 +186,12 @@ create temporary table tenant_concurrency_results (
 );
 
 select extensions.is(
-  extensions.dblink_connect('tenant_manager_conn', 'dbname=postgres'),
+  extensions.dblink_connect('tenant_manager_conn', 'dbname=postgres user=postgres password=postgres'),
   'OK',
   'manager concurrency connection opens'
 );
 select extensions.is(
-  extensions.dblink_connect('tenant_owner_conn', 'dbname=postgres'),
+  extensions.dblink_connect('tenant_owner_conn', 'dbname=postgres user=postgres password=postgres'),
   'OK',
   'owner concurrency connection opens'
 );
