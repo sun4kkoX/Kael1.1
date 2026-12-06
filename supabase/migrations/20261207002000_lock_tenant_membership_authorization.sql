@@ -85,6 +85,12 @@ $function$;
 comment on function public.invite_organization_member(uuid, uuid, text) is
   'Creates pending invitations using the tenant role hierarchy. Locks the actor membership while authorizing to serialize concurrent self-leave/removal.';
 
+revoke all on function public.invite_organization_member(uuid, uuid, text)
+  from public, anon, authenticated, service_role;
+grant execute on function public.invite_organization_member(uuid, uuid, text)
+  to authenticated;
+
+
 create or replace function public.remove_organization_member(
   p_organization_id uuid,
   p_user_id uuid
@@ -190,3 +196,9 @@ $function$;
 
 comment on function public.remove_organization_member(uuid, uuid) is
   'Allows self-removal by non-owners or role-authorized removal. Locks actor and target memberships to serialize against concurrent membership changes.';
+
+revoke all on function public.remove_organization_member(uuid, uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.remove_organization_member(uuid, uuid)
+  to authenticated;
+
