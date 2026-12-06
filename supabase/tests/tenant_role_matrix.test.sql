@@ -12,7 +12,7 @@ insert into auth.users (
   is_sso_user, is_anonymous
 )
 select
-  '60000000-0000-4000-8000-' || lpad(n::text, 12, '0'),
+  ('60000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
   'authenticated', 'authenticated',
   'tenant-role-' || n::text || '@example.test', '',
   clock_timestamp(),
