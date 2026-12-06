@@ -4,7 +4,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(56);
+select extensions.plan(58);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -102,6 +102,32 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','60000000-0000-4000-8000-000000000007',true);
 select set_config('request.jwt.claims','{"sub":"60000000-0000-4000-8000-000000000007","role":"authenticated","is_anonymous":false}',true);
 select extensions.throws_ok($$select public.invite_organization_member('70000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000027','member')$$,'42501','Insufficient organization permissions.','non-member cannot invite a member');
+reset role;
+
+-- Auth anonymous sessions use the authenticated Postgres role but must not
+-- be treated as permanent organization members by privileged RPCs.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','60000000-0000-4000-8000-000000000003',true);
+select set_config('request.jwt.claims','{"sub":"60000000-0000-4000-8000-000000000003","role":"authenticated","is_anonymous":true}',true);
+select extensions.throws_ok(
+  $select public.invite_organization_member(
+      '70000000-0000-4000-8000-000000000001',
+      '60000000-0000-4000-8000-000000000029',
+      'member'
+    )$,
+  '42501',
+  'Authenticated account required.',
+  'anonymous Auth session cannot invite a member'
+);
+select extensions.throws_ok(
+  $select public.remove_organization_member(
+      '70000000-0000-4000-8000-000000000002',
+      '60000000-0000-4000-8000-000000000013'
+    )$,
+  '42501',
+  'Authenticated account required.',
+  'anonymous Auth session cannot remove a tenant member'
+);
 reset role;
 
 -- Self-invitation and owner-role assignment are rejected before any write.
