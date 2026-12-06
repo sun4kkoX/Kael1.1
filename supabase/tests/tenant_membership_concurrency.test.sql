@@ -186,12 +186,12 @@ create temporary table tenant_concurrency_results (
 );
 
 select extensions.is(
-  extensions.dblink_connect('tenant_manager_conn', 'dbname=postgres user=postgres password=postgres'),
+  extensions.dblink_connect('tenant_manager_conn', 'host=127.0.0.1 port=5432 dbname=postgres user=postgres password=postgres'),
   'OK',
   'manager concurrency connection opens'
 );
 select extensions.is(
-  extensions.dblink_connect('tenant_owner_conn', 'dbname=postgres user=postgres password=postgres'),
+  extensions.dblink_connect('tenant_owner_conn', 'host=127.0.0.1 port=5432 dbname=postgres user=postgres password=postgres'),
   'OK',
   'owner concurrency connection opens'
 );
