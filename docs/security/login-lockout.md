@@ -4,11 +4,14 @@
 
 ## Regra
 
-- Dez falhas de autenticação para o mesmo endereço de e-mail normalizado em uma janela de uma hora ativam um bloqueio de uma hora.
+- Dez falhas confirmadas de senha para o mesmo e-mail normalizado dentro de uma janela de uma hora ativam um bloqueio de uma hora.
+- Cada requisição reserva atomicamente uma vaga antes de consultar o Supabase Auth; isso impede que chamadas simultâneas ultrapassem silenciosamente o limite.
+- Somente credenciais inválidas incrementam a contagem. Limitações/indisponibilidade do provedor liberam a reserva sem contar como senha errada.
 - Um login válido limpa o contador.
 - O bloqueio é temporário; não altera `auth.users.banned_until`, não remove sessões existentes e não desativa a conta no Supabase Auth.
 - As respostas de credenciais incorretas são genéricas e não revelam se o endereço está cadastrado.
 - O banco armazena somente HMAC-SHA-256 do e-mail normalizado, nunca o e-mail, a senha ou o token.
+- Reservas abandonadas são removidas após cinco minutos para recuperar solicitações interrompidas.
 - A rota falha de forma fechada: se o armazenamento de bloqueio ou a configuração necessária estiver indisponível, o login retorna 503 em vez de ignorar a proteção.
 
 ## Configuração necessária
@@ -18,7 +21,7 @@
    - `SUPABASE_SECRET_KEY`: chave secreta do projeto Supabase, sem prefixo `NEXT_PUBLIC_`.
    - `KAEL_LOGIN_RATE_LIMIT_SECRET`: segredo aleatório separado, com pelo menos 32 bytes. Gere um novo valor com `openssl rand -base64 48`.
 3. Não colocar esses valores em arquivos versionados, no frontend, em logs ou em variáveis `NEXT_PUBLIC_*`.
-4. Confirmar que a migration criou as três RPCs e que apenas `service_role` tem permissão de execução.
+4. Confirmar que a migration criou as duas RPCs (`kael_reserve_login_attempt` e `kael_complete_login_attempt`) e que apenas `service_role` tem permissão de execução.
 5. Implantar esta branch no ambiente de preview e executar a matriz de testes abaixo antes de promover qualquer alteração.
 
 ## Matriz de teste
@@ -34,7 +37,9 @@ Usar uma conta de teste, nunca a conta administrativa real:
 7. E-mail inexistente: a resposta não permite enumerar contas.
 8. Migration/RPC indisponível ou secret ausente: responde 503; nunca contorna o contador.
 9. Tentar chamar as RPCs com chave publicável/usuário autenticado: deve ser negado.
-10. Enviar JSON acima do limite, campos inválidos e Origin de outro site: deve ser rejeitado.
+10. Enviar JSON acima do limite, campos inválidos, Origin ausente ou de outro site: deve ser rejeitado.
+11. Enviar dez logins errados em paralelo: no máximo dez autenticações podem ficar reservadas; novas solicitações recebem 429 curto enquanto as reservas são concluídas.
+12. Simular erro 429/5xx do Supabase Auth: a reserva deve ser liberada sem somar falha de senha.
 
 ## Limitação importante
 
@@ -46,4 +51,4 @@ A Password Verification Hook nativa do Supabase não foi escolhida porque a docu
 
 ## Volta atrás
 
-Desabilitar a rota customizada e restaurar o login de cliente somente depois de remover a configuração de bloqueio e analisar os contadores. Não apagar a tabela de contadores durante um incidente ativo. A migration deve ser revertida por uma migration nova, revisada e testada; não editar o histórico já aplicado.
+Desabilitar a rota customizada e restaurar o login de cliente somente depois de remover a configuração de bloqueio e analisar os contadores e reservas. Não apagar as tabelas de tentativas/reservas durante um incidente ativo. A migration deve ser revertida por uma migration nova, revisada e testada; não editar o histórico já aplicado.
