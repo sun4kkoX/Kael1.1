@@ -41,6 +41,12 @@ Usar uma conta de teste, nunca a conta administrativa real:
 11. Enviar dez logins errados em paralelo: no máximo dez autenticações podem ficar reservadas; novas solicitações recebem 429 curto enquanto as reservas são concluídas.
 12. Simular erro 429/5xx do Supabase Auth: a reserva deve ser liberada sem somar falha de senha.
 
+## Limitação adicional encontrada na revisão
+
+A migration atual não possui rotina global de expurgo para `private.kael_login_attempts`. Ela remove reservas antigas apenas quando o mesmo identificador volta a tentar o login; a linha do contador pode permanecer indefinidamente. Como cada e-mail normalizado gera um identificador diferente, um atacante pode enviar muitas tentativas com endereços aleatórios e aumentar o tamanho da tabela.
+
+**Bloqueador antes de produção:** adicionar expurgo global limitado e indexado, política de retenção documentada e proteção por IP/edge para impedir criação ilimitada de identificadores. Não aplicar a migration no ambiente público até essa proteção estar pronta e testada.
+
 ## Limitação importante
 
 O bloqueio por identificador de conta pode ser abusado para causar negação temporária de acesso a outra pessoa que conheça o e-mail. A janela é limitada a uma hora e não revoga sessões. Para produção, combinar com rate limiting de borda/IP e CAPTCHA no Supabase Auth, monitorar eventos e fornecer recuperação/atendimento. Não aumentar o limite sem rever o risco de brute force.
