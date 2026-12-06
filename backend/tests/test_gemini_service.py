@@ -29,7 +29,7 @@ class DeterministicPlanValidationTests(unittest.TestCase):
     def test_accepts_only_explicit_columns_and_values(self):
         instruction = (
             "Crie uma planilha com as colunas Empresa e Vendas. "
-            "A empresa é ACME e o valor informado é R$ 100,00."
+            "A empresa é ACME. Vendas: R$ 100,00."
         )
         candidate = plan(
             [
@@ -70,6 +70,20 @@ class DeterministicPlanValidationTests(unittest.TestCase):
         self.assertEqual(result.status, "needs_clarification")
         self.assertEqual(result.sheets, [])
 
+    def test_rejects_numeric_value_that_appears_in_unrelated_context(self):
+        instruction = (
+            "Crie uma planilha com a coluna Vendas. O relatório é de 2026."
+        )
+        candidate = plan(
+            [ColumnDraft(name="Vendas", data_type="number")],
+            [["2026"]],
+        )
+
+        result = validate_plan_against_instruction(instruction, candidate)
+
+        self.assertEqual(result.status, "needs_clarification")
+        self.assertEqual(result.sheets, [])
+
     def test_rejects_unsolicited_column(self):
         instruction = "Crie uma planilha com a coluna Empresa."
         candidate = plan(
@@ -95,7 +109,8 @@ class DeterministicPlanValidationTests(unittest.TestCase):
 
     def test_accepts_exact_formula_from_instruction(self):
         instruction = (
-            "Crie as colunas Quantidade, Preço e Total com os valores 2 e R$ 10,00, e use a fórmula =B2*C2."
+            "Crie as colunas Quantidade, Preço e Total. "
+            "Quantidade: 2, Preço: R$ 10,00, Total: =B2*C2."
         )
         candidate = plan(
             [
