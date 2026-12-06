@@ -4,7 +4,7 @@
 -- Ordinary users cannot read or modify this table.
 
 create schema if not exists private;
-revoke all on schema private from public, anon, authenticated, service_role;
+revoke all on schema private from public, anon, authenticated;
 
 create table if not exists private.kael_platform_admin_slots (
   slot smallint primary key check (slot in (1, 2)),
