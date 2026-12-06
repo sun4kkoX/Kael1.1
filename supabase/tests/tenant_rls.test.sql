@@ -21,14 +21,32 @@ values
     '20000000-0000-4000-8000-000000000001',
     'authenticated', 'authenticated', 'rls-user-a@example.test', '',
     clock_timestamp(),
-    '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb,
+    '{"provider":"email","providers":["email"]}'::jsonb,
+    jsonb_build_object(
+      'kael_legal_acknowledgement',
+      jsonb_build_object(
+        'accepted', true,
+        'action', 'draft_acknowledgement',
+        'terms_version', '0.2-draft-2026-12-06',
+        'privacy_version', '0.2-draft-2026-12-06'
+      )
+    ),
     clock_timestamp(), clock_timestamp(), false, false
   ),
   (
     '20000000-0000-4000-8000-000000000002',
     'authenticated', 'authenticated', 'rls-user-b@example.test', '',
     clock_timestamp(),
-    '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb,
+    '{"provider":"email","providers":["email"]}'::jsonb,
+    jsonb_build_object(
+      'kael_legal_acknowledgement',
+      jsonb_build_object(
+        'accepted', true,
+        'action', 'draft_acknowledgement',
+        'terms_version', '0.2-draft-2026-12-06',
+        'privacy_version', '0.2-draft-2026-12-06'
+      )
+    ),
     clock_timestamp(), clock_timestamp(), false, false
   );
 
