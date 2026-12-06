@@ -145,6 +145,17 @@ class PdfApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
 
+    def test_backend_rejects_oversized_body_before_multipart_parsing(self):
+        from main import MAX_UPLOAD_REQUEST_BYTES
+
+        response = self.client.post(
+            "/api/pdfs/read",
+            content=b"x" * (MAX_UPLOAD_REQUEST_BYTES + 1),
+            headers={"Content-Type": "application/octet-stream"},
+        )
+
+        self.assertEqual(response.status_code, 413)
+
 
 if __name__ == "__main__":
     unittest.main()
