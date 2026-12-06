@@ -1,35 +1,37 @@
 # KAEL — allowlist dos dois administradores da plataforma
 
-**Status:** estrutura criada na branch `kael/security-hardening-phase1`. Os dois slots permanecem vazios. Nenhuma pessoa foi cadastrada.
+**Estado confirmado no Supabase `Kael1.1` em 6 de dezembro de 2026:** a tabela existente `private.platform_admins` foi preservada. O slot 1 está associado à conta Criador informada pelo proprietário. O slot 2 permanece livre. Nenhum UUID de administrador é armazenado no repositório.
 
-## Como a autorização funciona
+## Modelo de autorização
 
-- Existem exatamente dois slots, identificados por `slot = 1` e `slot = 2`.
-- A tabela fica no schema privado `private`, com RLS habilitado e sem permissões diretas para usuários da aplicação.
-- A função `public.is_platform_admin()` compara o UUID autenticado pelo Supabase (`auth.uid()`) com os dois slots.
-- O cliente não envia um e-mail, UUID ou campo `is_admin` para decidir sua própria permissão.
-- O proxy do Next.js também exige a RPC para qualquer rota `/admin` ou `/api/admin`; sessão válida, sozinha, não basta.
-- A API FastAPI valida primeiro o token do Supabase e depois chama a função RPC com o JWT do próprio usuário.
+- A tabela `private.platform_admins` admite somente os slots `1` e `2`.
+- RLS está habilitado e a política SELECT permite que cada usuário consulte somente a própria linha.
+- `public.is_platform_admin()` é `SECURITY INVOKER`, usa `auth.uid()` e respeita a RLS da tabela.
+- Usuário comum não pode inserir, atualizar ou excluir a própria permissão.
+- O proxy do Next.js exige esta RPC em qualquer rota `/admin` ou `/api/admin`.
+- O FastAPI verifica novamente o token e consulta a mesma RPC.
 - Falha de rede, resposta inválida ou falta de configuração não concede acesso.
 
-## Ativação — exige aprovação expressa do proprietário
+## Slots
 
-1. Aplicar a migration `20261206210000_kael_platform_admin_allowlist.sql` em Supabase de desenvolvimento.
-2. Criar/confirmar as duas contas administrativas no Supabase Auth usando os e-mails aprovados.
-3. Confirmar os UUIDs dessas duas contas dentro do painel Supabase.
-4. Somente depois da aprovação expressa do proprietário, preencher os slots pelo SQL Editor administrativo:
+| Slot | Estado |
+|---|---|
+| 1 | Associado à conta Criador indicada pelo proprietário |
+| 2 | Livre — não atribuir sem a indicação e aprovação do proprietário |
+
+Para cadastrar o segundo administrador, confirme primeiro o e-mail e o UUID da conta autenticada no Supabase Auth. A alteração deve ser feita no banco, por uma sessão administrativa confiável, sem inserir o UUID no código-fonte:
 
 ```sql
-update private.kael_platform_admin_slots
-set user_id = '<UUID-DO-ADMIN-1>'
-where slot = 1;
-
-update private.kael_platform_admin_slots
-set user_id = '<UUID-DO-ADMIN-2>'
-where slot = 2;
+insert into private.platform_admins (slot, user_id)
+values (2, '<UUID-CONFIRMADO-DO-SEGUNDO-ADMIN>');
 ```
 
-5. Validar que os dois administradores recebem `true` e qualquer outra conta recebe `false` pela RPC.
-6. Não inserir e-mails ou UUIDs em código-fonte, frontend, documentação pública ou variáveis `NEXT_PUBLIC_*`.
+Antes de executar a inserção, valide que o slot 2 está livre e que o UUID corresponde exatamente à conta aprovada. A constraint UNIQUE impede que a mesma pessoa ocupe os dois slots.
 
-**Não preencher os slots sem confirmar as duas identidades com o proprietário.** Não aplicar a migration em produção antes da validação no projeto de desenvolvimento.
+## Migrations de origem
+
+As migrations originais aplicadas ao projeto foram restauradas ao repositório:
+- `20261201132820_create_two_slot_platform_admin_allowlist.sql`
+- `20261201132908_harden_platform_admin_check_with_invoker_rls.sql`
+
+Não criar uma segunda tabela nem substituir a função existente por `SECURITY DEFINER`. A migration de login deve preservar os privilégios do schema `private` e limitar privilégios diretamente nas tabelas/RPCs que ela própria cria.
