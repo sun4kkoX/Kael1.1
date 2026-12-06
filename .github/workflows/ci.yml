@@ -123,6 +123,10 @@ jobs:
     name: Supabase migrations and RLS tests
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      # Used by the CLI when it connects to the disposable local database.
+      # This is a test-only value and is never used for the remote Supabase project.
+      SUPABASE_DB_PASSWORD: kael-ci-local-only-password
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -173,6 +177,7 @@ jobs:
 
           config_path.write_text(config, encoding="utf-8")
           PY
+          grep -q '"password": "kael-ci-local-only-password"' supabase/config.jsonc
 
       - name: Start disposable local Supabase stack
         run: |
