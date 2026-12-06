@@ -63,8 +63,11 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
       });
 
       if (response.status === 429) {
+        const result = await response.json().catch(() => null);
         setFeedback(
-          "Muitas tentativas incorretas. Por segurança, aguarde 1 hora antes de tentar novamente."
+          result?.code === "LOGIN_TEMPORARILY_BLOCKED"
+            ? "Foram atingidas 10 tentativas incorretas. Por segurança, aguarde 1 hora antes de tentar novamente."
+            : "O serviço recebeu muitas tentativas. Aguarde um pouco e tente novamente."
         );
         return;
       }
