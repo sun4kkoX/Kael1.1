@@ -4,7 +4,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(61);
+select extensions.plan(62);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -406,6 +406,10 @@ select extensions.ok(
 select extensions.ok(
   position('for update' in lower(pg_get_functiondef('public.remove_organization_member(uuid,uuid)'::regprocedure))) > 0,
   'removal RPC contains membership row locks'
+);
+select extensions.ok(
+  position('order by membership.user_id' in lower(pg_get_functiondef('public.remove_organization_member(uuid,uuid)'::regprocedure))) > 0,
+  'removal RPC locks actor and target memberships in deterministic order'
 );
 
 select * from extensions.finish();
