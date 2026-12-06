@@ -145,6 +145,99 @@ jobs:
             supabase init
           fi
 
+      - name: Set deterministic password for disposable local database
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const path = "supabase/config.jsonc";
+          let content = fs.readFileSync(path, "utf8");
+          const match = /"db"\\s*:\\s*\\{/m.exec(content);
+          if (!match) {
+            throw new Error("Supabase config is missing the db object.");
+          }
+
+          const brace = match.index + match[0].lastIndexOf("{");
+          let depth = 0;
+          let inString = false;
+          let escaped = false;
+          let lineComment = false;
+          let blockComment = false;
+          let objectEnd = -1;
+
+          for (let i = brace; i < content.length; i += 1) {
+            const ch = content[i];
+            const next = content[i + 1];
+
+            if (lineComment) {
+              if (ch === "\\n") lineComment = false;
+              continue;
+            }
+            if (blockComment) {
+              if (ch === "*" && next === "/") {
+                blockComment = false;
+                i += 1;
+              }
+              continue;
+            }
+            if (inString) {
+              if (escaped) escaped = false;
+              else if (ch === "\\\\") escaped = true;
+              else if (ch === '"') inString = false;
+              continue;
+            }
+            if (ch === "/" && next === "/") {
+              lineComment = true;
+              i += 1;
+              continue;
+            }
+            if (ch === "/" && next === "*") {
+              blockComment = true;
+              i += 1;
+              continue;
+            }
+            if (ch === '"') {
+              inString = true;
+              continue;
+            }
+            if (ch === "{") depth += 1;
+            if (ch === "}") {
+              depth -= 1;
+              if (depth === 0) {
+                objectEnd = i;
+                break;
+              }
+            }
+          }
+
+          if (objectEnd < 0) {
+            throw new Error("Could not parse the db object in Supabase config.");
+          }
+
+          let dbObject = content.slice(brace, objectEnd + 1);
+          const passwordPattern = /("password"\\s*:\\s*)"(?:\\\\.|[^"\\\\])*"/;
+          if (passwordPattern.test(dbObject)) {
+            dbObject = dbObject.replace(
+              passwordPattern,
+              '$1"kael-ci-local-only-password"',
+            );
+          } else {
+            const body = dbObject.slice(1, -1);
+            const hasContent = body.trim().length > 0;
+            dbObject =
+              "{" +
+              '\\n      "password": "kael-ci-local-only-password"' +
+              (hasContent ? "," : "") +
+              body +
+              "}";
+          }
+
+          content =
+            content.slice(0, brace) +
+            dbObject +
+            content.slice(objectEnd + 1);
+          fs.writeFileSync(path, content);
+          NODE
+
       - name: Start disposable local Supabase stack
         run: |
           supabase start --exclude realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
