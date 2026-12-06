@@ -97,6 +97,12 @@ Aplicar somente em Supabase de desenvolvimento/preview depois de confirmar o amb
 7. Usuário suspenso perde o acesso imediatamente nas próximas consultas ao banco.
 8. O administrador global KAEL não consegue consultar dados empresariais sem membership no tenant.
 
+## Limitação adicional antes de expor a criação de organizações
+
+A RPC `create_organization(name, slug)` está concedida a qualquer usuário autenticado e ainda não impõe uma cota de criação por conta, empresa ou janela de tempo. Isso permite que uma conta autenticada crie muitas organizações com slugs distintos e aumente o volume de registros.
+
+**Bloqueador antes de produção:** definir a regra de negócio (por exemplo, limite de organizações por conta/plano ou criação por convite), aplicar throttling server-side e testar chamadas diretas à RPC. Não presumir que esconder o botão na interface seja controle de segurança.
+
 ## Limite desta etapa
 
 Esta migration protege a camada organizacional. Os endpoints que futuramente persistirem planilhas, PDFs, dashboards, resultados ou histórico deverão também receber e validar o tenant ativo; uma sessão autenticada isoladamente não basta. O processamento atual de arquivos é stateless e ainda não persiste registros empresariais no banco.
