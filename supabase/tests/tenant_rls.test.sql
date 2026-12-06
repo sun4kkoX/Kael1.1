@@ -147,8 +147,8 @@ select extensions.is(
 );
 select extensions.is(
   has_function_privilege('authenticated', 'public.create_organization(text,text)', 'EXECUTE'),
-  true,
-  'authenticated can create an organization through the RPC'
+  false,
+  'authenticated cannot create organizations until quota controls are implemented'
 );
 select extensions.is(
   has_function_privilege('anon', 'public.create_organization(text,text)', 'EXECUTE'),
@@ -219,19 +219,22 @@ select extensions.is(
   1,
   'user A sees only its own membership'
 );
+create temporary table kael_test_update_count (rows_affected integer);
+with changed as (
+  update public.organizations
+  set name = 'Unauthorized change'
+  where id = '30000000-0000-4000-8000-000000000002'
+  returning id
+)
+insert into kael_test_update_count
+select count(*)::integer from changed;
+
 select extensions.is(
-  (
-    with changed as (
-      update public.organizations
-      set name = 'Unauthorized change'
-      where id = '30000000-0000-4000-8000-000000000002'
-      returning id
-    )
-    select count(*)::integer from changed
-  ),
+  (select rows_affected from kael_test_update_count),
   0,
   'user A cannot update tenant B'
 );
+drop table kael_test_update_count;
 
 select extensions.lives_ok(
   $$select public.invite_organization_member(
