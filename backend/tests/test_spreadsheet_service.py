@@ -1,4 +1,5 @@
 import unittest
+import zipfile
 from io import BytesIO
 
 import pandas as pd
@@ -7,6 +8,27 @@ from spreadsheet_service import (
     read_spreadsheet,
     read_spreadsheet_for_analysis,
 )
+
+
+def make_xlsx():
+    buffer = BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        pd.DataFrame({
+            "Produto": ["Notebook", "Mouse", "Teclado"],
+            "Quantidade": [2, 5, 3],
+        }).to_excel(writer, index=False, sheet_name="Estoque")
+    return buffer.getvalue()
+
+
+def rewrite_xlsx(content, extra_entries=None):
+    output = BytesIO()
+    with zipfile.ZipFile(BytesIO(content), "r") as source:
+        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as target:
+            for info in source.infolist():
+                target.writestr(info.filename, source.read(info.filename))
+            for name, data in extra_entries or []:
+                target.writestr(name, data)
+    return output.getvalue()
 
 
 class SpreadsheetServiceTests(unittest.TestCase):
@@ -27,17 +49,9 @@ class SpreadsheetServiceTests(unittest.TestCase):
         self.assertEqual(analysis["sheets"][0]["row_count"], 120)
 
     def test_excel_analysis_reads_all_rows(self):
-        buffer = BytesIO()
-
-        with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-            pd.DataFrame({
-                "Produto": ["Notebook", "Mouse", "Teclado"],
-                "Quantidade": [2, 5, 3],
-            }).to_excel(writer, index=False, sheet_name="Estoque")
-
         result = read_spreadsheet_for_analysis(
             "estoque.xlsx",
-            buffer.getvalue(),
+            make_xlsx(),
         )
 
         sheet = result["sheets"][0]
@@ -45,6 +59,43 @@ class SpreadsheetServiceTests(unittest.TestCase):
         self.assertEqual(sheet["name"], "Estoque")
         self.assertEqual(sheet["row_count"], 3)
         self.assertEqual(sheet["rows"][0], ["Notebook", 2])
+
+    def test_xlsx_macro_or_external_link_parts_are_rejected(self):
+        content = make_xlsx()
+        with_external_link = rewrite_xlsx(
+            content,
+            [("xl/externalLinks/externalLink1.xml", b"<externalLink/>")],
+        )
+        with_macro = rewrite_xlsx(
+            content,
+            [("xl/vbaProject.bin", b"not-a-real-macro")],
+        )
+
+        for candidate in (with_external_link, with_macro):
+            with self.subTest(candidate=len(candidate)):
+                with self.assertRaisesRegex(ValueError, "macros, links externos"):
+                    read_spreadsheet("arquivo.xlsx", candidate)
+
+    def test_xlsx_with_suspicious_compression_ratio_is_rejected(self):
+        content = make_xlsx()
+        bomb_like = rewrite_xlsx(
+            content,
+            [("xl/worksheets/repetitive.xml", b"A" * (2 * 1024 * 1024))],
+        )
+
+        with self.assertRaisesRegex(ValueError, "compressão suspeita"):
+            read_spreadsheet("arquivo.xlsx", bomb_like)
+
+    def test_invalid_zip_disguised_as_xlsx_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "estrutura inválida"):
+            read_spreadsheet("arquivo.xlsx", b"PK-not-a-valid-zip-container")
+
+    def test_csv_with_too_many_columns_is_rejected_before_dataframe_creation(self):
+        header = ",".join(f"Coluna {index}" for index in range(101))
+        content = (header + "\n" + ",".join("x" for _ in range(101))).encode()
+
+        with self.assertRaisesRegex(ValueError, "limite de 100 colunas"):
+            read_spreadsheet("amplo.csv", content)
 
     def test_unsupported_format_is_rejected(self):
         with self.assertRaises(ValueError):
