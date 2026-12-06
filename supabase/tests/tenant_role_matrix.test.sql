@@ -55,6 +55,7 @@ create temporary table tenant_role_update_counts (
   actor_name text primary key,
   rows_affected integer not null
 );
+grant insert, select on tenant_role_update_counts to authenticated;
 
 -- Owner invitations.
 set local role authenticated;
