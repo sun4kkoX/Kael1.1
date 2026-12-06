@@ -47,6 +47,12 @@ create index organization_memberships_user_status_idx
 create index organization_memberships_org_status_role_idx
   on public.organization_memberships (organization_id, status, member_role);
 
+-- Exactly one active owner row per organization; ownership transfer needs
+-- a dedicated operation and is deliberately not exposed to ordinary clients.
+create unique index organization_memberships_one_owner_per_org_idx
+  on public.organization_memberships (organization_id)
+  where member_role = 'owner';
+
 alter table public.organizations enable row level security;
 alter table public.organization_memberships enable row level security;
 
