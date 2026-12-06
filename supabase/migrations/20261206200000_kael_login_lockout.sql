@@ -2,6 +2,10 @@
 -- Store only a keyed HMAC of the normalized email; never store the email or password.
 -- Apply only after configuring the server-side login route and secret environment variables.
 
+-- Ensure a fresh Supabase project has the private schema before creating its tables.
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated, service_role;
+
 create table if not exists private.kael_login_attempts (
   identifier_hash text primary key
     check (identifier_hash ~ '^[0-9a-f]{64}$'),
