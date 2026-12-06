@@ -98,11 +98,20 @@ revoke all on function private.has_org_role(uuid, text[])
 grant execute on function private.has_org_role(uuid, text[])
   to authenticated;
 
-create policy organizations_select_active_members
+create policy organizations_select_members_and_invitees
   on public.organizations
   for select
   to authenticated
-  using (private.has_org_role(id, null));
+  using (
+    private.has_org_role(id, null)
+    or exists (
+      select 1
+      from public.organization_memberships as invitation
+      where invitation.organization_id = organizations.id
+        and invitation.user_id = (select auth.uid())
+        and invitation.status = 'invited'
+    )
+  );
 
 create policy organizations_update_owner_admin
   on public.organizations
@@ -220,7 +229,8 @@ begin
       message = 'Choose another registered user to invite.';
   end if;
 
-  if p_member_role not in ('admin', 'manager', 'member') then
+  if p_member_role is null
+     or p_member_role not in ('admin', 'manager', 'member') then
     raise exception using errcode = '22023',
       message = 'Requested organization role is invalid.';
   end if;
