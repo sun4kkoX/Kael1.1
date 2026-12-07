@@ -91,7 +91,7 @@ class AIUsageApiTests(unittest.TestCase):
             response = self.client.post("/api/spreadsheets/plan", json=self.payload())
 
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(order, ["reserve", "gemini", "finish", "provider_health", "commit"])
+        self.assertEqual(order, ["reserve", "gemini", "finish", "commit", "provider_health"])
         self.assertEqual(response.json()["status"], "needs_clarification")
 
     def test_duplicate_request_id_never_calls_gemini_or_reserves_again(self):
