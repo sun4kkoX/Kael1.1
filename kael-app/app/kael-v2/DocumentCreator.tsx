@@ -102,9 +102,39 @@ type VersionSummary = {
 type SavedDocument = {
   id: string;
   organization_id: string;
+  folder_id: string | null;
   title: string;
   current_version_number: number;
   updated_at: string;
+};
+
+type SavedFolder = {
+  id: string;
+  organization_id: string;
+  name: string;
+  updated_at: string;
+};
+
+type OrganizationOption = {
+  id: string;
+  name: string;
+};
+
+type ComparisonChange = {
+  type: string;
+  sheet: string;
+  row?: number;
+  column?: string;
+  before?: unknown;
+  after?: unknown;
+};
+
+type ComparisonResult = {
+  left: { id: string; version_number: number; title: string };
+  right: { id: string; version_number: number; title: string };
+  total_changes: number;
+  changes: ComparisonChange[];
+  truncated: boolean;
 };
 
 function makeSheet(name = "Planilha 1"): Sheet {
@@ -140,6 +170,20 @@ export default function DocumentCreator() {
   const [versionNumber, setVersionNumber] = useState<number | null>(null);
   const [versions, setVersions] = useState<VersionSummary[]>([]);
   const [savedDocuments, setSavedDocuments] = useState<SavedDocument[]>([]);
+  const [folders, setFolders] = useState<SavedFolder[]>([]);
+  const [organizations, setOrganizations] = useState<OrganizationOption[]>([]);
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
+  const [newFolderName, setNewFolderName] = useState("");
+  const [folderSearch, setFolderSearch] = useState("");
+  const [documentSearch, setDocumentSearch] = useState("");
+  const [documentFolderFilter, setDocumentFolderFilter] = useState("all");
+  const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
+  const [renamingFolderName, setRenamingFolderName] = useState("");
+  const [movingDocumentId, setMovingDocumentId] = useState<string | null>(null);
+  const [comparisonLeftId, setComparisonLeftId] = useState("");
+  const [comparisonRightId, setComparisonRightId] = useState("");
+  const [comparison, setComparison] = useState<ComparisonResult | null>(null);
+  const [isComparing, setIsComparing] = useState(false);
   const [openingDocumentId, setOpeningDocumentId] = useState<string | null>(null);
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null);
   const isGeneratingRef = useRef(false);
@@ -168,15 +212,186 @@ export default function DocumentCreator() {
     );
   }
 
-  async function refreshDocuments() {
+  async function refreshDocuments(
+    query = documentSearch,
+    folderId = documentFolderFilter,
+  ) {
     try {
-      const response = await fetch("/api/kael/documents", { cache: "no-store" });
+      const params = new URLSearchParams();
+      if (query.trim()) params.set("q", query.trim());
+      if (folderId !== "all") params.set("folder_id", folderId);
+      const suffix = params.size ? "?" + params.toString() : "";
+      const response = await fetch("/api/kael/documents" + suffix, { cache: "no-store" });
       const result = await response.json() as { documents?: SavedDocument[] };
       if (response.ok && Array.isArray(result.documents)) {
         setSavedDocuments(result.documents);
       }
     } catch {
       // Document listing is secondary to the current editor session.
+    }
+  }
+
+  async function refreshFolders() {
+    try {
+      const response = await fetch("/api/kael/documents/folders", { cache: "no-store" });
+      const result = await response.json() as {
+        folders?: SavedFolder[];
+        organizations?: OrganizationOption[];
+      };
+      if (response.ok) {
+        const nextFolders = Array.isArray(result.folders) ? result.folders : [];
+        const nextOrganizations = Array.isArray(result.organizations) ? result.organizations : [];
+        setFolders(nextFolders);
+        setOrganizations(nextOrganizations);
+        setSelectedOrganizationId((current) =>
+          current && nextOrganizations.some((organization) => organization.id === current)
+            ? current
+            : nextOrganizations[0]?.id ?? "",
+        );
+      }
+    } catch {
+      // The document editor remains available if folder metadata cannot load.
+    }
+  }
+
+  async function runFolderAction(
+    action: "create" | "rename" | "delete" | "move",
+    organizationIdForAction: string,
+    options: { folderId?: string | null; documentId?: string; name?: string } = {},
+  ): Promise<boolean> {
+    try {
+      const response = await fetch("/api/kael/documents/folders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          organization_id: organizationIdForAction,
+          folder_id: options.folderId ?? null,
+          document_id: options.documentId,
+          name: options.name,
+        }),
+      });
+      const result = await response.json() as {
+        detail?: string | { message?: string };
+      };
+      if (!response.ok) {
+        const detail = typeof result.detail === "string"
+          ? result.detail
+          : result.detail?.message || "Não foi possível concluir a operação.";
+        throw new Error(detail);
+      }
+
+      await Promise.all([refreshFolders(), refreshDocuments()]);
+      return true;
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : "Não foi possível concluir a operação da pasta.",
+      );
+      return false;
+    }
+  }
+
+  async function createFolder() {
+    if (!selectedOrganizationId) {
+      setNotice("Selecione uma organização antes de criar uma pasta.");
+      return;
+    }
+    const name = newFolderName.trim();
+    if (!name) {
+      setNotice("Digite um nome para a pasta.");
+      return;
+    }
+    const success = await runFolderAction("create", selectedOrganizationId, { name });
+    if (success) {
+      setNewFolderName("");
+      setNotice("Pasta criada para a organização selecionada.");
+    }
+  }
+
+  async function renameFolder(folder: SavedFolder) {
+    const name = renamingFolderName.trim();
+    if (!name) {
+      setNotice("Digite o novo nome da pasta.");
+      return;
+    }
+    const success = await runFolderAction("rename", folder.organization_id, {
+      folderId: folder.id,
+      name,
+    });
+    if (success) {
+      setRenamingFolderId(null);
+      setRenamingFolderName("");
+      setNotice("Pasta renomeada.");
+    }
+  }
+
+  async function deleteFolder(folder: SavedFolder) {
+    const confirmed = window.confirm(
+      "Excluir a pasta " + folder.name + "? Os documentos voltarão para Sem pasta; nenhuma versão será apagada.",
+    );
+    if (!confirmed) return;
+    const success = await runFolderAction("delete", folder.organization_id, {
+      folderId: folder.id,
+    });
+    if (success) {
+      if (documentFolderFilter === folder.id) {
+        setDocumentFolderFilter("all");
+      }
+      setNotice("Pasta excluída. Os documentos e seus históricos foram preservados.");
+      await refreshDocuments(documentSearch, documentFolderFilter === folder.id ? "all" : documentFolderFilter);
+    }
+  }
+
+  async function moveDocument(document: SavedDocument, targetFolderId: string) {
+    setMovingDocumentId(document.id);
+    const success = await runFolderAction("move", document.organization_id, {
+      documentId: document.id,
+      folderId: targetFolderId === "root" ? null : targetFolderId,
+    });
+    if (success) {
+      setNotice(
+        targetFolderId === "root"
+          ? "Documento movido para Sem pasta."
+          : "Documento movido para a pasta selecionada.",
+      );
+    }
+    setMovingDocumentId(null);
+  }
+
+  async function compareVersions() {
+    if (!documentId || !comparisonLeftId || !comparisonRightId ||
+        comparisonLeftId === comparisonRightId) {
+      setNotice("Escolha duas versões diferentes para comparar.");
+      return;
+    }
+    setIsComparing(true);
+    setComparison(null);
+    try {
+      const params = new URLSearchParams({
+        document_id: documentId,
+        left: comparisonLeftId,
+        right: comparisonRightId,
+      });
+      const response = await fetch(
+        "/api/kael/documents/versions/compare?" + params.toString(),
+        { cache: "no-store" },
+      );
+      const result = await response.json() as ComparisonResult & {
+        detail?: string | { message?: string };
+      };
+      if (!response.ok) {
+        const detail = typeof result.detail === "string"
+          ? result.detail
+          : result.detail?.message || "Não foi possível comparar as versões.";
+        throw new Error(detail);
+      }
+      setComparison(result);
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : "Não foi possível comparar as versões.",
+      );
+    } finally {
+      setIsComparing(false);
     }
   }
 
@@ -244,6 +459,7 @@ export default function DocumentCreator() {
       });
 
       setOrganizationId(result.organization_id);
+      setSelectedOrganizationId(result.organization_id);
       setDocumentId(result.document_id);
       setVersionNumber(result.version_number);
       setTitle(result.snapshot.title || result.title || "Documento KAEL");
@@ -269,7 +485,19 @@ export default function DocumentCreator() {
       );
       const result = await response.json() as { versions?: VersionSummary[] };
       if (response.ok && Array.isArray(result.versions)) {
-        setVersions(result.versions);
+        const nextVersions = result.versions;
+        setVersions(nextVersions);
+        setComparisonLeftId((current) =>
+          current && nextVersions.some((version) => version.id === current)
+            ? current
+            : nextVersions[1]?.id ?? "",
+        );
+        setComparisonRightId((current) =>
+          current && nextVersions.some((version) => version.id === current)
+            ? current
+            : nextVersions[0]?.id ?? "",
+        );
+        setComparison(null);
       }
     } catch {
       // Saving a version remains successful even if the history refresh fails.
@@ -408,6 +636,7 @@ export default function DocumentCreator() {
     requestIdRef.current = null;
     clearPendingPlanRequest(requestId);
     setOrganizationId(data.organization_id);
+    setSelectedOrganizationId(data.organization_id);
     setDocumentId(data.document_id);
     setVersionNumber(data.version_number);
     void refreshHistory(data.document_id);
@@ -800,35 +1029,172 @@ export default function DocumentCreator() {
         </div>
       </article>
 
-      {savedDocuments.length > 0 && (
-        <section className="dcSavedDocumentsPanel">
-          <div className="dcHistoryHeading">
-            <div>
-              <span className="dcEyebrow">DOCUMENTOS SALVOS</span>
-              <p>Abra um documento para continuar a edição e consultar seu histórico.</p>
-            </div>
-            <span className="dcHistoryCount">{savedDocuments.length} documento(s)</span>
+      <section className="dcSavedDocumentsPanel">
+        <div className="dcHistoryHeading">
+          <div>
+            <span className="dcEyebrow">ESPAÇO DE DOCUMENTOS</span>
+            <p>Pesquise, organize em pastas e continue de onde parou.</p>
           </div>
-          <div className="dcSavedDocumentsList">
-            {savedDocuments.map((document) => (
+          <span className="dcHistoryCount">{savedDocuments.length} documento(s)</span>
+        </div>
+
+        <div className="dcFolderCreateRow">
+          {organizations.length > 1 && (
+            <select
+              value={selectedOrganizationId}
+              onChange={(event) => setSelectedOrganizationId(event.target.value)}
+              aria-label="Organização da nova pasta"
+            >
+              {organizations.map((organization) => (
+                <option key={organization.id} value={organization.id}>
+                  {organization.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <input
+            value={newFolderName}
+            onChange={(event) => setNewFolderName(event.target.value)}
+            maxLength={64}
+            placeholder="Nome da nova pasta"
+            aria-label="Nome da nova pasta"
+          />
+          <button type="button" onClick={createFolder} disabled={!selectedOrganizationId}>
+            <Plus size={15} /> Criar pasta
+          </button>
+        </div>
+
+        {folders.length > 0 && (
+          <div className="dcFolderList">
+            {folders
+              .filter((folder) => !folderSearch.trim() ||
+                folder.name.toLocaleLowerCase("pt-BR").includes(folderSearch.trim().toLocaleLowerCase("pt-BR")))
+              .map((folder) => (
+                <div className="dcFolderItem" key={folder.id}>
+                  {renamingFolderId === folder.id ? (
+                    <>
+                      <input
+                        value={renamingFolderName}
+                        onChange={(event) => setRenamingFolderName(event.target.value)}
+                        maxLength={64}
+                        aria-label="Novo nome da pasta"
+                      />
+                      <button type="button" onClick={() => renameFolder(folder)}>Salvar</button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenamingFolderId(null);
+                          setRenamingFolderName("");
+                        }}
+                      >
+                        Cancelar
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="dcFolderName">{folder.name}</span>
+                      <small>{organizations.find((org) => org.id === folder.organization_id)?.name ?? "Organização"}</small>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenamingFolderId(folder.id);
+                          setRenamingFolderName(folder.name);
+                        }}
+                      >
+                        Renomear
+                      </button>
+                      <button type="button" onClick={() => deleteFolder(folder)}>
+                        Excluir
+                      </button>
+                    </>
+                  )}
+                </div>
+              ))}
+          </div>
+        )}
+
+        <div className="dcDocumentFilters">
+          <input
+            value={documentSearch}
+            onChange={(event) => setDocumentSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void refreshDocuments(documentSearch, documentFolderFilter);
+            }}
+            maxLength={100}
+            placeholder="Buscar documento pelo nome..."
+            aria-label="Buscar documento"
+          />
+          <select
+            value={documentFolderFilter}
+            onChange={(event) => {
+              setDocumentFolderFilter(event.target.value);
+              void refreshDocuments(documentSearch, event.target.value);
+            }}
+            aria-label="Filtrar documentos por pasta"
+          >
+            <option value="all">Todas as pastas</option>
+            <option value="root">Sem pasta</option>
+            {folders.map((folder) => (
+              <option key={folder.id} value={folder.id}>
+                {folder.name} · {organizations.find((org) => org.id === folder.organization_id)?.name ?? "Organização"}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => refreshDocuments(documentSearch, documentFolderFilter)}
+          >
+            Buscar
+          </button>
+        </div>
+
+        <div className="dcSavedDocumentsList">
+          {savedDocuments.map((document) => {
+            const documentFolder = folders.find((folder) =>
+              folder.id === document.folder_id &&
+              folder.organization_id === document.organization_id
+            );
+            const availableFolders = folders.filter((folder) =>
+              folder.organization_id === document.organization_id
+            );
+            return (
               <div className="dcSavedDocumentItem" key={document.id}>
                 <div className="dcHistoryMeta">
                   <strong>{document.title}</strong>
-                  <span>Versão {document.current_version_number}</span>
+                  <span>
+                    Versão {document.current_version_number}
+                    {documentFolder ? " · " + documentFolder.name : " · Sem pasta"}
+                  </span>
                   <small>{new Date(document.updated_at).toLocaleString("pt-BR")}</small>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => openSavedDocument(document.id)}
-                  disabled={openingDocumentId !== null}
-                >
-                  {openingDocumentId === document.id ? "Abrindo..." : "Abrir"}
-                </button>
+                <div className="dcSavedDocumentActions">
+                  <select
+                    value={document.folder_id ?? "root"}
+                    onChange={(event) => void moveDocument(document, event.target.value)}
+                    disabled={movingDocumentId === document.id}
+                    aria-label={"Mover " + document.title + " para uma pasta"}
+                  >
+                    <option value="root">Sem pasta</option>
+                    {availableFolders.map((folder) => (
+                      <option key={folder.id} value={folder.id}>{folder.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => openSavedDocument(document.id)}
+                    disabled={openingDocumentId !== null}
+                  >
+                    {openingDocumentId === document.id ? "Abrindo..." : "Abrir"}
+                  </button>
+                </div>
               </div>
-            ))}
-          </div>
-        </section>
-      )}
+            );
+          })}
+          {savedDocuments.length === 0 && (
+            <p className="dcHistoryEmpty">Nenhum documento encontrado com esses filtros.</p>
+          )}
+        </div>
+      </section>
 
       <article className="dcEditorPanel">
         <div className="dcEditorTop">
@@ -936,33 +1302,106 @@ export default function DocumentCreator() {
             <span className="dcHistoryCount">{versions.length} versão(ões)</span>
           </div>
           {versions.length ? (
-            <div className="dcHistoryList">
-              {versions.map((version) => (
-                <div className="dcHistoryItem" key={version.id}>
-                  <div className="dcHistoryMeta">
-                    <strong>Versão {version.version_number}</strong>
-                    <span>{version.title}</span>
-                    <small>
-                      {new Date(version.created_at).toLocaleString("pt-BR")}
-                    </small>
+            <>
+              <div className="dcVersionCompareControls">
+                <label>
+                  Comparar de
+                  <select value={comparisonLeftId} onChange={(event) => setComparisonLeftId(event.target.value)}>
+                    {versions.map((version) => (
+                      <option key={version.id} value={version.id}>Versão {version.version_number}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Comparar com
+                  <select value={comparisonRightId} onChange={(event) => setComparisonRightId(event.target.value)}>
+                    {versions.map((version) => (
+                      <option key={version.id} value={version.id}>Versão {version.version_number}</option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={compareVersions}
+                  disabled={isComparing || versions.length < 2 || comparisonLeftId === comparisonRightId}
+                >
+                  {isComparing ? "Comparando..." : "Comparar versões"}
+                </button>
+              </div>
+              <div className="dcHistoryList">
+                {versions.map((version) => (
+                  <div className="dcHistoryItem" key={version.id}>
+                    <div className="dcHistoryMeta">
+                      <strong>Versão {version.version_number}</strong>
+                      <span>{version.title}</span>
+                      <small>{new Date(version.created_at).toLocaleString("pt-BR")}</small>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => restoreVersion(version.id)}
+                      disabled={
+                        version.version_number === versionNumber ||
+                        restoringVersionId !== null
+                      }
+                    >
+                      {restoringVersionId === version.id
+                        ? "Recuperando..."
+                        : version.version_number === versionNumber
+                          ? "Versão atual"
+                          : "Restaurar"}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => restoreVersion(version.id)}
-                    disabled={
-                      version.version_number === versionNumber ||
-                      restoringVersionId !== null
-                    }
-                  >
-                    {restoringVersionId === version.id
-                      ? "Recuperando..."
-                      : version.version_number === versionNumber
-                        ? "Versão atual"
-                        : "Restaurar"}
-                  </button>
+                ))}
+              </div>
+              {comparison && (
+                <div className="dcComparisonPanel">
+                  <div className="dcComparisonHeading">
+                    <strong>
+                      Versão {comparison.left.version_number} → Versão {comparison.right.version_number}
+                    </strong>
+                    <span>{comparison.total_changes} alteração(ões)</span>
+                  </div>
+                  {comparison.changes.length ? (
+                    <div className="dcComparisonList">
+                      {comparison.changes.map((change, index) => (
+                        <div className="dcComparisonItem" key={index}>
+                          <div>
+                            <strong>
+                              {change.type === "title" ? "Título alterado"
+                                : change.type === "sheet_added" ? "Aba adicionada"
+                                : change.type === "sheet_removed" ? "Aba removida"
+                                : change.type === "column_added" ? "Coluna adicionada"
+                                : change.type === "column_removed" ? "Coluna removida"
+                                : change.type === "row_added" ? "Linha adicionada"
+                                : change.type === "row_removed" ? "Linha removida"
+                                : "Célula alterada"}
+                            </strong>
+                            <small>
+                              {change.sheet}
+                              {change.row ? " · Linha " + change.row : ""}
+                              {change.column ? " · " + change.column : ""}
+                            </small>
+                          </div>
+                          {change.type === "cell_changed" || change.type === "title" ? (
+                            <div className="dcComparisonValues">
+                              <span className="before">{JSON.stringify(change.before ?? null)}</span>
+                              <span className="after">{JSON.stringify(change.after ?? null)}</span>
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="dcHistoryEmpty">Nenhuma diferença encontrada entre as versões.</p>
+                  )}
+                  {comparison.truncated && (
+                    <p className="dcHistoryEmpty">
+                      A comparação encontrou mais alterações; mostrando as primeiras {comparison.changes.length}.
+                    </p>
+                  )}
                 </div>
-              ))}
-            </div>
+              )}
+            </>
           ) : (
             <p className="dcHistoryEmpty">Nenhuma versão disponível ainda.</p>
           )}
