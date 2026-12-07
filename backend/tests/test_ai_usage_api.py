@@ -149,17 +149,23 @@ class AIUsageApiTests(unittest.TestCase):
             )),
             patch("main.finish_attempt", side_effect=lambda **kwargs: order.append("finish")),
             patch("main.record_provider_result", side_effect=lambda *_: order.append("provider_health")),
-            patch("main.commit_usage") as commit,
+            patch("main.persist_document_version", side_effect=lambda **kwargs: (
+                order.append("save") or {
+                    "document_id": "d1000000-0000-4000-8000-000000000001",
+                    "version_id": "d2000000-0000-4000-8000-000000000001",
+                    "version_number": 1,
+                    "is_idempotent": False,
+                    "ai_usage_status": "committed",
+                }
+            )) as save,
         ):
             response = self.client.post("/api/spreadsheets/plan", json=self.payload())
 
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(order, ["reserve", "gemini", "finish", "provider_health"])
-        self.assertEqual(
-            response.json()["usage_event_id"],
-            "a2300000-0000-4000-8000-000000000001",
-        )
-        commit.assert_not_called()
+        self.assertEqual(order, ["reserve", "gemini", "finish", "provider_health", "save"])
+        self.assertEqual(response.json()["document_id"], "d1000000-0000-4000-8000-000000000001")
+        self.assertEqual(response.json()["version_number"], 1)
+        self.assertEqual(save.call_args.kwargs["ai_usage_event_id"], "a2300000-0000-4000-8000-000000000001")
 
     def test_needs_clarification_refunds_without_returning_billable_event(self):
         with (
@@ -176,17 +182,17 @@ class AIUsageApiTests(unittest.TestCase):
             patch("main.finish_attempt") as finish,
             patch("main.record_provider_result") as health,
             patch("main.refund_usage", return_value="refunded") as refund,
-            patch("main.commit_usage") as commit,
+            patch("main.persist_document_version") as save,
         ):
             response = self.client.post("/api/spreadsheets/plan", json=self.payload())
 
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["status"], "needs_clarification")
-        self.assertIsNone(response.json()["usage_event_id"])
+        self.assertIsNone(response.json()["document_id"])
         self.assertEqual(refund.call_args.kwargs["reason"], "needs_clarification")
         finish.assert_called_once()
         health.assert_called_once_with("google_gemini", True)
-        commit.assert_not_called()
+        save.assert_not_called()
 
     def test_document_save_endpoint_uses_authenticated_actor(self):
         with patch("main.persist_document_version", return_value={
@@ -219,6 +225,44 @@ class AIUsageApiTests(unittest.TestCase):
             save.call_args.kwargs["ai_usage_event_id"],
             "a2300000-0000-4000-8000-000000000001",
         )
+
+    def test_committed_duplicate_replays_saved_version_without_calling_gemini(self):
+        snapshot = {
+            "status": "ready",
+            "title": "Produtos",
+            "sheets": [{
+                "name": "Produtos",
+                "columns": [{"name": "Produto", "data_type": "text"}],
+                "rows": [["Notebook"]],
+            }],
+            "questions": [],
+            "notes": [],
+        }
+        with (
+            patch("main.get_provider_circuit", return_value=self.closed_circuit()),
+            patch("main.reserve_usage", return_value={
+                "event_id": "a2300000-0000-4000-8000-000000000001",
+                "usage_status": "committed",
+                "is_new": False,
+                "used_operations": 1,
+                "operation_limit": 50,
+            }),
+            patch("main.get_saved_document_version_by_ai_event", return_value={
+                "document_id": "d1000000-0000-4000-8000-000000000001",
+                "version_id": "d2000000-0000-4000-8000-000000000001",
+                "version_number": 1,
+                "snapshot": snapshot,
+            }),
+            patch("main.create_spreadsheet_plan") as create_plan,
+            patch("main.persist_document_version") as save,
+        ):
+            response = self.client.post("/api/spreadsheets/plan", json=self.payload())
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["document_id"], "d1000000-0000-4000-8000-000000000001")
+        self.assertEqual(response.json()["version_number"], 1)
+        create_plan.assert_not_called()
+        save.assert_not_called()
 
     def test_duplicate_request_id_never_calls_gemini_or_reserves_again(self):
         with (
