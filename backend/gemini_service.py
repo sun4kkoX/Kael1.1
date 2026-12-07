@@ -47,6 +47,10 @@ class GroundingRejectedError(ValueError):
         self.safe_plan = safe_plan
 
 
+class InvalidProviderOutputError(RuntimeError):
+    """Raised when Gemini returns no usable structured output."""
+
+
 SYSTEM_INSTRUCTION = """
 Você é o planejador de documentos da KAEL.
 
@@ -310,7 +314,7 @@ def create_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
     )
 
     if not interaction.output_text:
-        raise RuntimeError("Gemini não retornou uma resposta.")
+        raise InvalidProviderOutputError("Gemini não retornou uma resposta utilizável.")
 
     plan = SpreadsheetPlan.model_validate_json(interaction.output_text)
     validated = validate_plan_against_instruction(instruction, plan)
