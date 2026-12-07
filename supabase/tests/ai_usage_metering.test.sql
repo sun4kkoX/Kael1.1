@@ -14,28 +14,60 @@ values
     'authenticated', 'authenticated', 'ai-meter-owner@example.test', '',
     clock_timestamp(),
     '{"provider":"email","providers":["email"]}'::jsonb,
-    '{}'::jsonb, clock_timestamp(), clock_timestamp(), false, false
+    jsonb_build_object(
+      'kael_legal_acknowledgement',
+      jsonb_build_object(
+        'accepted', true,
+        'action', 'draft_acknowledgement',
+        'terms_version', '0.2-draft-2026-12-06',
+        'privacy_version', '0.2-draft-2026-12-06'
+      )
+    )::jsonb, clock_timestamp(), clock_timestamp(), false, false
   ),
   (
     'a2000000-0000-4000-8000-000000000002',
     'authenticated', 'authenticated', 'ai-meter-member@example.test', '',
     clock_timestamp(),
     '{"provider":"email","providers":["email"]}'::jsonb,
-    '{}'::jsonb, clock_timestamp(), clock_timestamp(), false, false
+    jsonb_build_object(
+      'kael_legal_acknowledgement',
+      jsonb_build_object(
+        'accepted', true,
+        'action', 'draft_acknowledgement',
+        'terms_version', '0.2-draft-2026-12-06',
+        'privacy_version', '0.2-draft-2026-12-06'
+      )
+    )::jsonb, clock_timestamp(), clock_timestamp(), false, false
   ),
   (
     'a2000000-0000-4000-8000-000000000003',
     'authenticated', 'authenticated', 'ai-meter-outsider@example.test', '',
     clock_timestamp(),
     '{"provider":"email","providers":["email"]}'::jsonb,
-    '{}'::jsonb, clock_timestamp(), clock_timestamp(), false, false
+    jsonb_build_object(
+      'kael_legal_acknowledgement',
+      jsonb_build_object(
+        'accepted', true,
+        'action', 'draft_acknowledgement',
+        'terms_version', '0.2-draft-2026-12-06',
+        'privacy_version', '0.2-draft-2026-12-06'
+      )
+    )::jsonb, clock_timestamp(), clock_timestamp(), false, false
   ),
   (
     'a2000000-0000-4000-8000-000000000004',
     'authenticated', 'authenticated', null, '',
     clock_timestamp(),
     '{"provider":"anonymous","providers":["anonymous"]}'::jsonb,
-    '{}'::jsonb, clock_timestamp(), clock_timestamp(), false, true
+    jsonb_build_object(
+      'kael_legal_acknowledgement',
+      jsonb_build_object(
+        'accepted', true,
+        'action', 'draft_acknowledgement',
+        'terms_version', '0.2-draft-2026-12-06',
+        'privacy_version', '0.2-draft-2026-12-06'
+      )
+    )::jsonb, clock_timestamp(), clock_timestamp(), false, true
   );
 
 insert into public.organizations (id, name, slug, created_by)
