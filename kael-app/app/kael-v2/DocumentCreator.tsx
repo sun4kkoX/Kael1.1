@@ -92,6 +92,13 @@ type Sheet = {
   rows: string[][];
 };
 
+type VersionSummary = {
+  id: string;
+  version_number: number;
+  title: string;
+  created_at: string;
+};
+
 function makeSheet(name = "Planilha 1"): Sheet {
   return {
     id: `sheet-${Date.now()}-${Math.random()}`,
@@ -123,6 +130,8 @@ export default function DocumentCreator() {
   const [organizationId, setOrganizationId] = useState<string | null>(null);
   const [documentId, setDocumentId] = useState<string | null>(null);
   const [versionNumber, setVersionNumber] = useState<number | null>(null);
+  const [versions, setVersions] = useState<VersionSummary[]>([]);
+  const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null);
   const isGeneratingRef = useRef(false);
   const requestIdRef = useRef<string | null>(null);
 
@@ -147,6 +156,21 @@ export default function DocumentCreator() {
         sheet.id === activeId ? updater(sheet) : sheet,
       ),
     );
+  }
+
+  async function refreshHistory(targetDocumentId: string) {
+    try {
+      const response = await fetch(
+        `/api/kael/documents/versions?document_id=${encodeURIComponent(targetDocumentId)}`,
+        { cache: "no-store" },
+      );
+      const result = await response.json() as { versions?: VersionSummary[] };
+      if (response.ok && Array.isArray(result.versions)) {
+        setVersions(result.versions);
+      }
+    } catch {
+      // Saving a version remains successful even if the history refresh fails.
+    }
   }
 
   async function generatePreview() {
@@ -283,6 +307,7 @@ export default function DocumentCreator() {
     setOrganizationId(data.organization_id);
     setDocumentId(data.document_id);
     setVersionNumber(data.version_number);
+    void refreshHistory(data.document_id);
     setSheets(newSheets);
     setActiveId(newSheets[0].id);
     setTitle(data.title || "Documento KAEL");
@@ -361,6 +386,7 @@ export default function DocumentCreator() {
       }
 
       setVersionNumber(result.version_number);
+      await refreshHistory(documentId);
       setNotice(`Versão ${result.version_number} salva. A versão anterior foi preservada no histórico.`);
     } catch (error) {
       setNotice(
@@ -368,6 +394,89 @@ export default function DocumentCreator() {
       );
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  async function restoreVersion(versionId: string) {
+    if (!documentId || restoringVersionId) return;
+
+    setRestoringVersionId(versionId);
+    setNotice("Recuperando a versão selecionada como uma nova versão...");
+
+    try {
+      const response = await fetch("/api/kael/documents/versions/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          document_id: documentId,
+          version_id: versionId,
+          save_request_id: crypto.randomUUID(),
+        }),
+      });
+
+      const result = await response.json() as {
+        detail?: string | { message?: string };
+        version_number?: number;
+        snapshot?: {
+          title?: string;
+          sheets?: Array<{
+            name: string;
+            columns: Array<{ name: string; data_type?: ColumnDataType }>;
+            rows: Array<Array<string | null>>;
+          }>;
+        };
+      };
+
+      if (
+        !response.ok ||
+        typeof result.version_number !== "number" ||
+        !result.snapshot ||
+        !Array.isArray(result.snapshot.sheets) ||
+        result.snapshot.sheets.length === 0
+      ) {
+        const detail = typeof result.detail === "string"
+          ? result.detail
+          : result.detail?.message || `Erro HTTP ${response.status}`;
+        throw new Error(detail);
+      }
+
+      const restoredSheets: Sheet[] = result.snapshot.sheets.map((sheet, index) => {
+        const columns = sheet.columns.map((column) => column.name.trim());
+        if (
+          !columns.length ||
+          columns.length > 100 ||
+          columns.some((column) => !column) ||
+          !Array.isArray(sheet.rows) ||
+          sheet.rows.length > 5000 ||
+          sheet.rows.some((row) => !Array.isArray(row) || row.length !== columns.length)
+        ) {
+          throw new Error("A versão arquivada contém uma estrutura inválida.");
+        }
+
+        return {
+          ...makeSheet(sheet.name || `Planilha ${index + 1}`),
+          columns,
+          columnTypes: sheet.columns.map((column) => column.data_type ?? "text"),
+          rows: sheet.rows.map((row) =>
+            row.map((value) => value == null ? "" : String(value))
+          ),
+        };
+      });
+
+      setSheets(restoredSheets);
+      setActiveId(restoredSheets[0].id);
+      setTitle(result.snapshot.title || "Documento KAEL");
+      setVersionNumber(result.version_number);
+      await refreshHistory(documentId);
+      setNotice(
+        `Versão recuperada. A KAEL criou a versão ${result.version_number}; o histórico anterior continua preservado.`,
+      );
+    } catch (error) {
+      setNotice(
+        `Não foi possível recuperar a versão: ${error instanceof Error ? error.message : "Erro desconhecido."}`,
+      );
+    } finally {
+      setRestoringVersionId(null);
     }
   }
 
@@ -659,6 +768,49 @@ export default function DocumentCreator() {
       </article>
 
       <div className="dcNotice" role="status">{notice}</div>
+
+      {documentId && (
+        <section className="dcHistoryPanel">
+          <div className="dcHistoryHeading">
+            <div>
+              <span className="dcEyebrow">HISTÓRICO DE VERSÕES</span>
+              <p>As versões anteriores são preservadas. Restaurar cria uma nova versão.</p>
+            </div>
+            <span className="dcHistoryCount">{versions.length} versão(ões)</span>
+          </div>
+          {versions.length ? (
+            <div className="dcHistoryList">
+              {versions.map((version) => (
+                <div className="dcHistoryItem" key={version.id}>
+                  <div className="dcHistoryMeta">
+                    <strong>Versão {version.version_number}</strong>
+                    <span>{version.title}</span>
+                    <small>
+                      {new Date(version.created_at).toLocaleString("pt-BR")}
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => restoreVersion(version.id)}
+                    disabled={
+                      version.version_number === versionNumber ||
+                      restoringVersionId !== null
+                    }
+                  >
+                    {restoringVersionId === version.id
+                      ? "Recuperando..."
+                      : version.version_number === versionNumber
+                        ? "Versão atual"
+                        : "Restaurar"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="dcHistoryEmpty">Nenhuma versão disponível ainda.</p>
+          )}
+        </section>
+      )}
 
       <section className="dcExportPanel">
         <div>
