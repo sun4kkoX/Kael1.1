@@ -269,6 +269,13 @@ select extensions.lives_ok(
   'Empresarial can create a second organization'
 );
 
+-- Seat allocation must be exercised as the authenticated owner. The service
+-- role intentionally has no direct SELECT privilege on tenant tables.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"a1000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":false}',true);
+
 -- The Enterprise cap is 15 seats, including the owner. Ten additional
 -- invitations fill seats 6 through 15 after the five Profissional seats.
 select extensions.lives_ok(
@@ -311,8 +318,12 @@ select extensions.is(
   15,
   'Empresarial seat count stops exactly at fifteen'
 );
+
+-- Organization creation remains a server-only operation.
+reset role;
+set local role service_role;
 select extensions.lives_ok(
-  $$select public.create_kael_organization_for_account(
+  $select public.create_kael_organization_for_account(
     'a1000000-0000-4000-8000-000000000001',
     'Enterprise Org Three',
     'enterprise-org-three'
@@ -329,6 +340,13 @@ select extensions.throws_ok(
   'KAEL_ORGANIZATION_QUOTA_REACHED',
   'Empresarial rejects a fourth organization'
 );
+
+-- Count only through the owner session, which is allowed to see its own tenants.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"a1000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":false}',true);
+
 select extensions.is(
   (select count(*)::integer from public.organizations
    where created_by='a1000000-0000-4000-8000-000000000001'),
@@ -336,8 +354,11 @@ select extensions.is(
   'account organization count never exceeds three'
 );
 
+-- Subscription provisioning and cancellation remain server-only.
+reset role;
+set local role service_role;
 select extensions.lives_ok(
-  $$select public.set_kael_account_plan(
+  $select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000001',
     'enterprise',
     'canceled'
