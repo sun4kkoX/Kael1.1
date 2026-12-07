@@ -103,6 +103,28 @@ create table public.business_record_lines (
 Assim, o próprio PostgreSQL rejeita uma relação que cruze empresas, mesmo quando uma operação privilegiada ou um bug de aplicação tente gravá-la. A RLS continua necessária para controlar leitura e alteração; a FK composta protege a integridade referencial.
 
 
+## Planos, quotas e criação confiável
+
+O catálogo comercial inicial está definido em código em `kael-app/lib/billing/plans.ts` e espelhado em `private.kael_plan_catalog` pela migration de quotas. A tabela é interna, sem grants para clientes ou para chamadas diretas do `service_role`.
+
+| Plano | Preço de referência | Organizações por conta | Usuários por organização | Operações de IA/mês |
+|---|---:|---:|---:|---:|
+| Essencial | R$ 97 | 1 | **1, incluindo o owner** | 50 |
+| Profissional | R$ 247 | 1 | 5, incluindo o owner | 200 |
+| Empresarial | R$ 597 | 3 | 15, incluindo o owner | 600 |
+
+Regras de enforcement já implementadas na migration:
+
+1. A conta precisa de entitlement ativo ou em período de teste válido para criar organizações ou enviar novos convites.
+2. Criação de organizações ocorre somente por `POST /api/organizations`. A rota valida a sessão com `auth.getUser()`, rejeita sessões anônimas e nunca aceita o ID da conta no corpo da requisição.
+3. O endpoint usa `SUPABASE_SECRET_KEY` apenas no servidor e chama `public.create_kael_organization_for_account`, cuja execução é concedida somente a `service_role`.
+4. A função do banco bloqueia a conta durante a contagem e inserção, impedindo que solicitações simultâneas ultrapassem o número de organizações.
+5. Convites contam como vagas reservadas. Memberships ativas, convidadas e suspensas ocupam assentos; o owner também ocupa um. A RPC bloqueia a linha da organização antes de contar e inserir, serializando convites concorrentes.
+6. O plano e o entitlement ficam em schema privado. A função de provisionamento de plano também é restrita a `service_role`; nenhum usuário pode escolher ou aumentar o próprio plano.
+7. Nenhum plano é atribuído automaticamente no cadastro. A atribuição deverá vir de um webhook de pagamento validado ou de um processo administrativo confiável.
+
+**Limite não implementado ainda:** os números de operações mensais de IA já fazem parte do catálogo, mas o backend ainda não registra nem consome uso mensal. Não anunciar isso como enforcement ativo até integrar um contador transacional às operações de IA. A situação de pagamento também ainda não tem integração com gateway; portanto, a criação fica bloqueada para contas sem entitlement provisionado.
+
 ## RPCs desta fundação
 
 - `create_organization(name, slug)`: implementação preparada, mas com `EXECUTE` revogado de `PUBLIC`, `anon`, `authenticated` e `service_role` até existir uma política de cotas e um endpoint servidor validado.
