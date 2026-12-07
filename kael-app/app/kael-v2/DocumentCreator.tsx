@@ -744,7 +744,24 @@ export default function DocumentCreator() {
   }
 
   useEffect(() => {
-    void refreshDocuments();
+    let cancelled = false;
+
+    async function loadSavedDocuments() {
+      try {
+        const response = await fetch("/api/kael/documents", { cache: "no-store" });
+        const result = await response.json() as { documents?: SavedDocument[] };
+        if (!cancelled && response.ok && Array.isArray(result.documents)) {
+          setSavedDocuments(result.documents);
+        }
+      } catch {
+        // The editor remains usable when the saved-document list is unavailable.
+      }
+    }
+
+    void loadSavedDocuments();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
