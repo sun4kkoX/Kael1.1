@@ -50,6 +50,19 @@ values
     clock_timestamp(), clock_timestamp(), false, false
   );
 
+insert into private.account_plan_entitlements (
+  account_id, plan_key, subscription_status, period_starts_at, period_ends_at
+)
+values
+  (
+    '20000000-0000-4000-8000-000000000001',
+    'enterprise', 'active', clock_timestamp(), clock_timestamp() + interval '30 days'
+  ),
+  (
+    '20000000-0000-4000-8000-000000000002',
+    'enterprise', 'active', clock_timestamp(), clock_timestamp() + interval '30 days'
+  );
+
 insert into public.organizations (id, name, slug, created_by)
 values
   (
