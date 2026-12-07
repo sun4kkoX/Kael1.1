@@ -382,7 +382,7 @@ class AIUsageApiTests(unittest.TestCase):
             patch("main.record_provider_result", side_effect=lambda _, ok: (
                 order.append(("health", ok)) or self.closed_circuit()
             )),
-            patch("main.commit_usage", return_value="committed"),
+            patch("main.persist_document_version") as save,
             patch("main.time.sleep") as sleep,
         ):
             response = self.client.post("/api/spreadsheets/plan", json=self.payload())
@@ -417,7 +417,7 @@ class AIUsageApiTests(unittest.TestCase):
             patch("main.finish_attempt") as finish,
             patch("main.record_provider_result") as health,
             patch("main.refund_usage", return_value="refunded") as refund,
-            patch("main.commit_usage") as commit,
+            patch("main.persist_document_version") as save,
         ):
             response = self.client.post("/api/spreadsheets/plan", json=self.payload())
 
@@ -426,7 +426,7 @@ class AIUsageApiTests(unittest.TestCase):
         self.assertEqual(finish.call_args.kwargs["failure_reason"], "grounding_rejected")
         self.assertEqual(refund.call_args.kwargs["reason"], "grounding_rejected")
         health.assert_called_once_with("google_gemini", True)
-        commit.assert_not_called()
+        save.assert_not_called()
 
     def test_invalid_model_output_is_refunded_without_retry(self):
         def invalid_output(*_args, **_kwargs):
