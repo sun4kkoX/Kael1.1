@@ -582,13 +582,14 @@ def list_documents(
             ("organization_id", f"eq.{resolved_org}"),
             ("status", "eq.ready"),
             ("order", "created_at.desc,id.desc"),
-            ("limit", str(limit)),
+            ("limit", str(limit + 1)),
             ("offset", str(offset)),
         ],
         access_token,
     )
 
-    return rows, resolved_org, limit, offset, len(rows) == limit
+    has_more = len(rows) > limit
+    return rows[:limit], resolved_org, limit, offset, has_more
 
 
 def get_document(
