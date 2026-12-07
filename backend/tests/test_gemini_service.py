@@ -1,9 +1,11 @@
 import unittest
+from unittest.mock import patch
 
 from gemini_service import (
     ColumnDraft,
     SheetDraft,
     SpreadsheetPlan,
+    get_client,
     validate_plan_against_instruction,
 )
 
@@ -22,6 +24,24 @@ def plan(columns, rows=None, *, title="Documento KAEL", status="ready", question
         questions=questions or [],
         notes=notes or [],
     )
+
+
+class GeminiClientReliabilityTests(unittest.TestCase):
+    def tearDown(self):
+        get_client.cache_clear()
+
+    def test_provider_timeout_fits_inside_reservation_lease_and_sdk_retry_is_disabled(self):
+        get_client.cache_clear()
+        with (
+            patch("gemini_service.GEMINI_API_KEY", "test-gemini-key"),
+            patch("gemini_service.GEMINI_MODEL", "test-gemini-model"),
+            patch("gemini_service.genai.Client") as client_factory,
+        ):
+            get_client()
+
+        options = client_factory.call_args.kwargs["http_options"]
+        self.assertEqual(options.timeout, 90_000)
+        self.assertEqual(options.retry_options.attempts, 1)
 
 
 class DeterministicPlanValidationTests(unittest.TestCase):

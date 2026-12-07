@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   FileSpreadsheet,
   FileText,
@@ -16,6 +16,71 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import pptxgen from "pptxgenjs";
 import "./document-creator.css";
+
+const PENDING_PLAN_REQUEST_KEY = "kael:pending-spreadsheet-plan:v1";
+const REQUEST_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+type PendingPlanRequest = {
+  instructionFingerprint: string;
+  requestId: string;
+};
+
+async function fingerprintPlanInstruction(instruction: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(instruction),
+  );
+
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function readPendingPlanRequestId(instructionFingerprint: string): string | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_PLAN_REQUEST_KEY);
+    if (!raw) return null;
+
+    const pending = JSON.parse(raw) as Partial<PendingPlanRequest>;
+    if (
+      pending.instructionFingerprint !== instructionFingerprint ||
+      typeof pending.requestId !== "string" ||
+      !REQUEST_ID_PATTERN.test(pending.requestId)
+    ) {
+      return null;
+    }
+
+    return pending.requestId;
+  } catch {
+    return null;
+  }
+}
+
+function savePendingPlanRequest(instructionFingerprint: string, requestId: string) {
+  try {
+    sessionStorage.setItem(
+      PENDING_PLAN_REQUEST_KEY,
+      JSON.stringify({ instructionFingerprint, requestId } satisfies PendingPlanRequest),
+    );
+  } catch {
+    // The in-memory ref still protects retries in this component instance.
+  }
+}
+
+function clearPendingPlanRequest(requestId: string) {
+  try {
+    const raw = sessionStorage.getItem(PENDING_PLAN_REQUEST_KEY);
+    if (!raw) return;
+
+    const pending = JSON.parse(raw) as Partial<PendingPlanRequest>;
+    if (pending.requestId === requestId) {
+      sessionStorage.removeItem(PENDING_PLAN_REQUEST_KEY);
+    }
+  } catch {
+    // A corrupt or unavailable session entry must not interrupt UI recovery.
+  }
+}
 
 type Sheet = {
   id: string;
@@ -49,6 +114,9 @@ export default function DocumentCreator() {
   const [notice, setNotice] = useState(
     "Descreva o documento que deseja montar.",
   );
+  const [isGenerating, setIsGenerating] = useState(false);
+  const isGeneratingRef = useRef(false);
+  const requestIdRef = useRef<string | null>(null);
 
   const activeSheet = sheets.find((sheet) => sheet.id === activeId) ?? sheets[0];
 
@@ -76,22 +144,39 @@ export default function DocumentCreator() {
   async function generatePreview() {
   const instruction = prompt.trim();
 
+  if (isGeneratingRef.current) return;
+
   if (!instruction) {
     setNotice("Escreva uma instrução antes de gerar a prévia.");
     return;
   }
 
+  isGeneratingRef.current = true;
+  setIsGenerating(true);
   setNotice("A KAEL está interpretando seu pedido com inteligência artificial...");
 
   try {
+    const instructionFingerprint =
+      await fingerprintPlanInstruction(instruction);
+    const requestId =
+      requestIdRef.current ??
+      readPendingPlanRequestId(instructionFingerprint) ??
+      crypto.randomUUID();
+    requestIdRef.current = requestId;
+    savePendingPlanRequest(instructionFingerprint, requestId);
+
     const response = await fetch("/api/kael/spreadsheets/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ instruction }),
+      body: JSON.stringify({ instruction, request_id: requestId }),
     });
 
     const data = await response.json() as {
-      detail?: string;
+      detail?: string | {
+        code?: string;
+        message?: string;
+        reservation_refunded?: boolean;
+      };
       status?: string;
       title?: string;
       sheets?: Array<{
@@ -104,10 +189,27 @@ export default function DocumentCreator() {
     };
 
     if (!response.ok) {
-      throw new Error(data.detail || `Erro HTTP ${response.status}`);
+      if (
+        typeof data.detail === "object" &&
+        data.detail?.reservation_refunded === true
+      ) {
+        // A confirmed refund released the previous reservation. A deliberate
+        // user retry is a new operation and may receive one fresh reservation.
+        requestIdRef.current = null;
+        clearPendingPlanRequest(requestId);
+      }
+
+      const detail = typeof data.detail === "string"
+        ? data.detail
+        : data.detail?.message || data.detail?.code || `Erro HTTP ${response.status}`;
+      throw new Error(detail);
     }
 
+    // A successful clarification is also a completed logical operation.
+    // The next user message receives a new request ID.
     if (data.status === "needs_clarification") {
+      requestIdRef.current = null;
+      clearPendingPlanRequest(requestId);
       const questions = (data.questions || []).filter(Boolean);
       setNotice(
         questions.length
@@ -156,6 +258,8 @@ export default function DocumentCreator() {
       };
     });
 
+    requestIdRef.current = null;
+    clearPendingPlanRequest(requestId);
     setSheets(newSheets);
     setActiveId(newSheets[0].id);
     setTitle(data.title || "Documento KAEL");
@@ -171,6 +275,9 @@ export default function DocumentCreator() {
       : "Erro desconhecido.";
 
     setNotice(`Não foi possível gerar a planilha: ${message}`);
+  } finally {
+    isGeneratingRef.current = false;
+    setIsGenerating(false);
   }
 }
 
@@ -348,14 +455,20 @@ export default function DocumentCreator() {
         <textarea
           id="documentPrompt"
           value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
+          onChange={(event) => {
+            const nextInstruction = event.target.value;
+            if (nextInstruction.trim() !== prompt.trim()) {
+              requestIdRef.current = null;
+            }
+            setPrompt(nextInstruction);
+          }}
           placeholder={'Exemplo: Monte uma planilha com as empresas "A", "B" e "C".'}
           rows={3}
         />
         <div className="dcPromptFooter">
           <span>Os nomes informados serão usados. Nenhum valor será inventado.</span>
-          <button type="button" onClick={generatePreview}>
-            <Sparkles size={16} /> Gerar prévia
+          <button type="button" onClick={generatePreview} disabled={isGenerating}>
+            <Sparkles size={16} /> {isGenerating ? "Gerando..." : "Gerar prévia"}
           </button>
         </div>
       </article>

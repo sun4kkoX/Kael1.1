@@ -184,7 +184,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const instruction = (body as Record<string, unknown>).instruction;
+  const input = body as Record<string, unknown>;
+  const instruction = input.instruction;
+  const requestId = input.request_id;
+  const requestedOrganizationId = input.organization_id;
 
   if (
     typeof instruction !== "string" ||
@@ -195,6 +198,106 @@ export async function POST(request: Request) {
       { detail: "Instrução inválida ou acima de 5000 caracteres." },
       { status: 422 },
     );
+  }
+
+  const uuidPattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+  if (typeof requestId !== "string" || !uuidPattern.test(requestId)) {
+    return NextResponse.json(
+      {
+        detail: {
+          code: "REQUEST_ID_REQUIRED",
+          message: "A solicitação precisa de um request_id UUID para garantir idempotência.",
+        },
+      },
+      { status: 422 },
+    );
+  }
+
+  let organizationId: string;
+
+  if (requestedOrganizationId !== undefined) {
+    if (
+      typeof requestedOrganizationId !== "string" ||
+      !uuidPattern.test(requestedOrganizationId)
+    ) {
+      return NextResponse.json(
+        { detail: "Identificador da organização inválido." },
+        { status: 422 },
+      );
+    }
+
+    const { data: membership, error: membershipError } = await supabase
+      .from("organization_memberships")
+      .select("organization_id")
+      .eq("user_id", userId)
+      .eq("organization_id", requestedOrganizationId)
+      .eq("status", "active")
+      .maybeSingle();
+
+    if (membershipError) {
+      return NextResponse.json(
+        { detail: "Não foi possível verificar o acesso à organização." },
+        { status: 503 },
+      );
+    }
+
+    if (!membership) {
+      return NextResponse.json(
+        {
+          detail: {
+            code: "ORGANIZATION_ACCESS_DENIED",
+            message: "Você não possui acesso ativo a essa organização.",
+          },
+        },
+        { status: 403 },
+      );
+    }
+
+    organizationId = membership.organization_id;
+  } else {
+    // Backward-compatible proxy behavior: resolve automatically only when
+    // the authenticated user has exactly one active organization.
+    const { data: memberships, error: membershipsError } = await supabase
+      .from("organization_memberships")
+      .select("organization_id")
+      .eq("user_id", userId)
+      .eq("status", "active")
+      .limit(2);
+
+    if (membershipsError) {
+      return NextResponse.json(
+        { detail: "Não foi possível localizar sua organização ativa." },
+        { status: 503 },
+      );
+    }
+
+    if (!memberships?.length) {
+      return NextResponse.json(
+        {
+          detail: {
+            code: "ORGANIZATION_REQUIRED",
+            message: "Sua conta ainda não possui uma organização ativa.",
+          },
+        },
+        { status: 409 },
+      );
+    }
+
+    if (memberships.length > 1) {
+      return NextResponse.json(
+        {
+          detail: {
+            code: "ORGANIZATION_SELECTION_REQUIRED",
+            message: "Sua conta possui mais de uma organização ativa. Selecione a organização antes de gerar a planilha.",
+          },
+        },
+        { status: 409 },
+      );
+    }
+
+    organizationId = memberships[0].organization_id;
   }
 
   // 6. Configurar o backend.
@@ -251,7 +354,11 @@ export async function POST(request: Request) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${accessToken}`,
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify({
+        organization_id: organizationId,
+        request_id: requestId,
+        instruction: instruction.trim(),
+      }),
       cache: "no-store",
       signal: AbortSignal.timeout(120000),
     });

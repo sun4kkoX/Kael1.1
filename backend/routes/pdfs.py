@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from auth import require_authenticated_user
 from pdf_insights_service import generate_pdf_insights
@@ -8,6 +9,15 @@ router = APIRouter(
     prefix="/api/pdfs",
     tags=["PDFs"],
 )
+
+
+def _analyze_pdf(filename: str, content: bytes) -> dict:
+    """Run PDF parsing and insight generation outside the async event loop."""
+    document = read_pdf(filename, content)
+    return {
+        **document,
+        "insights": generate_pdf_insights(document),
+    }
 
 
 async def read_upload(file: UploadFile):
@@ -35,7 +45,7 @@ async def read_pdf_endpoint(
 ):
     try:
         filename, content = await read_upload(file)
-        return read_pdf(filename, content)
+        return await run_in_threadpool(read_pdf, filename, content)
 
     except ValueError as error:
         raise HTTPException(
@@ -55,13 +65,11 @@ async def analyze_pdf_endpoint(
     try:
         filename, content = await read_upload(file)
 
-        document = read_pdf(filename, content)
-        insights = generate_pdf_insights(document)
-
-        return {
-            **document,
-            "insights": insights,
-        }
+        return await run_in_threadpool(
+            _analyze_pdf,
+            filename,
+            content,
+        )
 
     except ValueError as error:
         raise HTTPException(

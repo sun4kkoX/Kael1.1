@@ -4,6 +4,7 @@ from functools import lru_cache
 from typing import Literal
 
 from google import genai
+from google.genai import types
 from pydantic import BaseModel, Field
 
 from settings import GEMINI_API_KEY, GEMINI_MODEL
@@ -36,6 +37,18 @@ class SpreadsheetPlan(BaseModel):
     sheets: list[SheetDraft] = Field(default_factory=list, max_length=MAX_PLAN_SHEETS)
     questions: list[str] = Field(default_factory=list, max_length=10)
     notes: list[str] = Field(default_factory=list, max_length=10)
+
+
+class GroundingRejectedError(ValueError):
+    """Raised when a syntactically valid model response fails deterministic grounding."""
+
+    def __init__(self, safe_plan: SpreadsheetPlan):
+        super().__init__("A resposta não passou pela validação de grounding.")
+        self.safe_plan = safe_plan
+
+
+class InvalidProviderOutputError(RuntimeError):
+    """Raised when Gemini returns no usable structured output."""
 
 
 SYSTEM_INSTRUCTION = """
@@ -269,7 +282,17 @@ def get_client():
     if not GEMINI_MODEL:
         raise RuntimeError("GEMINI_MODEL não configurado.")
 
-    return genai.Client(api_key=GEMINI_API_KEY)
+    # Disable the SDK's own automatic retry loop. The API layer performs
+    # and audits the single permitted retry against the same quota reservation.
+    return genai.Client(
+        api_key=GEMINI_API_KEY,
+        http_options=types.HttpOptions(
+            # Keep each provider request well inside the five-minute
+            # reservation lease, including the single audited retry.
+            timeout=90_000,
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
+    )
 
 
 def create_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
@@ -294,7 +317,15 @@ def create_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
     )
 
     if not interaction.output_text:
-        raise RuntimeError("Gemini não retornou uma resposta.")
+        raise InvalidProviderOutputError("Gemini não retornou uma resposta utilizável.")
 
     plan = SpreadsheetPlan.model_validate_json(interaction.output_text)
-    return validate_plan_against_instruction(instruction, plan)
+    validated = validate_plan_against_instruction(instruction, plan)
+
+    # A model-initiated clarification is a valid response. A "ready" plan
+    # downgraded to clarification by the deterministic validator is a
+    # grounding rejection and is refunded by the API layer.
+    if plan.status == "ready" and validated.status == "needs_clarification":
+        raise GroundingRejectedError(validated)
+
+    return validated

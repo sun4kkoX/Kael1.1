@@ -1,14 +1,33 @@
+from hashlib import sha256
 from logging import getLogger
 import json
+import random
+import time
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 import settings
+from ai_usage import (
+    AIUsageError,
+    commit_usage,
+    finish_attempt,
+    get_provider_circuit,
+    record_provider_result,
+    refund_usage,
+    reserve_usage,
+    start_attempt,
+)
 from auth import require_authenticated_user, require_platform_admin
-from gemini_service import SpreadsheetPlan, create_spreadsheet_plan
+from gemini_service import (
+    GroundingRejectedError,
+    InvalidProviderOutputError,
+    SpreadsheetPlan,
+    create_spreadsheet_plan,
+)
 from routes.spreadsheets import router as spreadsheets_router
 from routes.pdfs import router as pdfs_router
 
@@ -130,6 +149,8 @@ app.add_middleware(RequestBodyLimitMiddleware)
 
 
 class PlanRequest(BaseModel):
+    organization_id: UUID
+    request_id: UUID
     instruction: str = Field(min_length=1, max_length=5000)
 
     @field_validator("instruction")
@@ -142,7 +163,9 @@ class PlanRequest(BaseModel):
 
 
 @app.get("/health")
+@app.get("/health/live")
 def health():
+    """Liveness probe: confirms the ASGI process is responsive, not its dependencies."""
     return {
         "status": "ok",
         "service": "KAEL Backend",
@@ -150,11 +173,107 @@ def health():
     }
 
 
+@app.get("/health/ready")
+def readiness():
+    """Readiness probe for configuration and the server-only usage-ledger RPC."""
+    checks = {
+        "supabase_auth_config": "configured" if (
+            settings.SUPABASE_URL and settings.SUPABASE_PUBLISHABLE_KEY
+        ) else "missing_configuration",
+        "supabase_usage_ledger": "not_checked",
+        "gemini_config": "configured" if (
+            settings.GEMINI_API_KEY and settings.GEMINI_MODEL
+        ) else "missing_configuration",
+    }
+
+    if (
+        checks["supabase_auth_config"] == "configured"
+        and settings.SUPABASE_SECRET_KEY
+    ):
+        try:
+            circuit = get_provider_circuit("google_gemini")
+            checks["supabase_usage_ledger"] = (
+                "ready" if circuit.get("enabled", False)
+                else "provider_disabled"
+            )
+            if circuit.get("is_open"):
+                # A temporarily open breaker is a degraded provider state,
+                # not a dead API process; the AI route returns a controlled 503.
+                checks["gemini_circuit"] = "open"
+            else:
+                checks["gemini_circuit"] = "closed"
+        except AIUsageError:
+            logger.exception("Readiness check could not reach the AI usage ledger.")
+            checks["supabase_usage_ledger"] = "unavailable"
+    else:
+        checks["supabase_usage_ledger"] = "missing_configuration"
+
+    ready = (
+        checks["supabase_auth_config"] == "configured"
+        and checks["supabase_usage_ledger"] == "ready"
+        and checks["gemini_config"] == "configured"
+    )
+    if not ready:
+        raise HTTPException(
+            status_code=503,
+            detail={"status": "not_ready", "checks": checks},
+        )
+
+    return {"status": "ready", "checks": checks}
+
+
 @app.get("/api/admin/verify")
 def verify_platform_admin(
     current_admin: dict = Depends(require_platform_admin),
 ):
     return {"is_platform_admin": True}
+
+
+def _usage_http_error(error: AIUsageError) -> HTTPException:
+    message = str(error)
+    if "KAEL_ACTIVE_PLAN_REQUIRED" in message:
+        return HTTPException(
+            status_code=402,
+            detail={"code": "ACTIVE_PLAN_REQUIRED", "message": "A conta não possui uma assinatura ativa."},
+        )
+    if "KAEL_AI_QUOTA_REACHED" in message:
+        return HTTPException(
+            status_code=429,
+            detail={"code": "AI_QUOTA_REACHED", "message": "O limite de operações de IA do ciclo foi atingido."},
+        )
+    if "KAEL_AI_ORGANIZATION_ACCESS_DENIED" in message or "KAEL_AI_USAGE_ACTOR_INVALID" in message:
+        return HTTPException(
+            status_code=403,
+            detail={"code": "ORGANIZATION_ACCESS_DENIED", "message": "O usuário não possui acesso ativo a esta organização."},
+        )
+    if "KAEL_AI_IDEMPOTENCY_CONFLICT" in message:
+        return HTTPException(
+            status_code=409,
+            detail={"code": "IDEMPOTENCY_CONFLICT", "message": "O request_id já foi usado com dados diferentes."},
+        )
+    return HTTPException(
+        status_code=503,
+        detail={"code": error.code or "AI_USAGE_UNAVAILABLE", "message": "O controle seguro de quota está temporariamente indisponível."},
+    )
+
+
+def _provider_failure(error: Exception) -> tuple[str, bool, int | None]:
+    status = getattr(error, "code", None)
+    if not isinstance(status, int):
+        status = getattr(error, "status_code", None)
+    if not isinstance(status, int):
+        status = None
+
+    class_name = type(error).__name__.lower()
+    if status == 408 or "timeout" in class_name:
+        return "provider_timeout", True, status
+    if status == 429:
+        return "provider_rate_limited", True, status
+    if status in {500, 502, 503, 504, 529}:
+        return "provider_error", True, status
+    if isinstance(error, (TimeoutError, ConnectionError, OSError)):
+        return "provider_timeout", True, status
+    return "provider_error", False, status
 
 
 @app.post("/api/spreadsheets/plan", response_model=SpreadsheetPlan)
@@ -168,11 +287,296 @@ def plan_spreadsheet(
             detail="Integração Gemini ainda não configurada.",
         )
 
-    try:
-        return create_spreadsheet_plan(payload.instruction)
-    except Exception:
-        logger.exception("Falha ao gerar rascunho da planilha.")
+    if not settings.SUPABASE_SECRET_KEY:
         raise HTTPException(
-            status_code=502,
-            detail="Não foi possível gerar o rascunho. Verifique a integração Gemini.",
+            status_code=503,
+            detail="O serviço seguro de quota da KAEL não está configurado.",
         )
+
+    actor_user_id = current_user["id"]
+    organization_id = str(payload.organization_id)
+    request_id = str(payload.request_id)
+    provider_key = "google_gemini"
+    operation_key = "spreadsheet_plan"
+
+    canonical_request = json.dumps(
+        {
+            "organization_id": organization_id,
+            "operation_key": operation_key,
+            "instruction": payload.instruction,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    request_fingerprint = sha256(canonical_request).hexdigest()
+
+    # Check the persistent breaker before taking a quota reservation.
+    try:
+        circuit = get_provider_circuit(provider_key)
+    except AIUsageError as error:
+        raise _usage_http_error(error) from error
+
+    if not circuit.get("enabled", False):
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "AI_PROVIDER_DISABLED", "message": "O provedor de IA está desativado."},
+        )
+    if circuit.get("is_open"):
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "AI_PROVIDER_CIRCUIT_OPEN",
+                "message": "O provedor está temporariamente pausado após falhas consecutivas.",
+                "retry_after": circuit.get("open_until"),
+            },
+        )
+
+    # The reservation is committed to the account's purchase-anchored cycle
+    # before any request is sent to Gemini.
+    try:
+        reservation = reserve_usage(
+            organization_id=organization_id,
+            actor_user_id=actor_user_id,
+            request_id=request_id,
+            operation_key=operation_key,
+            request_fingerprint=request_fingerprint,
+        )
+    except AIUsageError as error:
+        raise _usage_http_error(error) from error
+
+    event_id = str(reservation["event_id"])
+
+    if not reservation.get("is_new"):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "AI_REQUEST_ALREADY_SEEN",
+                "message": "Este request_id já foi reservado ou finalizado. Nenhuma nova chamada ao provedor foi feita.",
+                "request_id": request_id,
+                "usage_status": reservation.get("usage_status"),
+                "reservation_refunded": reservation.get("usage_status") == "refunded",
+            },
+        )
+
+    max_attempts = min(max(int(circuit.get("max_attempts", 2)), 1), 2)
+
+    for attempt_index in range(max_attempts):
+        # Recheck before every provider attempt; another request may have
+        # opened the circuit while this request was waiting.
+        try:
+            circuit = get_provider_circuit(provider_key)
+            if circuit.get("is_open"):
+                refund_usage(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    reason="provider_circuit_open",
+                )
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "code": "AI_PROVIDER_CIRCUIT_OPEN",
+                        "message": "O provedor foi pausado após falhas consecutivas.",
+                        "retry_after": circuit.get("open_until"),
+                        "reservation_refunded": True,
+                    },
+                )
+
+            attempt_number = start_attempt(
+                event_id=event_id,
+                actor_user_id=actor_user_id,
+                provider_key=provider_key,
+                model_key=settings.GEMINI_MODEL,
+            )
+        except HTTPException:
+            raise
+        except AIUsageError as error:
+            refunded = False
+            try:
+                refund_usage(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    reason="internal_error",
+                )
+                refunded = True
+            except AIUsageError:
+                logger.exception("Falha ao estornar reserva após erro ao iniciar tentativa.")
+
+            if refunded:
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "code": error.code or "AI_USAGE_UNAVAILABLE",
+                        "message": "A operação foi interrompida antes do provedor e a reserva foi estornada.",
+                        "reservation_refunded": True,
+                    },
+                ) from error
+            raise _usage_http_error(error) from error
+
+        try:
+            plan = create_spreadsheet_plan(payload.instruction)
+
+        except GroundingRejectedError as error:
+            try:
+                finish_attempt(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    attempt_number=attempt_number,
+                    succeeded=False,
+                    failure_reason="grounding_rejected",
+                )
+                refund_usage(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    reason="grounding_rejected",
+                )
+            except AIUsageError:
+                logger.exception("Falha ao finalizar grounding rejection no ledger.")
+                raise HTTPException(
+                    status_code=503,
+                    detail="Não foi possível finalizar a auditoria da operação de IA.",
+                )
+
+            # The provider returned a parseable response; grounding is a
+            # business validation result, not a provider availability failure.
+            try:
+                record_provider_result(provider_key, True)
+            except AIUsageError:
+                logger.exception("Falha ao atualizar a telemetria do provedor após grounding rejection.")
+            return error.safe_plan
+
+        except (ValidationError, InvalidProviderOutputError) as error:
+            logger.warning("Saída do Gemini não passou pela validação de schema: %s", error.__class__.__name__)
+            try:
+                finish_attempt(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    attempt_number=attempt_number,
+                    succeeded=False,
+                    failure_reason="invalid_output",
+                )
+                refund_usage(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    reason="invalid_output",
+                )
+            except AIUsageError:
+                logger.exception("Falha ao estornar saída inválida do Gemini.")
+                raise HTTPException(
+                    status_code=503,
+                    detail="Não foi possível finalizar a auditoria da operação de IA.",
+                )
+
+            # Invalid structured output is a provider quality failure. It is
+            # not retried automatically, but it contributes to the breaker.
+            try:
+                record_provider_result(provider_key, False)
+            except AIUsageError:
+                logger.exception("Falha ao atualizar a telemetria após saída inválida do Gemini.")
+            raise HTTPException(
+                status_code=502,
+                detail={
+                    "code": "AI_INVALID_OUTPUT",
+                    "message": "O provedor retornou uma estrutura inválida. A operação foi estornada.",
+                    "reservation_refunded": True,
+                },
+            ) from error
+
+        except Exception as error:
+            failure_reason, retryable, provider_status = _provider_failure(error)
+            try:
+                finish_attempt(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    attempt_number=attempt_number,
+                    succeeded=False,
+                    failure_reason=failure_reason,
+                    http_status=provider_status,
+                )
+                circuit_after_failure = record_provider_result(provider_key, False)
+            except AIUsageError as usage_error:
+                logger.exception("Falha ao registrar a falha do provedor.")
+                try:
+                    refund_usage(
+                        event_id=event_id,
+                        actor_user_id=actor_user_id,
+                        reason="internal_error",
+                    )
+                except AIUsageError:
+                    logger.exception("Falha ao estornar reserva após falha de auditoria.")
+                raise HTTPException(
+                    status_code=503,
+                    detail="Não foi possível registrar a falha do provedor com segurança.",
+                ) from usage_error
+
+            circuit_is_open = bool(circuit_after_failure.get("is_open"))
+            if retryable and attempt_index + 1 < max_attempts and not circuit_is_open:
+                base_delay = 0.5 * (2 ** attempt_index)
+                time.sleep(random.uniform(base_delay, base_delay * 2))
+                continue
+
+            final_reason = "provider_circuit_open" if circuit_is_open else failure_reason
+            try:
+                refund_usage(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    reason=final_reason,
+                )
+            except AIUsageError as usage_error:
+                logger.exception("Falha ao estornar reserva após erro do provedor.")
+                raise HTTPException(
+                    status_code=503,
+                    detail="A operação falhou e o estorno está aguardando a limpeza automática.",
+                ) from usage_error
+
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "AI_PROVIDER_UNAVAILABLE",
+                    "message": "O provedor de IA não concluiu a operação. A reserva foi estornada.",
+                    "request_id": request_id,
+                    "reservation_refunded": True,
+                },
+            ) from error
+
+        # A syntactically valid response (including a valid clarification)
+        # counts as one AI operation. A grounding rejection above is refunded.
+        try:
+            finish_attempt(
+                event_id=event_id,
+                actor_user_id=actor_user_id,
+                attempt_number=attempt_number,
+                succeeded=True,
+                http_status=200,
+            )
+            final_status = commit_usage(
+                event_id=event_id,
+                actor_user_id=actor_user_id,
+            )
+        except AIUsageError as error:
+            logger.exception("Falha ao confirmar operação de IA no ledger.")
+            raise HTTPException(
+                status_code=503,
+                detail="A resposta foi gerada, mas a confirmação de quota não pôde ser concluída. A reserva será reconciliada automaticamente.",
+            ) from error
+
+        # Billing commit is authoritative. Circuit telemetry is secondary and
+        # must never prevent delivery of a successfully metered response.
+        try:
+            record_provider_result(provider_key, True)
+        except AIUsageError:
+            logger.exception("Falha ao atualizar a telemetria após commit da operação de IA.")
+
+        if final_status != "committed":
+            raise HTTPException(
+                status_code=503,
+                detail="A reserva expirou antes da confirmação final. Nenhum resultado foi entregue.",
+            )
+
+        return plan
+
+    # Defensive guard; max_attempts is constrained to a value between 1 and 2.
+    raise HTTPException(
+        status_code=503,
+        detail="O provedor não concluiu a operação.",
+    )

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from analysis_service import analyze_table
 from auth import require_authenticated_user
@@ -14,6 +15,30 @@ router = APIRouter(
     prefix="/api/spreadsheets",
     tags=["Planilhas"],
 )
+
+
+def _analyze_spreadsheet(filename: str, content: bytes) -> dict:
+    """Run parsing and CPU-bound pandas work outside the async event loop."""
+    spreadsheet = read_spreadsheet_for_analysis(filename, content)
+    analyzed_sheets = []
+
+    for sheet in spreadsheet["sheets"]:
+        result = analyze_table(sheet["columns"], sheet["rows"])
+        insights = generate_insights(result)
+        dashboard = build_dashboard(result, sheet["rows"])
+        analyzed_sheets.append({
+            "name": sheet["name"],
+            **result,
+            "insights": insights,
+            "dashboard": dashboard,
+        })
+
+    return {
+        "filename": spreadsheet["filename"],
+        "format": spreadsheet["format"],
+        "sheet_count": len(analyzed_sheets),
+        "sheets": analyzed_sheets,
+    }
 
 
 async def read_upload(file: UploadFile):
@@ -41,7 +66,7 @@ async def import_spreadsheet(
 ):
     try:
         filename, content = await read_upload(file)
-        return read_spreadsheet(filename, content)
+        return await run_in_threadpool(read_spreadsheet, filename, content)
 
     except ValueError as error:
         raise HTTPException(
@@ -61,39 +86,11 @@ async def analyze_spreadsheet(
     try:
         filename, content = await read_upload(file)
 
-        spreadsheet = read_spreadsheet_for_analysis(
+        return await run_in_threadpool(
+            _analyze_spreadsheet,
             filename,
             content,
         )
-
-        analyzed_sheets = []
-
-        for sheet in spreadsheet["sheets"]:
-            result = analyze_table(
-                sheet["columns"],
-                sheet["rows"],
-            )
-
-            insights = generate_insights(result)
-
-            dashboard = build_dashboard(
-                result,
-                sheet["rows"],
-            )
-
-            analyzed_sheets.append({
-                "name": sheet["name"],
-                **result,
-                "insights": insights,
-                "dashboard": dashboard,
-            })
-
-        return {
-            "filename": spreadsheet["filename"],
-            "format": spreadsheet["format"],
-            "sheet_count": len(analyzed_sheets),
-            "sheets": analyzed_sheets,
-        }
 
     except ValueError as error:
         raise HTTPException(
