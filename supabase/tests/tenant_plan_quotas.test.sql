@@ -392,6 +392,9 @@ select extensions.throws_ok(
 );
 reset role;
 
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"a1000000-0000-4000-8000-000000000002","role":"authenticated","is_anonymous":false}',true);
 select extensions.throws_ok(
   $accept_invitation$select public.accept_organization_invitation(
     (select id from public.organizations where slug='essential-quota-test')
@@ -400,6 +403,7 @@ select extensions.throws_ok(
   'KAEL_ACTIVE_PLAN_REQUIRED',
   'canceled plan cannot activate a previously reserved invitation'
 );
+reset role;
 reset role;
 
 -- An active downgrade must not let an already-invited member push the
