@@ -287,6 +287,9 @@ def get_client():
     return genai.Client(
         api_key=GEMINI_API_KEY,
         http_options=types.HttpOptions(
+            # Keep each provider request well inside the five-minute
+            # reservation lease, including the single audited retry.
+            timeout=90_000,
             retry_options=types.HttpRetryOptions(attempts=1),
         ),
     )
