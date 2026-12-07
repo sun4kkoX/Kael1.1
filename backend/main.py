@@ -4,6 +4,7 @@ import json
 import random
 import time
 from uuid import UUID
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -20,6 +21,7 @@ from ai_usage import (
     refund_usage,
     reserve_usage,
     start_attempt,
+    persist_document_version,
 )
 from auth import require_authenticated_user, require_platform_admin
 from gemini_service import (
@@ -55,6 +57,7 @@ app.add_middleware(
 
 MAX_UPLOAD_REQUEST_BYTES = 10 * 1024 * 1024 + 64 * 1024
 MAX_PLAN_REQUEST_BYTES = 32 * 1024
+MAX_DOCUMENT_SAVE_REQUEST_BYTES = 5 * 1024 * 1024 + 64 * 1024
 
 
 class RequestBodyLimitMiddleware:
@@ -68,6 +71,7 @@ class RequestBodyLimitMiddleware:
             "/api/pdfs/read": MAX_UPLOAD_REQUEST_BYTES,
             "/api/pdfs/analyze": MAX_UPLOAD_REQUEST_BYTES,
             "/api/spreadsheets/plan": MAX_PLAN_REQUEST_BYTES,
+            "/api/documents/save-version": MAX_DOCUMENT_SAVE_REQUEST_BYTES,
         }
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -146,6 +150,39 @@ class RequestBodyLimitMiddleware:
 
 
 app.add_middleware(RequestBodyLimitMiddleware)
+
+
+class PlanResponse(SpreadsheetPlan):
+    usage_event_id: UUID | None = None
+
+
+class SaveDocumentVersionRequest(BaseModel):
+    organization_id: UUID
+    save_request_id: UUID
+    document_id: UUID | None = None
+    title: str = Field(min_length=1, max_length=120)
+    document_kind: Literal["spreadsheet", "pdf", "presentation"]
+    snapshot: dict[str, Any]
+    ai_usage_event_id: UUID | None = None
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("O título não pode estar vazio.")
+        return value
+
+    @field_validator("snapshot")
+    @classmethod
+    def validate_snapshot_size(cls, value: dict[str, Any]) -> dict[str, Any]:
+        try:
+            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError) as error:
+            raise ValueError("O conteúdo do documento é inválido.") from error
+        if len(encoded) > 5_000_000:
+            raise ValueError("O documento ultrapassa o limite de 5 MB.")
+        return value
 
 
 class PlanRequest(BaseModel):
@@ -276,7 +313,7 @@ def _provider_failure(error: Exception) -> tuple[str, bool, int | None]:
     return "provider_error", False, status
 
 
-@app.post("/api/spreadsheets/plan", response_model=SpreadsheetPlan)
+@app.post("/api/spreadsheets/plan", response_model=PlanResponse)
 def plan_spreadsheet(
     payload: PlanRequest,
     current_user: dict = Depends(require_authenticated_user),
@@ -443,7 +480,7 @@ def plan_spreadsheet(
                 record_provider_result(provider_key, True)
             except AIUsageError:
                 logger.exception("Falha ao atualizar a telemetria do provedor após grounding rejection.")
-            return error.safe_plan
+            return PlanResponse(**error.safe_plan.model_dump())
 
         except (ValidationError, InvalidProviderOutputError) as error:
             logger.warning("Saída do Gemini não passou pela validação de schema: %s", error.__class__.__name__)
@@ -539,8 +576,8 @@ def plan_spreadsheet(
                 },
             ) from error
 
-        # A syntactically valid response (including a valid clarification)
-        # counts as one AI operation. A grounding rejection above is refunded.
+        # The provider response is audited now, but quota is not committed
+        # until save_kael_document_version persists the generated first version.
         try:
             finish_attempt(
                 event_id=event_id,
@@ -549,34 +586,116 @@ def plan_spreadsheet(
                 succeeded=True,
                 http_status=200,
             )
-            final_status = commit_usage(
-                event_id=event_id,
-                actor_user_id=actor_user_id,
-            )
         except AIUsageError as error:
-            logger.exception("Falha ao confirmar operação de IA no ledger.")
+            logger.exception("Falha ao finalizar a tentativa do provedor.")
             raise HTTPException(
                 status_code=503,
-                detail="A resposta foi gerada, mas a confirmação de quota não pôde ser concluída. A reserva será reconciliada automaticamente.",
+                detail="Não foi possível finalizar a auditoria da operação de IA.",
             ) from error
 
-        # Billing commit is authoritative. Circuit telemetry is secondary and
-        # must never prevent delivery of a successfully metered response.
         try:
             record_provider_result(provider_key, True)
         except AIUsageError:
-            logger.exception("Falha ao atualizar a telemetria após commit da operação de IA.")
+            logger.exception("Falha ao atualizar a telemetria do provedor.")
 
-        if final_status != "committed":
-            raise HTTPException(
-                status_code=503,
-                detail="A reserva expirou antes da confirmação final. Nenhum resultado foi entregue.",
-            )
+        if plan.status == "needs_clarification":
+            try:
+                refund_usage(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    reason="needs_clarification",
+                )
+            except AIUsageError as error:
+                logger.exception("Falha ao estornar operação que requer esclarecimentos.")
+                raise HTTPException(
+                    status_code=503,
+                    detail="Não foi possível finalizar a operação sem cobrança.",
+                ) from error
+            return PlanResponse(**plan.model_dump())
 
-        return plan
+        return PlanResponse(
+            **plan.model_dump(),
+            usage_event_id=UUID(event_id),
+        )
 
     # Defensive guard; max_attempts is constrained to a value between 1 and 2.
     raise HTTPException(
         status_code=503,
         detail="O provedor não concluiu a operação.",
     )
+
+
+def _document_save_http_error(error: AIUsageError) -> HTTPException:
+    message = str(error)
+    if "KAEL_DOCUMENT_ORGANIZATION_ACCESS_DENIED" in message or "KAEL_DOCUMENT_ACTOR_INVALID" in message or "KAEL_AI_USAGE_EVENT_ACCESS_DENIED" in message:
+        return HTTPException(
+            status_code=403,
+            detail={"code": "DOCUMENT_ACCESS_DENIED", "message": "Você não possui acesso ativo a este documento."},
+        )
+    if "KAEL_DOCUMENT_NOT_FOUND" in message:
+        return HTTPException(
+            status_code=404,
+            detail={"code": "DOCUMENT_NOT_FOUND", "message": "O documento solicitado não existe nesta organização."},
+        )
+    if "KAEL_DOCUMENT_IDEMPOTENCY_CONFLICT" in message:
+        return HTTPException(
+            status_code=409,
+            detail={"code": "DOCUMENT_SAVE_CONFLICT", "message": "Este identificador de salvamento já foi usado com outro conteúdo."},
+        )
+    if "KAEL_AI_USAGE_RESERVATION_NOT_ACTIVE" in message:
+        return HTTPException(
+            status_code=409,
+            detail={"code": "AI_RESERVATION_EXPIRED", "message": "A reserva de IA expirou. Gere uma nova prévia antes de salvar."},
+        )
+    if "KAEL_AI_SUCCESSFUL_ATTEMPT_REQUIRED" in message:
+        return HTTPException(
+            status_code=409,
+            detail={"code": "AI_PLAN_NOT_COMPLETED", "message": "A operação de IA ainda não foi concluída com sucesso."},
+        )
+    if "KAEL_DOCUMENT_INPUT_INVALID" in message:
+        return HTTPException(
+            status_code=422,
+            detail={"code": "DOCUMENT_INPUT_INVALID", "message": "Os dados do documento são inválidos."},
+        )
+    return HTTPException(
+        status_code=503,
+        detail={"code": error.code or "DOCUMENT_SAVE_UNAVAILABLE", "message": "Não foi possível salvar o documento com segurança."},
+    )
+
+
+@app.post("/api/documents/save-version")
+def save_document_version_endpoint(
+    payload: SaveDocumentVersionRequest,
+    current_user: dict = Depends(require_authenticated_user),
+):
+    if not settings.SUPABASE_SECRET_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="O serviço seguro de documentos da KAEL não está configurado.",
+        )
+
+    try:
+        saved = persist_document_version(
+            organization_id=str(payload.organization_id),
+            actor_user_id=current_user["id"],
+            document_id=str(payload.document_id) if payload.document_id else None,
+            save_request_id=str(payload.save_request_id),
+            title=payload.title,
+            document_kind=payload.document_kind,
+            snapshot=payload.snapshot,
+            ai_usage_event_id=(
+                str(payload.ai_usage_event_id)
+                if payload.ai_usage_event_id
+                else None
+            ),
+        )
+    except AIUsageError as error:
+        raise _document_save_http_error(error) from error
+
+    return {
+        "document_id": str(saved["document_id"]),
+        "version_id": str(saved["version_id"]),
+        "version_number": int(saved["version_number"]),
+        "is_idempotent": bool(saved["is_idempotent"]),
+        "ai_usage_status": str(saved["ai_usage_status"]),
+    }
