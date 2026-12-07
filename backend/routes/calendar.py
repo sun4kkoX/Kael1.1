@@ -188,10 +188,11 @@ def _supabase_request(
         "Accept": "application/json",
     }
     body = None
+    if method in {"POST", "PATCH", "DELETE"}:
+        headers["Prefer"] = "return=representation"
     if payload is not None:
         body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         headers["Content-Type"] = "application/json"
-        headers["Prefer"] = "return=representation"
 
     request = Request(url, data=body, headers=headers, method=method)
 
