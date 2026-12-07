@@ -383,6 +383,7 @@ class AIUsageApiTests(unittest.TestCase):
                 order.append(("health", ok)) or self.closed_circuit()
             )),
             patch("main.persist_document_version") as save,
+            patch("main.refund_usage", return_value="refunded") as refund,
             patch("main.time.sleep") as sleep,
         ):
             response = self.client.post("/api/spreadsheets/plan", json=self.payload())
@@ -391,6 +392,9 @@ class AIUsageApiTests(unittest.TestCase):
         self.assertEqual(start.call_count, 2)
         self.assertEqual(create_plan.call_count, 2)
         sleep.assert_called_once()
+        refund.assert_called_once()
+        self.assertEqual(refund.call_args.kwargs["reason"], "needs_clarification")
+        save.assert_not_called()
         self.assertEqual(
             order,
             [
@@ -446,7 +450,7 @@ class AIUsageApiTests(unittest.TestCase):
             patch("main.finish_attempt") as finish,
             patch("main.record_provider_result") as health,
             patch("main.refund_usage", return_value="refunded") as refund,
-            patch("main.commit_usage") as commit,
+            patch("main.persist_document_version") as save,
         ):
             response = self.client.post("/api/spreadsheets/plan", json=self.payload())
 
@@ -454,7 +458,7 @@ class AIUsageApiTests(unittest.TestCase):
         self.assertEqual(finish.call_args.kwargs["failure_reason"], "invalid_output")
         self.assertEqual(refund.call_args.kwargs["reason"], "invalid_output")
         health.assert_called_once_with("google_gemini", False)
-        commit.assert_not_called()
+        save.assert_not_called()
 
     def test_two_failed_provider_attempts_refund_and_return_controlled_503(self):
         with (
