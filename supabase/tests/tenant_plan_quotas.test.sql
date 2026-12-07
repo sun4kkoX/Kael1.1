@@ -229,13 +229,13 @@ reset role;
 -- Provision an Essencial subscription and create its one organization.
 set local role service_role;
 select extensions.lives_ok(
-  $$select public.set_kael_account_plan(
+  $plan$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000001',
     'essential',
     'active',
     statement_timestamp(),
     statement_timestamp() + interval '1 month'
-  )$,
+  )$plan$,
   'server can assign the Essencial plan'
 );
 select extensions.lives_ok(
@@ -274,13 +274,13 @@ select extensions.is(
 -- Upgrade in the test fixture to Profissional: owner plus four invitees = five.
 set local role service_role;
 select extensions.lives_ok(
-  $$select public.set_kael_account_plan(
+  $plan$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000001',
     'professional',
     'active',
     statement_timestamp(),
     statement_timestamp() + interval '1 month'
-  )$,
+  )$plan$,
   'server can upgrade the account to Profissional'
 );
 reset role;
@@ -332,13 +332,13 @@ select extensions.throws_ok(
   'Profissional cannot create a second organization'
 );
 select extensions.lives_ok(
-  $$select public.set_kael_account_plan(
+  $plan$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000001',
     'enterprise',
     'active',
     statement_timestamp(),
     statement_timestamp() + interval '1 month'
-  )$,
+  )$plan$,
   'server can upgrade the account to Empresarial'
 );
 select extensions.lives_ok(
