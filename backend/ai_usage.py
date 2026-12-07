@@ -239,3 +239,30 @@ def record_provider_result(provider_key: str, succeeded: bool) -> dict[str, Any]
         },
     )
     return _single_row(result, "record_kael_ai_provider_result")
+
+
+def persist_document_version(
+    *,
+    organization_id: str,
+    actor_user_id: str,
+    document_id: str | None,
+    save_request_id: str,
+    title: str,
+    document_kind: str,
+    snapshot: dict[str, Any],
+    ai_usage_event_id: str | None,
+) -> dict[str, Any]:
+    result = _rpc(
+        "save_kael_document_version",
+        {
+            "p_organization_id": organization_id,
+            "p_actor_user_id": actor_user_id,
+            "p_document_id": document_id,
+            "p_save_request_id": save_request_id,
+            "p_title": title,
+            "p_document_kind": document_kind,
+            "p_snapshot": snapshot,
+            "p_ai_usage_event_id": ai_usage_event_id,
+        },
+    )
+    return _single_row(result, "save_kael_document_version")
