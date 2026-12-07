@@ -7,11 +7,13 @@ on:
       - kael-v2-preview
       - kael/security-hardening-phase1
       - kael/security-remediation-20261206
+      - kael/calendar-backend-20261207
   pull_request:
     branches:
       - main
       - kael-v2-preview
       - kael/security-hardening-phase1
+      - kael/security-remediation-20261206
   workflow_dispatch:
 
 permissions:
