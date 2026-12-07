@@ -899,8 +899,3 @@ def delete_all_documents(
         "organization_id": resolved_org,
     }
 
-        "deleted": True,
-        "deleted_documents": len(documents),
-        "deleted_files": len(paths),
-        "organization_id": resolved_org,
-    }
