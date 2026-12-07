@@ -557,7 +557,15 @@ def list_documents(
     user_id: str,
     access_token: str,
     organization_id: str | None = None,
-) -> tuple[list[dict], str]:
+    *,
+    limit: int = 100,
+    offset: int = 0,
+) -> tuple[list[dict], str, int, int, bool]:
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+        raise ArchiveError(400, "O tamanho da página deve estar entre 1 e 200.")
+    if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 200000:
+        raise ArchiveError(400, "O deslocamento da página é inválido.")
+
     resolved_org, _ = resolve_organization(
         user_id,
         access_token,
@@ -573,13 +581,14 @@ def list_documents(
             ),
             ("organization_id", f"eq.{resolved_org}"),
             ("status", "eq.ready"),
-            ("order", "created_at.desc"),
-            ("limit", "200"),
+            ("order", "created_at.desc,id.desc"),
+            ("limit", str(limit)),
+            ("offset", str(offset)),
         ],
         access_token,
     )
 
-    return rows, resolved_org
+    return rows, resolved_org, limit, offset, len(rows) == limit
 
 
 def get_document(
