@@ -53,11 +53,41 @@ export async function POST(request: Request) {
   }
 
   let input: unknown;
+  const reader = request.body?.getReader();
+  if (!reader) {
+    return jsonError("Solicitação JSON inválida.", 400);
+  }
+
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
   try {
-    const body = await request.text();
-    if (new TextEncoder().encode(body).byteLength > MAX_BODY_BYTES) {
-      return jsonError("A solicitação ultrapassa o limite permitido.", 413);
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return jsonError("A solicitação ultrapassa o limite permitido.", 413);
+      }
+      chunks.push(value);
     }
+  } catch {
+    return jsonError("Solicitação JSON inválida.", 400);
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bodyBytes = new Uint8Array(totalBytes);
+  let bodyOffset = 0;
+  for (const chunk of chunks) {
+    bodyBytes.set(chunk, bodyOffset);
+    bodyOffset += chunk.byteLength;
+  }
+
+  try {
+    const body = new TextDecoder("utf-8", { fatal: true }).decode(bodyBytes);
     input = JSON.parse(body);
   } catch {
     return jsonError("Solicitação JSON inválida.", 400);
