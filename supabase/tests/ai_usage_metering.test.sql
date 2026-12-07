@@ -213,6 +213,8 @@ select extensions.is(
   false,
   'repeating the same request_id is idempotent and does not reserve twice'
 );
+reset role;
+
 select extensions.is(
   (
     select count(*)::integer
@@ -258,8 +260,6 @@ select extensions.throws_ok(
   'KAEL_AI_USAGE_ACTOR_INVALID',
   'anonymous Auth user cannot reserve AI quota even with a membership row'
 );
-
-reset role;
 
 -- One logical reservation supports at most two audited provider attempts.
 select extensions.is(
