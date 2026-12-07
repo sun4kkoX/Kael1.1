@@ -81,9 +81,11 @@ function hasTrustedOrigin(request: Request): boolean {
     const uploadIntent =
       request.headers.get("x-kael-upload-intent") === "kael-ui-v1";
     return (
-      uploadIntent &&
-      !fetchSite &&
-      origin.protocol === "https:"
+      origin.protocol === "https:" &&
+      (
+        fetchSite?.toLowerCase() === "same-origin" ||
+        (uploadIntent && !fetchSite)
+      )
     );
   } catch {
     return false;
