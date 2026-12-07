@@ -28,6 +28,8 @@ Cada operação lógica usa um UUID `request_id` único por conta. O cliente dev
 
 Uma repetição com o mesmo ID retorna o evento existente e **não cria nova reserva nem inicia outra chamada ao provedor**. Nesta etapa, a resposta gerada não é guardada no ledger; o endpoint deve informar que o pedido já existe, em vez de executar novamente. A recuperação do resultado anterior depende da futura persistência da versão/documento.
 
+Quando o backend confirma um estorno por falha de provedor ou saída inválida, a interface descarta o ID daquela operação encerrada. Uma tentativa manual posterior recebe um novo ID e uma nova reserva; como o primeiro evento foi estornado, ele não consumiu quota. Quando o resultado anterior pode ter sido confirmado, o mesmo ID é mantido e a repetição não chama o provedor novamente.
+
 Cada reserva permite no máximo **duas tentativas totais** ao provedor (a original e uma repetição). Cada tentativa registra provedor, modelo, resultado, motivo e HTTP status quando disponível. A reserva única cobre ambas as tentativas.
 
 ## Retentativas e disjuntor
