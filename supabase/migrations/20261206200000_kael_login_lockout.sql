@@ -30,18 +30,35 @@ create table if not exists private.kael_login_attempt_reservations (
 create index if not exists kael_login_reservations_identifier_idx
   on private.kael_login_attempt_reservations (identifier_hash, created_at);
 
+create index if not exists kael_login_reservations_created_at_idx
+  on private.kael_login_attempt_reservations (created_at);
+
+create table if not exists private.kael_login_cleanup_state (
+  singleton boolean primary key default true check (singleton),
+  last_cleanup_at timestamptz not null default '-infinity'
+);
+
+insert into private.kael_login_cleanup_state (singleton, last_cleanup_at)
+values (true, '-infinity')
+on conflict (singleton) do nothing;
+
 alter table private.kael_login_attempts enable row level security;
 alter table private.kael_login_attempt_reservations enable row level security;
+alter table private.kael_login_cleanup_state enable row level security;
 
 revoke all on table private.kael_login_attempts
   from public, anon, authenticated, service_role;
 revoke all on table private.kael_login_attempt_reservations
+  from public, anon, authenticated, service_role;
+revoke all on table private.kael_login_cleanup_state
   from public, anon, authenticated, service_role;
 
 comment on table private.kael_login_attempts is
   'Temporary login failure counters keyed by a server-side HMAC; contains no raw email or password.';
 comment on table private.kael_login_attempt_reservations is
   'Short-lived in-flight login reservations used to serialize attempts and prevent parallel brute-force bypasses.';
+comment on table private.kael_login_cleanup_state is
+  'Private scheduler state for opportunistic global cleanup of expired login attempt records.';
 
 create or replace function public.kael_reserve_login_attempt(
   p_identifier_hash text
@@ -69,6 +86,32 @@ begin
 
   -- Serialize all reservations/completions for this account identifier.
   perform pg_advisory_xact_lock(hashtextextended(p_identifier_hash, 0));
+
+  -- Run global cleanup at most once every 15 minutes. The transaction-scoped
+  -- try-lock keeps concurrent login requests from queueing behind maintenance.
+  if pg_try_advisory_xact_lock(902107, 1) then
+    update private.kael_login_cleanup_state
+    set last_cleanup_at = v_now
+    where singleton = true
+      and last_cleanup_at <= v_now - interval '15 minutes';
+
+    if found then
+      delete from private.kael_login_attempt_reservations
+      where created_at < v_now - interval '5 minutes';
+
+      delete from private.kael_login_attempts as attempts
+      where attempts.updated_at < v_now - interval '24 hours'
+        and (
+          attempts.locked_until is null
+          or attempts.locked_until <= v_now
+        )
+        and not exists (
+          select 1
+          from private.kael_login_attempt_reservations as reservations
+          where reservations.identifier_hash = attempts.identifier_hash
+        );
+    end if;
+  end if;
 
   insert into private.kael_login_attempts (
     identifier_hash,

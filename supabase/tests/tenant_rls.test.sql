@@ -21,15 +21,46 @@ values
     '20000000-0000-4000-8000-000000000001',
     'authenticated', 'authenticated', 'rls-user-a@example.test', '',
     clock_timestamp(),
-    '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb,
+    '{"provider":"email","providers":["email"]}'::jsonb,
+    jsonb_build_object(
+      'kael_legal_acknowledgement',
+      jsonb_build_object(
+        'accepted', true,
+        'action', 'draft_acknowledgement',
+        'terms_version', '0.2-draft-2026-12-06',
+        'privacy_version', '0.2-draft-2026-12-06'
+      )
+    ),
     clock_timestamp(), clock_timestamp(), false, false
   ),
   (
     '20000000-0000-4000-8000-000000000002',
     'authenticated', 'authenticated', 'rls-user-b@example.test', '',
     clock_timestamp(),
-    '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb,
+    '{"provider":"email","providers":["email"]}'::jsonb,
+    jsonb_build_object(
+      'kael_legal_acknowledgement',
+      jsonb_build_object(
+        'accepted', true,
+        'action', 'draft_acknowledgement',
+        'terms_version', '0.2-draft-2026-12-06',
+        'privacy_version', '0.2-draft-2026-12-06'
+      )
+    ),
     clock_timestamp(), clock_timestamp(), false, false
+  );
+
+insert into private.account_plan_entitlements (
+  account_id, plan_key, subscription_status, period_starts_at, period_ends_at
+)
+values
+  (
+    '20000000-0000-4000-8000-000000000001',
+    'enterprise', 'active', clock_timestamp(), clock_timestamp() + interval '30 days'
+  ),
+  (
+    '20000000-0000-4000-8000-000000000002',
+    'enterprise', 'active', clock_timestamp(), clock_timestamp() + interval '30 days'
   );
 
 insert into public.organizations (id, name, slug, created_by)
@@ -129,8 +160,8 @@ select extensions.is(
 );
 select extensions.is(
   has_function_privilege('authenticated', 'public.create_organization(text,text)', 'EXECUTE'),
-  true,
-  'authenticated can create an organization through the RPC'
+  false,
+  'authenticated cannot create organizations until quota controls are implemented'
 );
 select extensions.is(
   has_function_privilege('anon', 'public.create_organization(text,text)', 'EXECUTE'),
@@ -201,19 +232,22 @@ select extensions.is(
   1,
   'user A sees only its own membership'
 );
+create temporary table kael_test_update_count (rows_affected integer);
+with changed as (
+  update public.organizations
+  set name = 'Unauthorized change'
+  where id = '30000000-0000-4000-8000-000000000002'
+  returning id
+)
+insert into kael_test_update_count
+select count(*)::integer from changed;
+
 select extensions.is(
-  (
-    with changed as (
-      update public.organizations
-      set name = 'Unauthorized change'
-      where id = '30000000-0000-4000-8000-000000000002'
-      returning id
-    )
-    select count(*)::integer from changed
-  ),
+  (select rows_affected from kael_test_update_count),
   0,
   'user A cannot update tenant B'
 );
+drop table kael_test_update_count;
 
 select extensions.lives_ok(
   $$select public.invite_organization_member(
@@ -265,19 +299,22 @@ select extensions.is(
   true,
   'accepted invitation grants active access to tenant A'
 );
+create temporary table kael_member_update_count (rows_affected integer);
+with changed as (
+  update public.organizations
+  set name = 'Member attempted owner edit'
+  where id = '30000000-0000-4000-8000-000000000001'
+  returning id
+)
+insert into kael_member_update_count
+select count(*)::integer from changed;
+
 select extensions.is(
-  (
-    with changed as (
-      update public.organizations
-      set name = 'Member attempted owner edit'
-      where id = '30000000-0000-4000-8000-000000000001'
-      returning id
-    )
-    select count(*)::integer from changed
-  ),
+  (select rows_affected from kael_member_update_count),
   0,
   'ordinary member cannot update organization settings'
 );
+drop table kael_member_update_count;
 select extensions.throws_ok(
   $$select public.invite_organization_member(
       '30000000-0000-4000-8000-000000000001',

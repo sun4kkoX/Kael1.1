@@ -57,9 +57,9 @@ alter table public.organizations enable row level security;
 alter table public.organization_memberships enable row level security;
 
 revoke all on table public.organizations
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 revoke all on table public.organization_memberships
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 
 grant select on table public.organizations to authenticated;
 grant update (name, slug) on table public.organizations to authenticated;
@@ -86,6 +86,7 @@ set search_path = ''
 as $function$
   select
     auth.uid() is not null
+    and lower(coalesce(auth.jwt() ->> 'is_anonymous', 'false')) <> 'true'
     and exists (
       select 1
       from public.organization_memberships as membership
@@ -100,7 +101,7 @@ as $function$
 $function$;
 
 revoke all on function private.has_org_role(uuid, text[])
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 grant execute on function private.has_org_role(uuid, text[])
   to authenticated;
 
@@ -204,9 +205,10 @@ end;
 $function$;
 
 revoke all on function public.create_organization(text, text)
-  from public, anon, authenticated;
-grant execute on function public.create_organization(text, text)
-  to authenticated;
+  from public, anon, authenticated, service_role;
+
+comment on function public.create_organization(text, text) is
+  'Tenant creation is disabled for client roles until server-side quota and abuse controls are implemented and tested.';
 
 create or replace function public.invite_organization_member(
   p_organization_id uuid,
@@ -281,7 +283,7 @@ end;
 $function$;
 
 revoke all on function public.invite_organization_member(uuid, uuid, text)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 grant execute on function public.invite_organization_member(uuid, uuid, text)
   to authenticated;
 
@@ -319,7 +321,7 @@ end;
 $function$;
 
 revoke all on function public.accept_organization_invitation(uuid)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 grant execute on function public.accept_organization_invitation(uuid)
   to authenticated;
 
@@ -340,32 +342,36 @@ declare
   v_is_manager boolean;
 begin
   if v_actor_id is null
-     or coalesce(auth.jwt() ->> 'is_anonymous', 'false') = 'true' then
+     or lower(coalesce(auth.jwt() ->> 'is_anonymous', 'false')) = 'true' then
     raise exception using errcode = '42501',
       message = 'Authenticated account required.';
   end if;
 
-  select membership.member_role
-    into v_target_role
-  from public.organization_memberships as membership
-  where membership.organization_id = p_organization_id
-    and membership.user_id = p_user_id
-    and membership.status in ('active', 'invited', 'suspended');
-
-  if not found then
-    raise exception using errcode = 'P0002',
-      message = 'Organization membership not found.';
+  if p_user_id is null then
+    raise exception using errcode = '22023',
+      message = 'A target user is required.';
   end if;
 
-  if v_target_role = 'owner' then
-    raise exception using errcode = '42501',
-      message = 'Organization ownership cannot be removed by this operation.';
-  end if;
-
+  -- Self-removal may inspect only the caller's own membership.
   if p_user_id = v_actor_id then
-    -- Members may leave their own organization; owners must transfer ownership first.
-    null;
+    select membership.member_role
+      into v_target_role
+    from public.organization_memberships as membership
+    where membership.organization_id = p_organization_id
+      and membership.user_id = v_actor_id;
+
+    if not found then
+      raise exception using errcode = 'P0002',
+        message = 'Organization membership not found.';
+    end if;
+
+    if v_target_role = 'owner' then
+      raise exception using errcode = '42501',
+        message = 'Organization ownership cannot be removed by this operation.';
+    end if;
   else
+    -- Authorize the caller before looking up another user's membership.
+    -- This prevents non-members from probing whether a target exists.
     v_is_owner := private.has_org_role(
       p_organization_id, array['owner']::text[]
     );
@@ -375,6 +381,28 @@ begin
     v_is_manager := private.has_org_role(
       p_organization_id, array['manager']::text[]
     );
+
+    if not (v_is_owner or v_is_admin or v_is_manager) then
+      raise exception using errcode = '42501',
+        message = 'Insufficient organization permissions.';
+    end if;
+
+    select membership.member_role
+      into v_target_role
+    from public.organization_memberships as membership
+    where membership.organization_id = p_organization_id
+      and membership.user_id = p_user_id
+      and membership.status in ('active', 'invited', 'suspended');
+
+    if not found then
+      raise exception using errcode = 'P0002',
+        message = 'Organization membership not found.';
+    end if;
+
+    if v_target_role = 'owner' then
+      raise exception using errcode = '42501',
+        message = 'Organization ownership cannot be removed by this operation.';
+    end if;
 
     if not (
       v_is_owner
@@ -394,14 +422,14 @@ end;
 $function$;
 
 revoke all on function public.remove_organization_member(uuid, uuid)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 grant execute on function public.remove_organization_member(uuid, uuid)
   to authenticated;
 
 comment on function private.has_org_role(uuid, text[]) is
   'Narrow membership lookup for RLS policies. Requires auth.uid(), active membership, fixed search_path, and restricted EXECUTE.';
 comment on function public.create_organization(text, text) is
-  'Creates a tenant and its first active owner membership atomically. No direct client table INSERT is granted.';
+  'Disabled for client and service roles until server-side quota and abuse controls are implemented and tested.';
 comment on function public.invite_organization_member(uuid, uuid, text) is
   'Creates pending invitations with role hierarchy: owner may invite admin; owner/admin may invite manager; owner/admin/manager may invite member.';
 comment on function public.accept_organization_invitation(uuid) is
