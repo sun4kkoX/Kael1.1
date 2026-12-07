@@ -82,10 +82,13 @@ function clearPendingPlanRequest(requestId: string) {
   }
 }
 
+type ColumnDataType = "text" | "number" | "date" | "currency" | "percentage" | "formula";
+
 type Sheet = {
   id: string;
   name: string;
   columns: string[];
+  columnTypes: ColumnDataType[];
   rows: string[][];
 };
 
@@ -94,6 +97,7 @@ function makeSheet(name = "Planilha 1"): Sheet {
     id: `sheet-${Date.now()}-${Math.random()}`,
     name,
     columns: ["Empresa"],
+    columnTypes: ["text"],
     rows: [[""]],
   };
 }
@@ -115,6 +119,10 @@ export default function DocumentCreator() {
     "Descreva o documento que deseja montar.",
   );
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [organizationId, setOrganizationId] = useState<string | null>(null);
+  const [documentId, setDocumentId] = useState<string | null>(null);
+  const [versionNumber, setVersionNumber] = useState<number | null>(null);
   const isGeneratingRef = useRef(false);
   const requestIdRef = useRef<string | null>(null);
 
@@ -179,9 +187,12 @@ export default function DocumentCreator() {
       };
       status?: string;
       title?: string;
+      organization_id?: string;
+      document_id?: string;
+      version_number?: number;
       sheets?: Array<{
         name: string;
-        columns: Array<{ name: string }>;
+        columns: Array<{ name: string; data_type?: ColumnDataType }>;
         rows: Array<Array<string | null>>;
       }>;
       questions?: string[];
@@ -254,12 +265,24 @@ export default function DocumentCreator() {
       return {
         ...makeSheet(sheet.name || `Planilha ${index + 1}`),
         columns,
+        columnTypes: sheet.columns.map((column) => column.data_type ?? "text"),
         rows,
       };
     });
 
+    if (
+      !data.organization_id ||
+      !data.document_id ||
+      typeof data.version_number !== "number"
+    ) {
+      throw new Error("A KAEL gerou a estrutura, mas não confirmou o salvamento da primeira versão.");
+    }
+
     requestIdRef.current = null;
     clearPendingPlanRequest(requestId);
+    setOrganizationId(data.organization_id);
+    setDocumentId(data.document_id);
+    setVersionNumber(data.version_number);
     setSheets(newSheets);
     setActiveId(newSheets[0].id);
     setTitle(data.title || "Documento KAEL");
@@ -281,6 +304,73 @@ export default function DocumentCreator() {
   }
 }
 
+  async function saveVersion() {
+    if (!organizationId || !documentId) {
+      setNotice("Gere e salve a primeira versão com a KAEL antes de criar o histórico.");
+      return;
+    }
+
+    if (isSaving) return;
+
+    const hasEmptyHeader = sheets.some((sheet) =>
+      sheet.columns.some((column) => !column.trim()),
+    );
+    if (hasEmptyHeader) {
+      setNotice("Existem colunas sem título. Revise os cabeçalhos antes de salvar.");
+      return;
+    }
+
+    setIsSaving(true);
+    setNotice("Salvando uma nova versão segura na KAEL...");
+
+    try {
+      const response = await fetch("/api/kael/documents/versions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organization_id: organizationId,
+          document_id: documentId,
+          save_request_id: crypto.randomUUID(),
+          title: title.trim(),
+          document_kind: "spreadsheet",
+          snapshot: {
+            schema_version: 1,
+            title: title.trim(),
+            sheets: sheets.map((sheet) => ({
+              name: sheet.name,
+              columns: sheet.columns.map((name, index) => ({
+                name,
+                data_type: sheet.columnTypes[index] ?? "text",
+              })),
+              rows: sheet.rows,
+            })),
+          },
+        }),
+      });
+
+      const result = await response.json() as {
+        detail?: string | { message?: string };
+        version_number?: number;
+      };
+
+      if (!response.ok || typeof result.version_number !== "number") {
+        const detail = typeof result.detail === "string"
+          ? result.detail
+          : result.detail?.message || `Erro HTTP ${response.status}`;
+        throw new Error(detail);
+      }
+
+      setVersionNumber(result.version_number);
+      setNotice(`Versão ${result.version_number} salva. A versão anterior foi preservada no histórico.`);
+    } catch (error) {
+      setNotice(
+        `Não foi possível salvar a nova versão: ${error instanceof Error ? error.message : "Erro desconhecido."}`,
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
   function addRow() {
     updateActive((sheet) => ({
       ...sheet,
@@ -292,6 +382,7 @@ export default function DocumentCreator() {
     updateActive((sheet) => ({
       ...sheet,
       columns: [...sheet.columns, "Nova coluna"],
+      columnTypes: [...sheet.columnTypes, "text"],
       rows: sheet.rows.map((row) => [...row, ""]),
     }));
   }
@@ -447,7 +538,7 @@ export default function DocumentCreator() {
           <h1>Transforme sua ideia em um documento.</h1>
           <p>Descreva, revise a prévia e exporte nos formatos desejados.</p>
         </div>
-        <span className="dcDraftStatus">PRÉVIA EDITÁVEL</span>
+        <span className="dcDraftStatus">{versionNumber ? `VERSÃO ${versionNumber}` : "PRÉVIA EDITÁVEL"}</span>
       </header>
 
       <article className="dcPromptPanel">
@@ -560,6 +651,9 @@ export default function DocumentCreator() {
           </button>
           <button type="button" onClick={validate}>
             <CheckCircle2 size={15} /> Validar estrutura
+          </button>
+          <button type="button" onClick={saveVersion} disabled={!documentId || isSaving}>
+            <CheckCircle2 size={15} /> {isSaving ? "Salvando..." : "Salvar nova versão"}
           </button>
         </div>
       </article>
