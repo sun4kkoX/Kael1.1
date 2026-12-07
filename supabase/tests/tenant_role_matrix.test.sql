@@ -29,6 +29,13 @@ values
   ('70000000-0000-4000-8000-000000000001','Role Matrix A','role-matrix-a','60000000-0000-4000-8000-000000000001'),
   ('70000000-0000-4000-8000-000000000002','Role Matrix B','role-matrix-b','60000000-0000-4000-8000-000000000008');
 
+insert into private.account_plan_entitlements (
+  account_id, plan_key, subscription_status, period_starts_at, period_ends_at
+)
+values
+  ('60000000-0000-4000-8000-000000000001','enterprise','active',clock_timestamp(),clock_timestamp() + interval '30 days'),
+  ('60000000-0000-4000-8000-000000000008','enterprise','active',clock_timestamp(),clock_timestamp() + interval '30 days');
+
 -- A global platform admin is deliberately not a member of either tenant.
 insert into private.platform_admins (slot, user_id)
 values (1, '60000000-0000-4000-8000-000000000030');
