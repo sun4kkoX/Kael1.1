@@ -61,6 +61,38 @@ function jsonError(message: string, status: number) {
   );
 }
 
+export async function GET(request: Request) {
+  const supabase = await createClient();
+  const { data: userData, error: userError } =
+    await supabase.auth.getUser();
+  const user = userData.user;
+
+  if (userError || !user?.id || user.is_anonymous === true) {
+    return jsonError("Autenticação necessária.", 401);
+  }
+
+  const documentId = new URL(request.url).searchParams.get("document_id");
+  if (!documentId || !UUID_PATTERN.test(documentId)) {
+    return jsonError("Identificador do documento inválido.", 422);
+  }
+
+  const { data: versions, error } = await supabase
+    .from("kael_document_versions")
+    .select("id, version_number, title, document_kind, created_at, created_by")
+    .eq("document_id", documentId)
+    .order("version_number", { ascending: false })
+    .limit(50);
+
+  if (error) {
+    return jsonError("Não foi possível carregar o histórico do documento.", 503);
+  }
+
+  return NextResponse.json(
+    { versions: versions ?? [] },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+
 export async function POST(request: Request) {
   if (!hasTrustedOrigin(request)) {
     return jsonError("Solicitação não permitida.", 403);
