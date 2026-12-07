@@ -1065,6 +1065,16 @@ export default function DocumentCreator() {
         </div>
 
         {folders.length > 0 && (
+          <input
+            className="dcFolderSearchInput"
+            value={folderSearch}
+            onChange={(event) => setFolderSearch(event.target.value)}
+            placeholder="Filtrar nomes de pastas..."
+            aria-label="Filtrar pastas"
+          />
+        )}
+
+        {folders.length > 0 && (
           <div className="dcFolderList">
             {folders
               .filter((folder) => !folderSearch.trim() ||
