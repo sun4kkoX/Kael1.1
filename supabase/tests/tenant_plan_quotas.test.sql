@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(41);
+select extensions.plan(42);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -133,6 +133,23 @@ select extensions.is(
   false,
   'anon cannot call the trusted organization RPC'
 );
+
+-- Trials must have an explicit end date; a missing end cannot create
+-- an indefinite trial subscription.
+set local role service_role;
+select extensions.throws_ok(
+  $select public.set_kael_account_plan(
+    'a1000000-0000-4000-8000-000000000001',
+    'essential',
+    'trialing',
+    clock_timestamp(),
+    null
+  )$,
+  '22023',
+  'KAEL_TRIAL_END_REQUIRED',
+  'server cannot provision an indefinite trial'
+);
+reset role;
 
 -- Provision an Essencial subscription and create its one organization.
 set local role service_role;
