@@ -8,7 +8,6 @@ on:
       - kael/security-hardening-phase1
       - kael/security-remediation-20261206
       - kael/billing-cycle-anchor-20261207
-      - kael/billing-cycle-anchor-20261207
       - kael/ai-usage-metering-20261207
   pull_request:
     branches:
@@ -16,6 +15,7 @@ on:
       - kael-v2-preview
       - kael/security-hardening-phase1
       - kael/security-remediation-20261206
+      - kael/billing-cycle-anchor-20261207
   workflow_dispatch:
 
 permissions:
