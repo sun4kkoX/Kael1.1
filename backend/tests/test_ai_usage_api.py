@@ -168,6 +168,50 @@ class AIUsageApiTests(unittest.TestCase):
         create_plan.assert_not_called()
         start.assert_not_called()
 
+    def test_duplicate_refunded_request_reports_confirmed_refund(self):
+        with (
+            patch("main.get_provider_circuit", return_value=self.closed_circuit()),
+            patch("main.reserve_usage", return_value={
+                "event_id": "a2300000-0000-4000-8000-000000000001",
+                "usage_status": "refunded",
+                "is_new": False,
+                "used_operations": 0,
+                "operation_limit": 50,
+            }),
+            patch("main.create_spreadsheet_plan") as create_plan,
+        ):
+            response = self.client.post("/api/spreadsheets/plan", json=self.payload())
+
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual(response.json()["detail"]["usage_status"], "refunded")
+        self.assertTrue(response.json()["detail"]["reservation_refunded"])
+        create_plan.assert_not_called()
+
+    def test_circuit_opened_after_reservation_refunds_before_provider_call(self):
+        open_circuit = self.closed_circuit()
+        open_circuit["is_open"] = True
+        open_circuit["open_until"] = "2026-12-07T02:40:00Z"
+        with (
+            patch("main.get_provider_circuit", side_effect=[
+                self.closed_circuit(), open_circuit
+            ]),
+            patch("main.reserve_usage", return_value={
+                "event_id": "a2300000-0000-4000-8000-000000000001",
+                "usage_status": "reserved",
+                "is_new": True,
+                "used_operations": 1,
+                "operation_limit": 50,
+            }),
+            patch("main.refund_usage", return_value="refunded") as refund,
+            patch("main.create_spreadsheet_plan") as create_plan,
+        ):
+            response = self.client.post("/api/spreadsheets/plan", json=self.payload())
+
+        self.assertEqual(response.status_code, 503, response.text)
+        self.assertTrue(response.json()["detail"]["reservation_refunded"])
+        self.assertEqual(refund.call_args.kwargs["reason"], "provider_circuit_open")
+        create_plan.assert_not_called()
+
     def test_quota_limit_is_returned_before_provider_call(self):
         with (
             patch("main.get_provider_circuit", return_value=self.closed_circuit()),
