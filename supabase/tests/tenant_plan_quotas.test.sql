@@ -323,7 +323,7 @@ select extensions.is(
 reset role;
 set local role service_role;
 select extensions.lives_ok(
-  $select public.create_kael_organization_for_account(
+  $$select public.create_kael_organization_for_account(
     'a1000000-0000-4000-8000-000000000001',
     'Enterprise Org Three',
     'enterprise-org-three'
@@ -358,7 +358,7 @@ select extensions.is(
 reset role;
 set local role service_role;
 select extensions.lives_ok(
-  $select public.set_kael_account_plan(
+  $$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000001',
     'enterprise',
     'canceled'
