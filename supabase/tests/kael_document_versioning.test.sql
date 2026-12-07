@@ -18,14 +18,30 @@ values
     'authenticated', 'authenticated', 'document-owner-a@example.test', '',
     clock_timestamp(),
     '{"provider":"email","providers":["email"]}'::jsonb,
-    '{}'::jsonb, clock_timestamp(), clock_timestamp(), false, false
+    jsonb_build_object(
+      'kael_legal_acknowledgement',
+      jsonb_build_object(
+        'accepted', true,
+        'action', 'draft_acknowledgement',
+        'terms_version', '0.2-draft-2026-12-06',
+        'privacy_version', '0.2-draft-2026-12-06'
+      )
+    )::jsonb, clock_timestamp(), clock_timestamp(), false, false
   ),
   (
     '61000000-0000-4000-8000-000000000002',
     'authenticated', 'authenticated', 'document-owner-b@example.test', '',
     clock_timestamp(),
     '{"provider":"email","providers":["email"]}'::jsonb,
-    '{}'::jsonb, clock_timestamp(), clock_timestamp(), false, false
+    jsonb_build_object(
+      'kael_legal_acknowledgement',
+      jsonb_build_object(
+        'accepted', true,
+        'action', 'draft_acknowledgement',
+        'terms_version', '0.2-draft-2026-12-06',
+        'privacy_version', '0.2-draft-2026-12-06'
+      )
+    )::jsonb, clock_timestamp(), clock_timestamp(), false, false
   );
 
 insert into public.organizations (id, name, slug, created_by)
