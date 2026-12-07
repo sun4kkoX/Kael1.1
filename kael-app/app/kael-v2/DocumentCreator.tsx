@@ -119,11 +119,10 @@ export default function DocumentCreator() {
       throw new Error(detail);
     }
 
-    // A successful planner response is a completed logical operation. A
-    // later clarification is a new operation and receives a new request ID.
-    requestIdRef.current = null;
-
+    // A successful clarification is also a completed logical operation.
+    // The next user message receives a new request ID.
     if (data.status === "needs_clarification") {
+      requestIdRef.current = null;
       const questions = (data.questions || []).filter(Boolean);
       setNotice(
         questions.length
@@ -172,6 +171,7 @@ export default function DocumentCreator() {
       };
     });
 
+    requestIdRef.current = null;
     setSheets(newSheets);
     setActiveId(newSheets[0].id);
     setTitle(data.title || "Documento KAEL");
