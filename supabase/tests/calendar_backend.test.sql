@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(27);
+select extensions.plan(28);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -95,8 +95,8 @@ select extensions.is(
   false, 'authenticated cannot forge notifications'
 );
 select extensions.is(
-  has_table_privilege('authenticated', 'public.calendar_notifications', 'UPDATE'),
-  true, 'authenticated can update the permitted notification read state'
+  has_column_privilege('authenticated', 'public.calendar_notifications', 'read_at', 'UPDATE'),
+  true, 'authenticated can update only its notification read state'
 );
 select extensions.is(
   has_table_privilege('service_role', 'public.calendar_events', 'SELECT'),
