@@ -302,15 +302,13 @@ select extensions.is(
   1,
   'tenant A sees only its own analysis'
 );
+with deleted as (
+  delete from public.kael_documents
+  where id = '41000000-0000-4000-8000-000000000002'
+  returning id
+)
 select extensions.is(
-  (
-    with deleted as (
-      delete from public.kael_documents
-      where id = '41000000-0000-4000-8000-000000000002'
-      returning id
-    )
-    select count(*)::integer from deleted
-  ),
+  (select count(*)::integer from deleted),
   0,
   'tenant A cannot delete tenant B document metadata'
 );
