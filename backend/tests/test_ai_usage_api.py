@@ -149,7 +149,7 @@ class AIUsageApiTests(unittest.TestCase):
     def test_one_transient_failure_retries_once_under_the_same_reservation(self):
         order = []
         with (
-            patch("main.get_provider_circuit", side_effect=[self.closed_circuit(), self.closed_circuit()]),
+            patch("main.get_provider_circuit", side_effect=[self.closed_circuit(), self.closed_circuit(), self.closed_circuit()]),
             patch("main.reserve_usage", return_value={
                 "event_id": "a2300000-0000-4000-8000-000000000001",
                 "usage_status": "reserved",
@@ -165,8 +165,8 @@ class AIUsageApiTests(unittest.TestCase):
             patch("main.finish_attempt", side_effect=lambda **kwargs: order.append(
                 ("finish", kwargs["attempt_number"], kwargs["succeeded"])
             )),
-            patch("main.record_provider_result", side_effect=lambda _, ok: order.append(
-                ("health", ok)
+            patch("main.record_provider_result", side_effect=lambda _, ok: (
+                order.append(("health", ok)) or self.closed_circuit()
             )),
             patch("main.commit_usage", return_value="committed"),
             patch("main.time.sleep") as sleep,
@@ -215,10 +215,7 @@ class AIUsageApiTests(unittest.TestCase):
         commit.assert_not_called()
 
     def test_invalid_model_output_is_refunded_without_retry(self):
-        invalid = ValidationError.from_exception_data(
-            "SpreadsheetPlan",
-            [{"type": "literal_error", "loc": ("status",), "input": "invented"}],
-        )
+        invalid = SpreadsheetPlan.model_validate({"status": "invented"})
         with (
             patch("main.get_provider_circuit", return_value=self.closed_circuit()),
             patch("main.reserve_usage", return_value={
