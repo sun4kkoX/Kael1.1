@@ -58,18 +58,38 @@ export async function GET() {
     return jsonError("Autenticação necessária.", 401);
   }
 
-  const { data: folders, error } = await supabase
-    .from("kael_document_folders")
-    .select("id, organization_id, name, created_at, updated_at")
-    .order("name", { ascending: true })
+  const { data: memberships, error: membershipError } = await supabase
+    .from("organization_memberships")
+    .select("organization_id")
+    .eq("user_id", user.id)
+    .eq("status", "active")
     .limit(100);
 
-  if (error) {
-    return jsonError("Não foi possível carregar as pastas.", 503);
+  if (membershipError) {
+    return jsonError("Não foi possível carregar suas organizações.", 503);
+  }
+
+  const organizationIds = (memberships ?? []).map((item) => item.organization_id);
+  const [folderResult, organizationResult] = await Promise.all([
+    supabase
+      .from("kael_document_folders")
+      .select("id, organization_id, name, created_at, updated_at")
+      .order("name", { ascending: true })
+      .limit(100),
+    organizationIds.length
+      ? supabase.from("organizations").select("id, name").in("id", organizationIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  if (folderResult.error || organizationResult.error) {
+    return jsonError("Não foi possível carregar pastas e organizações.", 503);
   }
 
   return NextResponse.json(
-    { folders: folders ?? [] },
+    {
+      folders: folderResult.data ?? [],
+      organizations: organizationResult.data ?? [],
+    },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
