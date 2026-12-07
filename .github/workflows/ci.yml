@@ -148,7 +148,7 @@ jobs:
 
       - name: Start disposable local Supabase stack
         run: |
-          supabase start --exclude realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          supabase start --exclude realtime,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
       - name: Run database security tests
         run: supabase test db
