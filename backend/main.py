@@ -304,6 +304,7 @@ def plan_spreadsheet(
                 "message": "Este request_id já foi reservado ou finalizado. Nenhuma nova chamada ao provedor foi feita.",
                 "request_id": request_id,
                 "usage_status": reservation.get("usage_status"),
+                "reservation_refunded": reservation.get("usage_status") == "refunded",
             },
         )
 
@@ -339,14 +340,26 @@ def plan_spreadsheet(
         except HTTPException:
             raise
         except AIUsageError as error:
+            refunded = False
             try:
                 refund_usage(
                     event_id=event_id,
                     actor_user_id=actor_user_id,
                     reason="internal_error",
                 )
+                refunded = True
             except AIUsageError:
                 logger.exception("Falha ao estornar reserva após erro ao iniciar tentativa.")
+
+            if refunded:
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "code": error.code or "AI_USAGE_UNAVAILABLE",
+                        "message": "A operação foi interrompida antes do provedor e a reserva foi estornada.",
+                        "reservation_refunded": True,
+                    },
+                ) from error
             raise _usage_http_error(error) from error
 
         try:
