@@ -98,6 +98,11 @@ begin
       message = 'KAEL subscription period is invalid.';
   end if;
 
+  if p_status = 'trialing' and p_period_end is null then
+    raise exception using errcode = '22023',
+      message = 'KAEL_TRIAL_END_REQUIRED';
+  end if;
+
   if not exists (
     select 1 from auth.users as account
     where account.id = p_account_id
@@ -180,6 +185,10 @@ begin
   where entitlement.account_id = p_account_id
     and entitlement.subscription_status in ('active', 'trialing')
     and plan.is_active
+    and (
+      entitlement.subscription_status <> 'trialing'
+      or entitlement.period_ends_at is not null
+    )
     and (
       entitlement.period_starts_at is null
       or entitlement.period_starts_at <= clock_timestamp()
@@ -277,26 +286,26 @@ begin
       message = 'Requested organization role is invalid.';
   end if;
 
-  -- Lock the tenant row before membership locks. All invite attempts for a
-  -- tenant serialize here, making the subsequent seat count race-safe.
-  select organization.created_by
-    into v_account_id
-  from public.organizations as organization
-  where organization.id = p_organization_id
-  for update;
-
-  if not found then
-    raise exception using errcode = 'P0002',
-      message = 'Organization not found.';
-  end if;
-
-  -- Lock the caller's active membership while authorizing the role.
+  -- First lock and authorize the caller's own membership. A non-member
+  -- cannot acquire a tenant-wide lock merely by guessing an organization ID.
   select membership.member_role
     into v_actor_role
   from public.organization_memberships as membership
   where membership.organization_id = p_organization_id
     and membership.user_id = v_actor_id
     and membership.status = 'active'
+  for update;
+
+  if not found then
+    raise exception using errcode = '42501',
+      message = 'Insufficient organization permissions.';
+  end if;
+
+  -- Then serialize seat allocation across authorized invite attempts.
+  select organization.created_by
+    into v_account_id
+  from public.organizations as organization
+  where organization.id = p_organization_id
   for update;
 
   if not found then
