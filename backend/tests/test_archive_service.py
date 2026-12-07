@@ -58,6 +58,7 @@ class ArchiveServiceTests(unittest.TestCase):
             rest_mock.call_args.kwargs["payload"]["uploaded_by"],
             USER_ID,
         )
+        self.assertTrue(rest_mock.call_args.kwargs["service_role"])
 
     @patch("archive_service._upload_storage_object")
     @patch(
@@ -109,6 +110,52 @@ class ArchiveServiceTests(unittest.TestCase):
             )
 
         self.assertEqual(raised.exception.status_code, 409)
+
+    @patch("archive_service._rest_rows")
+    def test_analysis_snapshot_uses_server_only_insert(self, rest_mock):
+        rest_mock.return_value = [{
+            "id": "51000000-0000-4000-8000-000000000001",
+            "document_id": DOC_ID,
+            "organization_id": ORG_ID,
+            "analyzed_by": USER_ID,
+        }]
+
+        from archive_service import save_analysis
+
+        saved = save_analysis(
+            DOC_ID,
+            ORG_ID,
+            USER_ID,
+            {"filename": "relatorio.csv", "sheets": []},
+            TOKEN,
+        )
+
+        self.assertEqual(
+            saved["id"],
+            "51000000-0000-4000-8000-000000000001",
+        )
+        self.assertTrue(rest_mock.call_args.kwargs["service_role"])
+
+    @patch("archive_service._rest_rows")
+    @patch("archive_service.settings.SUPABASE_SECRET_KEY", "")
+    def test_server_only_insert_fails_closed_without_secret_key(
+        self,
+        rest_mock,
+    ):
+        from archive_service import _rest_rows
+
+        with self.assertRaises(ArchiveError) as raised:
+            _rest_rows(
+                "POST",
+                "kael_documents",
+                [("select", "id")],
+                TOKEN,
+                payload={"id": DOC_ID},
+                service_role=True,
+            )
+
+        self.assertEqual(raised.exception.status_code, 503)
+        rest_mock.assert_not_called()
 
     @patch("archive_service._delete_document_rows", return_value=[{"id": DOC_ID}])
     @patch("archive_service.remove_storage_objects", return_value=1)
