@@ -136,6 +136,51 @@ class ArchiveServiceTests(unittest.TestCase):
         )
         self.assertTrue(rest_mock.call_args.kwargs["service_role"])
 
+    @patch("archive_service._request", return_value=[])
+    @patch("archive_service.settings.SUPABASE_SECRET_KEY", "sb_secret_test_key")
+    def test_new_secret_key_is_sent_as_apikey_without_bearer(
+        self,
+        request_mock,
+    ):
+        from archive_service import _rest_rows
+
+        _rest_rows(
+            "POST",
+            "kael_documents",
+            [("select", "id")],
+            TOKEN,
+            payload={"id": DOC_ID},
+            service_role=True,
+        )
+
+        args, kwargs = request_mock.call_args
+        self.assertIsNone(args[2])
+        self.assertEqual(kwargs["api_key_override"], "sb_secret_test_key")
+
+    @patch("archive_service._request", return_value=[])
+    @patch("archive_service.settings.SUPABASE_SECRET_KEY", "eyJlegacy_service_role_jwt")
+    def test_legacy_service_role_jwt_keeps_bearer_compatibility(
+        self,
+        request_mock,
+    ):
+        from archive_service import _rest_rows
+
+        _rest_rows(
+            "POST",
+            "kael_documents",
+            [("select", "id")],
+            TOKEN,
+            payload={"id": DOC_ID},
+            service_role=True,
+        )
+
+        args, kwargs = request_mock.call_args
+        self.assertEqual(args[2], "eyJlegacy_service_role_jwt")
+        self.assertEqual(
+            kwargs["api_key_override"],
+            "eyJlegacy_service_role_jwt",
+        )
+
     @patch("archive_service._request")
     @patch("archive_service.settings.SUPABASE_SECRET_KEY", "")
     def test_server_only_insert_fails_closed_without_secret_key(
