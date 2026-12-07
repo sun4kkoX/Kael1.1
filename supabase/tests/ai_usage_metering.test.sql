@@ -309,7 +309,7 @@ select extensions.is(
       where request_id = 'a2200000-0000-4000-8000-000000000001'
     ),
     'a2000000-0000-4000-8000-000000000001',
-    1,
+    1::smallint,
     false,
     'provider_error',
     503
@@ -351,7 +351,7 @@ select extensions.is(
       where request_id = 'a2200000-0000-4000-8000-000000000001'
     ),
     'a2000000-0000-4000-8000-000000000001',
-    2,
+    2::smallint,
     true,
     null,
     200
