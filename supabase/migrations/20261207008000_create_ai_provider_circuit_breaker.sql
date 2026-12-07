@@ -134,7 +134,7 @@ begin
       message = 'KAEL_AI_PROVIDER_NOT_CONFIGURED';
   end if;
 
-  insert into private.kael_ai_provider_circuit_state (
+  insert into private.kael_ai_provider_circuit_state as current_state (
     provider_key,
     consecutive_failures,
     circuit_open_until,
@@ -151,17 +151,17 @@ begin
     case when p_succeeded then null else v_now end,
     v_now
   )
-  on conflict (provider_key) do update
+  on conflict on constraint kael_ai_provider_circuit_state_pkey do update
   set consecutive_failures = case
         when p_succeeded then 0
         else current_state.consecutive_failures + 1
       end,
       circuit_open_until = case
         when p_succeeded then null
-        when private.kael_ai_provider_circuit_state.consecutive_failures + 1
+        when current_state.consecutive_failures + 1
              >= v_policy.failure_threshold
           then v_now + make_interval(secs => v_policy.cooldown_seconds)
-        else private.kael_ai_provider_circuit_state.circuit_open_until
+        else current_state.circuit_open_until
       end,
       last_failure_at = case when p_succeeded then null else v_now end,
       updated_at = v_now
