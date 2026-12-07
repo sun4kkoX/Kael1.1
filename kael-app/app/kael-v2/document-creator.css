@@ -383,3 +383,115 @@
     transition-duration: .01ms !important;
   }
 }
+
+
+.dcHistoryPanel {
+  min-width: 0;
+  padding: 17px 19px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .2));
+  border-radius: 16px;
+  background: var(--panel, rgba(128, 150, 137, .055));
+}
+
+.dcHistoryHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.dcHistoryHeading p {
+  margin: 7px 0 0;
+  color: var(--muted, #8b9c94);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.dcHistoryCount {
+  flex-shrink: 0;
+  color: var(--muted, #8b9c94);
+  font-size: 10px;
+}
+
+.dcHistoryList {
+  display: grid;
+  gap: 8px;
+}
+
+.dcHistoryItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 11px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .16));
+  border-radius: 10px;
+  background: rgba(128, 150, 137, .045);
+}
+
+.dcHistoryMeta {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.dcHistoryMeta strong {
+  color: #42bd88;
+  font-size: 11px;
+}
+
+.dcHistoryMeta span {
+  overflow-wrap: anywhere;
+  color: var(--text, inherit);
+  font-size: 11px;
+}
+
+.dcHistoryMeta small {
+  color: var(--muted, #8b9c94);
+  font-size: 9px;
+}
+
+.dcHistoryItem button {
+  flex-shrink: 0;
+  min-height: 33px;
+  padding: 6px 10px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .24));
+  border-radius: 8px;
+  background: var(--button-secondary, rgba(128, 150, 137, .09));
+  color: var(--text, inherit);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dcHistoryItem button:not(:disabled):hover {
+  border-color: #42bd88;
+}
+
+.dcHistoryItem button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.dcHistoryEmpty {
+  margin: 0;
+  color: var(--muted, #8b9c94);
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .dcHistoryPanel {
+    padding: 14px;
+  }
+
+  .dcHistoryHeading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .dcHistoryItem {
+    align-items: flex-start;
+  }
+}
