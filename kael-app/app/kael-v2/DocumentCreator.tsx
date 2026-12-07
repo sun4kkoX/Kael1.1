@@ -220,7 +220,8 @@ export default function DocumentCreator() {
       const params = new URLSearchParams();
       if (query.trim()) params.set("q", query.trim());
       if (folderId !== "all") params.set("folder_id", folderId);
-      const suffix = params.size ? "?" + params.toString() : "";
+      const queryString = params.toString();
+      const suffix = queryString ? "?" + queryString : "";
       const response = await fetch("/api/kael/documents" + suffix, { cache: "no-store" });
       const result = await response.json() as { documents?: SavedDocument[] };
       if (response.ok && Array.isArray(result.documents)) {
