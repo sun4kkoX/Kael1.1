@@ -13,9 +13,9 @@ function headerValues(request: Request, name: string): string[] {
     .filter(Boolean);
 }
 
-function normalizeHost(value: string): string | null {
+function normalizeHost(value: string, protocol: string): string | null {
   try {
-    return new URL(`http://${value}`).host.toLowerCase();
+    return new URL(`${protocol}//${value}`).host.toLowerCase();
   } catch {
     return null;
   }
@@ -60,7 +60,7 @@ function hasTrustedOrigin(request: Request): boolean {
       ...headerValues(request, "x-forwarded-server"),
       requestHost,
     ]
-      .map(normalizeHost)
+      .map((value) => normalizeHost(value, origin.protocol))
       .filter((value): value is string => value !== null);
 
     const hostMatches = hostCandidates.includes(origin.host.toLowerCase());
