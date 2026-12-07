@@ -287,6 +287,8 @@ drop function if exists private.kael_test_manager_invite();
 drop function if exists private.kael_test_owner_remove();
 delete from public.organizations
 where id = '91000000-0000-4000-8000-000000000001';
+delete from private.account_plan_entitlements
+where account_id = '90000000-0000-4000-8000-000000000001';
 delete from auth.users
 where id in (
   '90000000-0000-4000-8000-000000000001',
