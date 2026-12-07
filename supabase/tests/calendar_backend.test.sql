@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(28);
+select extensions.plan(31);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -101,6 +101,18 @@ select extensions.is(
 select extensions.is(
   has_table_privilege('service_role', 'public.calendar_events', 'SELECT'),
   false, 'service_role has no direct calendar table access'
+);
+select extensions.is(
+  has_column_privilege('authenticated', 'public.calendar_events', 'title', 'UPDATE'),
+  true, 'authenticated can update editable event fields'
+);
+select extensions.is(
+  has_column_privilege('authenticated', 'public.calendar_events', 'created_by', 'UPDATE'),
+  false, 'authenticated cannot change the event creator'
+);
+select extensions.is(
+  has_column_privilege('authenticated', 'public.calendar_events', 'organization_id', 'UPDATE'),
+  false, 'authenticated cannot move an event to another organization'
 );
 select extensions.is(
   has_function_privilege('authenticated', 'public.create_calendar_reminder(uuid,timestamptz)', 'EXECUTE'),
