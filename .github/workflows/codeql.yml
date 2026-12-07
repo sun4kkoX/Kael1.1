@@ -8,6 +8,7 @@ on:
       - kael/security-hardening-phase1
       - kael/security-remediation-20261206
       - kael/calendar-backend-20261207
+      - kael/billing-cycle-anchor-20261207
   pull_request:
     branches:
       - main
