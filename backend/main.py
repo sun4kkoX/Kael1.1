@@ -326,6 +326,7 @@ def plan_spreadsheet(
                         "code": "AI_PROVIDER_CIRCUIT_OPEN",
                         "message": "O provedor foi pausado após falhas consecutivas.",
                         "retry_after": circuit.get("open_until"),
+                        "reservation_refunded": True,
                     },
                 )
 
@@ -410,7 +411,11 @@ def plan_spreadsheet(
                 logger.exception("Falha ao atualizar a telemetria após saída inválida do Gemini.")
             raise HTTPException(
                 status_code=502,
-                detail={"code": "AI_INVALID_OUTPUT", "message": "O provedor retornou uma estrutura inválida. A operação foi estornada."},
+                detail={
+                    "code": "AI_INVALID_OUTPUT",
+                    "message": "O provedor retornou uma estrutura inválida. A operação foi estornada.",
+                    "reservation_refunded": True,
+                },
             ) from error
 
         except Exception as error:
@@ -466,6 +471,7 @@ def plan_spreadsheet(
                     "code": "AI_PROVIDER_UNAVAILABLE",
                     "message": "O provedor de IA não concluiu a operação. A reserva foi estornada.",
                     "request_id": request_id,
+                    "reservation_refunded": True,
                 },
             ) from error
 
