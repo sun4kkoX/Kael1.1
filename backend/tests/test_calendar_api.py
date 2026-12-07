@@ -149,6 +149,40 @@ class CalendarApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIn(("read_at", "is.null"), supabase_request.call_args.kwargs["params"])
 
+    def test_calendar_preflight_allows_patch_and_delete(self):
+        for method in ("PATCH", "DELETE"):
+            with self.subTest(method=method):
+                response = self.client.options(
+                    "/api/calendar/events/70000000-0000-4000-8000-000000000001",
+                    headers={
+                        "Origin": "http://localhost:3000",
+                        "Access-Control-Request-Method": method,
+                        "Access-Control-Request-Headers": "authorization,content-type",
+                    },
+                )
+
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(
+                    response.headers.get("access-control-allow-origin"),
+                    "http://localhost:3000",
+                )
+                self.assertIn(
+                    method,
+                    response.headers.get("access-control-allow-methods", ""),
+                )
+
+    def test_calendar_preflight_rejects_unconfigured_origin(self):
+        response = self.client.options(
+            "/api/calendar/events/70000000-0000-4000-8000-000000000001",
+            headers={
+                "Origin": "https://untrusted.example",
+                "Access-Control-Request-Method": "PATCH",
+            },
+        )
+
+        self.assertEqual(response.status_code, 400, response.text)
+        self.assertNotIn("access-control-allow-origin", response.headers)
+
     def test_calendar_routes_still_require_a_bearer_header(self):
         response = self.client.get(
             "/api/calendar/notifications",
