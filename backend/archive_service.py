@@ -51,8 +51,10 @@ def _request(
     content_type: str | None = None,
     extra_headers: dict[str, str] | None = None,
     allow_not_found: bool = False,
+    api_key_override: str | None = None,
 ):
-    base_url, api_key = _require_supabase_config()
+    base_url, default_api_key = _require_supabase_config()
+    api_key = api_key_override or default_api_key
 
     if not access_token or len(access_token) > 8192:
         raise ArchiveError(401, "Sessão inválida ou expirada.")
@@ -148,9 +150,22 @@ def _rest_rows(
     *,
     payload: dict | list | None = None,
     prefer: str | None = None,
+    service_role: bool = False,
 ):
     body = None
     headers: dict[str, str] = {}
+    request_token = access_token
+    api_key_override = None
+
+    if service_role:
+        service_key = settings.SUPABASE_SECRET_KEY
+        if not service_key:
+            raise ArchiveError(
+                503,
+                "A chave privada do backend não está configurada para gravar o arquivo com segurança.",
+            )
+        request_token = service_key
+        api_key_override = service_key
 
     if payload is not None:
         body = json.dumps(
@@ -166,9 +181,10 @@ def _rest_rows(
     result = _request(
         method,
         _rest_url(table, params),
-        access_token,
+        request_token,
         body=body,
         extra_headers=headers,
+        api_key_override=api_key_override,
     )
 
     if result is None:
@@ -424,10 +440,11 @@ def save_imported_document(
             access_token,
             payload=payload,
             prefer="return=representation",
+            service_role=True,
         )
     except ArchiveError as error:
-        # The Storage insert policy lets the active uploader remove an
-        # object if the relational metadata insert fails.
+        # The uploader's Storage RLS policy allows cleanup of the original
+        # object if the trusted metadata insert fails.
         try:
             remove_storage_objects([storage_path], access_token)
         except ArchiveError:
@@ -542,6 +559,7 @@ def save_analysis(
             "result": result,
         },
         prefer="return=representation",
+        service_role=True,
     )
 
     if not rows:
