@@ -1,7 +1,7 @@
 -- KAEL AI usage metering tests. Runs only on the disposable local CI database.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(41);
+select extensions.plan(44);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -489,6 +489,21 @@ select extensions.throws_ok(
 
 -- Orphaned reservations are refunded in bounded batches. The freed slot can
 -- then be reserved again by a genuinely new logical request.
+select extensions.is(
+  public.start_kael_ai_usage_attempt(
+    (
+      select id
+      from private.kael_ai_usage_events
+      where request_id = 'a2300000-0000-4000-8000-000000000001'
+    ),
+    'a2000000-0000-4000-8000-000000000001',
+    'google_gemini',
+    'test-model'
+  ),
+  1,
+  'orphan fixture starts a provider attempt before expiry'
+);
+
 update private.kael_ai_usage_events
 set expires_at = clock_timestamp() - interval '1 minute'
 where request_id = 'a2300000-0000-4000-8000-000000000001';
@@ -506,6 +521,32 @@ select extensions.is(
   ),
   'reservation_expired',
   'orphan cleanup records reservation_expired reason'
+);
+select extensions.is(
+  (
+    select status
+    from private.kael_ai_usage_attempts
+    where usage_event_id = (
+      select id from private.kael_ai_usage_events
+      where request_id = 'a2300000-0000-4000-8000-000000000001'
+    )
+      and attempt_number = 1
+  ),
+  'failed',
+  'orphan cleanup closes an unfinished provider attempt'
+);
+select extensions.is(
+  (
+    select failure_reason
+    from private.kael_ai_usage_attempts
+    where usage_event_id = (
+      select id from private.kael_ai_usage_events
+      where request_id = 'a2300000-0000-4000-8000-000000000001'
+    )
+      and attempt_number = 1
+  ),
+  'reservation_expired',
+  'orphan attempt keeps an explicit reservation_expired audit reason'
 );
 select extensions.is(
   (
