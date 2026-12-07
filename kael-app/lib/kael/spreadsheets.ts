@@ -6,12 +6,34 @@ const MAX_MULTIPART_OVERHEAD = 64 * 1024;
 const MAX_REQUEST_SIZE = MAX_FILE_SIZE + MAX_MULTIPART_OVERHEAD;
 const ALLOWED_EXTENSIONS = [".xlsx", ".csv"];
 
+function firstHeaderValue(value: string | null): string | null {
+  return value?.split(",")[0]?.trim() || null;
+}
+
 function hasTrustedOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return false;
 
   try {
-    return new URL(origin).origin === new URL(request.url).origin;
+    const parsedOrigin = new URL(origin);
+    const requestUrl = new URL(request.url);
+
+    // The app may run behind a trusted HTTPS proxy (for example,
+    // GitHub Codespaces). Compare the browser origin with the public
+    // forwarded host/protocol instead of the internal upstream URL.
+    const expectedHost =
+      firstHeaderValue(request.headers.get("x-forwarded-host")) ??
+      firstHeaderValue(request.headers.get("host")) ??
+      requestUrl.host;
+
+    const expectedProtocol =
+      firstHeaderValue(request.headers.get("x-forwarded-proto")) ??
+      requestUrl.protocol.replace(/:$/, "");
+
+    return (
+      parsedOrigin.host.toLowerCase() === expectedHost.toLowerCase() &&
+      parsedOrigin.protocol === `${expectedProtocol}:`
+    );
   } catch {
     return false;
   }
