@@ -77,6 +77,32 @@ values
     clock_timestamp()
   );
 
+-- Storage metadata fixtures make the document insert policy verify that an
+-- original object exists before its relational metadata is accepted.
+insert into storage.objects (bucket_id, name, owner, owner_id, metadata)
+values
+  (
+    'kael-documents',
+    '31000000-0000-4000-8000-000000000001/21000000-0000-4000-8000-000000000001/41000000-0000-4000-8000-000000000001.csv',
+    '21000000-0000-4000-8000-000000000001',
+    '21000000-0000-4000-8000-000000000001',
+    '{"mimetype":"text/csv","size":128}'::jsonb
+  ),
+  (
+    'kael-documents',
+    '31000000-0000-4000-8000-000000000002/21000000-0000-4000-8000-000000000002/41000000-0000-4000-8000-000000000002.xlsx',
+    '21000000-0000-4000-8000-000000000002',
+    '21000000-0000-4000-8000-000000000002',
+    '{"mimetype":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","size":256}'::jsonb
+  ),
+  (
+    'kael-documents',
+    '31000000-0000-4000-8000-000000000001/21000000-0000-4000-8000-000000000001/41000000-0000-4000-8000-000000000003.csv',
+    '21000000-0000-4000-8000-000000000001',
+    '21000000-0000-4000-8000-000000000001',
+    '{"mimetype":"text/csv","size":64}'::jsonb
+  );
+
 insert into public.kael_documents (
   id, organization_id, uploaded_by, original_filename, file_format,
   mime_type, size_bytes, sha256, storage_path
@@ -160,7 +186,7 @@ select extensions.is(
 select extensions.is(
   has_table_privilege('authenticated', 'public.kael_documents', 'DELETE'),
   true,
-  'authenticated has document delete privilege subject to admin RLS'
+  'authenticated has document delete privilege subject to RLS'
 );
 select extensions.is(
   has_table_privilege('authenticated', 'public.kael_document_analyses', 'DELETE'),
@@ -186,11 +212,11 @@ select extensions.is(
       and policyname in (
         'kael_document_objects_select_members',
         'kael_document_objects_insert_uploader',
-        'kael_document_objects_delete_by_admins'
+        'kael_document_objects_delete_owners_or_uploader'
       )
   ),
   3,
-  'Storage has separate read, uploader-only insert and admin delete policies'
+  'Storage has separate tenant read, uploader insert and guarded delete policies'
 );
 
 set local role authenticated;
