@@ -49,6 +49,9 @@ class DocumentArchiveApiTests(unittest.TestCase):
                 "status": "ready",
             }],
             ORG_ID,
+            100,
+            0,
+            False,
         )
 
         response = self.client.get(
@@ -60,11 +63,46 @@ class DocumentArchiveApiTests(unittest.TestCase):
         self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertEqual(response.json()["organization_id"], ORG_ID)
         self.assertEqual(len(response.json()["documents"]), 1)
+        self.assertEqual(
+            response.json()["pagination"],
+            {"limit": 100, "offset": 0, "has_more": False},
+        )
         list_mock.assert_called_once_with(
             USER_ID,
             "test-access-token",
             None,
+            limit=100,
+            offset=0,
         )
+
+    @patch("routes.documents.list_documents")
+    def test_list_documents_supports_pagination(self, list_mock):
+        list_mock.return_value = ([], ORG_ID, 25, 50, True)
+
+        response = self.client.get(
+            f"/api/documents?organization_id={ORG_ID}&limit=25&offset=50",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(
+            response.json()["pagination"],
+            {"limit": 25, "offset": 50, "has_more": True},
+        )
+        list_mock.assert_called_once_with(
+            USER_ID,
+            "test-access-token",
+            ORG_ID,
+            limit=25,
+            offset=50,
+        )
+
+    def test_list_documents_rejects_excessive_page_size(self):
+        response = self.client.get(
+            "/api/documents?limit=201",
+            headers=self.headers,
+        )
+        self.assertEqual(response.status_code, 422)
 
     @patch("routes.documents.get_document")
     def test_read_document_returns_persisted_analysis(self, get_mock):
