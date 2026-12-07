@@ -70,19 +70,22 @@ export async function GET() {
   }
 
   const organizationIds = (memberships ?? []).map((item) => item.organization_id);
-  const [folderResult, organizationResult] = await Promise.all([
-    supabase
-      .from("kael_document_folders")
-      .select("id, organization_id, name, created_at, updated_at")
-      .order("name", { ascending: true })
-      .limit(100),
-    organizationIds.length
-      ? supabase.from("organizations").select("id, name").in("id", organizationIds)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
+  const { data: folderData, error: folderError } = await supabase
+    .from("kael_document_folders")
+    .select("id, organization_id, name, created_at, updated_at")
+    .order("name", { ascending: true })
+    .limit(100);
 
-  if (folderResult.error || organizationResult.error) {
-    return jsonError("Não foi possível carregar pastas e organizações.", 503);
+  if (folderError) {
+    return jsonError("Não foi possível carregar as pastas.", 503);
+  }
+
+  const organizationResult = organizationIds.length
+    ? await supabase.from("organizations").select("id, name").in("id", organizationIds)
+    : { data: [], error: null };
+
+  if (organizationResult.error) {
+    return jsonError("Não foi possível carregar suas organizações.", 503);
   }
 
   return NextResponse.json(
