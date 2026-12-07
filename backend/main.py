@@ -153,6 +153,7 @@ app.add_middleware(RequestBodyLimitMiddleware)
 
 
 class PlanResponse(SpreadsheetPlan):
+    organization_id: UUID | None = None
     document_id: UUID | None = None
     version_id: UUID | None = None
     version_number: int | None = None
@@ -398,6 +399,7 @@ def plan_spreadsheet(
                     saved_plan = SpreadsheetPlan.model_validate(saved["snapshot"])
                     return PlanResponse(
                         **saved_plan.model_dump(),
+                        organization_id=UUID(organization_id),
                         document_id=UUID(str(saved["document_id"])),
                         version_id=UUID(str(saved["version_id"])),
                         version_number=int(saved["version_number"]),
@@ -500,7 +502,7 @@ def plan_spreadsheet(
                 record_provider_result(provider_key, True)
             except AIUsageError:
                 logger.exception("Falha ao atualizar a telemetria do provedor após grounding rejection.")
-            return PlanResponse(**error.safe_plan.model_dump())
+            return PlanResponse(**error.safe_plan.model_dump(), organization_id=UUID(organization_id))
 
         except (ValidationError, InvalidProviderOutputError) as error:
             logger.warning("Saída do Gemini não passou pela validação de schema: %s", error.__class__.__name__)
@@ -631,7 +633,7 @@ def plan_spreadsheet(
                     status_code=503,
                     detail="Não foi possível finalizar a operação sem cobrança.",
                 ) from error
-            return PlanResponse(**plan.model_dump())
+            return PlanResponse(**plan.model_dump(), organization_id=UUID(organization_id))
 
         try:
             saved = persist_document_version(
@@ -668,6 +670,7 @@ def plan_spreadsheet(
 
         return PlanResponse(
             **plan.model_dump(),
+            organization_id=UUID(organization_id),
             document_id=UUID(str(saved["document_id"])),
             version_id=UUID(str(saved["version_id"])),
             version_number=int(saved["version_number"]),
