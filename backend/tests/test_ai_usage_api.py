@@ -239,7 +239,7 @@ class AIUsageApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 502, response.text)
         self.assertEqual(finish.call_args.kwargs["failure_reason"], "invalid_output")
         self.assertEqual(refund.call_args.kwargs["reason"], "invalid_output")
-        health.assert_called_once_with("google_gemini", True)
+        health.assert_called_once_with("google_gemini", False)
         commit.assert_not_called()
 
     def test_two_failed_provider_attempts_refund_and_return_controlled_503(self):
