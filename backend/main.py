@@ -782,9 +782,11 @@ def save_document_version_endpoint(
 
 def _document_folder_http_error(error: AIUsageError) -> HTTPException:
     message = str(error)
-    if "KAEL_DOCUMENT_ORGANIZATION_ACCESS_DENIED" in message
-       or "KAEL_DOCUMENT_ACTOR_INVALID" in message
-       or "KAEL_DOCUMENT_FOLDER_ORGANIZATION_MISMATCH" in message:
+    if (
+        "KAEL_DOCUMENT_ORGANIZATION_ACCESS_DENIED" in message
+        or "KAEL_DOCUMENT_ACTOR_INVALID" in message
+        or "KAEL_DOCUMENT_FOLDER_ORGANIZATION_MISMATCH" in message
+    ):
         return HTTPException(
             status_code=403,
             detail={"code": "DOCUMENT_FOLDER_ACCESS_DENIED", "message": "Você não possui acesso a esta organização ou pasta."},
