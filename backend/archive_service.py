@@ -11,7 +11,7 @@ import settings
 
 BUCKET_NAME = "kael-documents"
 MAX_FILE_SIZE = 10 * 1024 * 1024
-MAX_ANALYSIS_JSON_SIZE = 4 * 1024 * 1024
+MAX_ANALYSIS_JSON_SIZE = 3 * 1024 * 1024
 PAGE_SIZE = 500
 DELETE_BATCH_SIZE = 1000
 ANALYSIS_ENGINE_VERSION = "deterministic-v1"
@@ -628,7 +628,7 @@ def get_document(
             ("document_id", f"eq.{safe_document_id}"),
             ("organization_id", f"eq.{resolved_org}"),
             ("order", "created_at.desc"),
-            ("limit", "20"),
+            ("limit", "1"),
         ],
         access_token,
     )
