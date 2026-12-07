@@ -79,7 +79,7 @@ begin
 
   return query
   select policy.provider_key,
-         coalesce(state.circuit_open_until > clock_timestamp(), false),
+         coalesce(state.circuit_open_until > statement_timestamp(), false),
          state.circuit_open_until,
          coalesce(state.consecutive_failures, 0),
          policy.failure_threshold,
@@ -154,7 +154,7 @@ begin
   on conflict (provider_key) do update
   set consecutive_failures = case
         when p_succeeded then 0
-        else private.kael_ai_provider_circuit_state.consecutive_failures + 1
+        else current_state.consecutive_failures + 1
       end,
       circuit_open_until = case
         when p_succeeded then null
