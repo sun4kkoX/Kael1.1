@@ -215,7 +215,9 @@ class AIUsageApiTests(unittest.TestCase):
         commit.assert_not_called()
 
     def test_invalid_model_output_is_refunded_without_retry(self):
-        invalid = SpreadsheetPlan.model_validate({"status": "invented"})
+        def invalid_output(*_args, **_kwargs):
+            return SpreadsheetPlan.model_validate({"status": "invented"})
+
         with (
             patch("main.get_provider_circuit", return_value=self.closed_circuit()),
             patch("main.reserve_usage", return_value={
@@ -226,7 +228,7 @@ class AIUsageApiTests(unittest.TestCase):
                 "operation_limit": 50,
             }),
             patch("main.start_attempt", return_value=1),
-            patch("main.create_spreadsheet_plan", side_effect=invalid),
+            patch("main.create_spreadsheet_plan", side_effect=invalid_output),
             patch("main.finish_attempt") as finish,
             patch("main.record_provider_result") as health,
             patch("main.refund_usage", return_value="refunded") as refund,
@@ -242,7 +244,9 @@ class AIUsageApiTests(unittest.TestCase):
 
     def test_two_failed_provider_attempts_refund_and_return_controlled_503(self):
         with (
-            patch("main.get_provider_circuit", side_effect=[self.closed_circuit(), self.closed_circuit()]),
+            patch("main.get_provider_circuit", side_effect=[
+                self.closed_circuit(), self.closed_circuit(), self.closed_circuit()
+            ]),
             patch("main.reserve_usage", return_value={
                 "event_id": "a2300000-0000-4000-8000-000000000001",
                 "usage_status": "reserved",
