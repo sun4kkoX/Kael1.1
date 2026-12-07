@@ -5,7 +5,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select extensions.plan(28);
+select extensions.plan(29);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -198,6 +198,16 @@ select extensions.throws_ok(
   'P0001',
   'KAEL_DOCUMENT_IDEMPOTENCY_CONFLICT',
   'reusing a save request id with different content is rejected'
+);
+
+select extensions.throws_ok(
+  format(
+    'delete from public.kael_document_versions where id = %L',
+    (select version_id from saved_first)
+  ),
+  '55000',
+  'KAEL_DOCUMENT_VERSIONS_ARE_IMMUTABLE',
+  'an existing document snapshot cannot be deleted'
 );
 
 create temporary table saved_second as
