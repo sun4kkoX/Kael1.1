@@ -37,9 +37,7 @@ export async function GET(request: Request) {
 
   let documentQuery = supabase
     .from("kael_documents")
-    .select("id, organization_id, folder_id, title, document_kind, current_version_number, updated_at")
-    .order("updated_at", { ascending: false })
-    .limit(100);
+    .select("id, organization_id, folder_id, title, document_kind, current_version_number, updated_at");
 
   if (organizationId) {
     documentQuery = documentQuery.eq("organization_id", organizationId);
@@ -54,7 +52,9 @@ export async function GET(request: Request) {
     documentQuery = documentQuery.ilike("title", "%" + escapedQuery + "%");
   }
 
-  const { data: documents, error } = await documentQuery;
+  const { data: documents, error } = await documentQuery
+    .order("updated_at", { ascending: false })
+    .limit(100);
 
   if (error) {
     return NextResponse.json(
