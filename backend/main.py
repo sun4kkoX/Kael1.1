@@ -11,6 +11,7 @@ from auth import require_authenticated_user, require_platform_admin
 from gemini_service import SpreadsheetPlan, create_spreadsheet_plan
 from routes.spreadsheets import router as spreadsheets_router
 from routes.pdfs import router as pdfs_router
+from routes.documents import router as documents_router
 
 logger = getLogger("kael.api")
 
@@ -22,6 +23,7 @@ app = FastAPI(
 
 app.include_router(spreadsheets_router)
 app.include_router(pdfs_router)
+app.include_router(documents_router)
 
 
 app.add_middleware(
@@ -29,7 +31,7 @@ app.add_middleware(
     allow_origins=["http://localhost:3000"],
     allow_origin_regex=r"https://[a-zA-Z0-9-]+-3000\.app\.github\.dev",
     allow_credentials=False,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],
 )
 
