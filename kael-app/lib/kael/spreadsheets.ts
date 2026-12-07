@@ -74,10 +74,15 @@ function hasTrustedOrigin(request: Request): boolean {
 
     if (hostMatches) return true;
 
-    // In HTTPS Codespaces, the browser's same-origin metadata is the
-    // authoritative fallback when the reverse proxy hides its public host.
+    // A custom header makes this a non-simple browser request. A cross-site
+    // page cannot send it without a CORS preflight, which this API does not allow.
+    // Keep Origin + HTTPS + Fetch Metadata checks, and use this marker only
+    // when the reverse proxy hides the public host and Fetch Metadata is absent.
+    const uploadIntent =
+      request.headers.get("x-kael-upload-intent") === "kael-ui-v1";
     return (
-      fetchSite?.toLowerCase() === "same-origin" &&
+      uploadIntent &&
+      !fetchSite &&
       origin.protocol === "https:"
     );
   } catch {
