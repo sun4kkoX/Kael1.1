@@ -39,6 +39,8 @@ def _archive_http_error(error: ArchiveError) -> HTTPException:
 def list_archived_documents(
     response: Response,
     organization_id: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=200000),
     current_user: dict = Depends(require_authenticated_user),
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
 ):
@@ -46,14 +48,21 @@ def list_archived_documents(
 
     try:
         access_token = _require_access_token(credentials)
-        documents, resolved_org = list_documents(
+        documents, resolved_org, page_size, page_offset, has_more = list_documents(
             current_user["id"],
             access_token,
             organization_id,
+            limit=limit,
+            offset=offset,
         )
         return {
             "organization_id": resolved_org,
             "documents": documents,
+            "pagination": {
+                "limit": page_size,
+                "offset": page_offset,
+                "has_more": has_more,
+            },
         }
     except ArchiveError as error:
         raise _archive_http_error(error) from error
