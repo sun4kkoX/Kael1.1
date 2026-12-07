@@ -354,7 +354,11 @@ export async function POST(request: Request) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${accessToken}`,
       },
-      body: JSON.stringify({\n        organization_id: organizationId,\n        request_id: requestId,\n        instruction: instruction.trim(),\n      }),
+      body: JSON.stringify({
+        organization_id: organizationId,
+        request_id: requestId,
+        instruction: instruction.trim(),
+      }),
       cache: "no-store",
       signal: AbortSignal.timeout(120000),
     });
