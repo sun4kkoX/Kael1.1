@@ -136,11 +136,11 @@ class ArchiveServiceTests(unittest.TestCase):
         )
         self.assertTrue(rest_mock.call_args.kwargs["service_role"])
 
-    @patch("archive_service._rest_rows")
+    @patch("archive_service._request")
     @patch("archive_service.settings.SUPABASE_SECRET_KEY", "")
     def test_server_only_insert_fails_closed_without_secret_key(
         self,
-        rest_mock,
+        request_mock,
     ):
         from archive_service import _rest_rows
 
@@ -155,7 +155,7 @@ class ArchiveServiceTests(unittest.TestCase):
             )
 
         self.assertEqual(raised.exception.status_code, 503)
-        rest_mock.assert_not_called()
+        request_mock.assert_not_called()
 
     @patch("archive_service._delete_document_rows", return_value=[{"id": DOC_ID}])
     @patch("archive_service.remove_storage_objects", return_value=1)
