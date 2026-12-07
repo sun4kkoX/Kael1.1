@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import "./kael-v2.css";
 import DocumentCreator from "./DocumentCreator";
+import SpreadsheetImport from "./SpreadsheetImport";
 
 type Section = "overview" | "sheets" | "results";
 type Range = "7 dias" | "30 dias" | "90 dias";
@@ -244,7 +245,7 @@ export default function KaelV2Preview() {
             <section className={"activityPanel"}><div className={"panelHead"}><div><small>04 / HISTÓRICO</small><h2>Atividade recente</h2></div><button className={"linkButton"} type="button" onClick={() => setSection("sheets")}>Ver fontes demonstrativas <ChevronRight size={14} /></button></div><div className={"activityRow"}><span><FileSpreadsheet size={16} /></span><div><strong>Planilha de pedidos</strong><small>Exemplo de importação · Dados ilustrativos</small></div><time>09:42</time><b>DEMO</b></div><div className={"activityRow"}><span><ShieldCheck size={16} /></span><div><strong>Verificação de consistência</strong><small>Exemplo de validação · Não executada</small></div><time>09:18</time><b>DEMO</b></div><div className={"activityRow"}><span><TrendingUp size={16} /></span><div><strong>Resumo operacional</strong><small>Exemplo de relatório · Dados ilustrativos</small></div><time>Ontem</time><b>DEMO</b></div></section>
           </>}
 
-          {section === "sheets" && <DocumentCreator />}
+          {section === "sheets" && <><SpreadsheetImport /><DocumentCreator /></>}
 
       {section === "results" && <section className={"sectionPage"}><div className={"headingRow"}><div><div className={"eyebrow"}><TrendingUp size={14} /> INTELIGÊNCIA E ANÁLISE</div><h1>Entenda o cenário.<br /><em>Escolha o próximo passo.</em></h1><p>Resultados de exemplo para apresentar como a KAEL organiza conclusões e contexto.</p></div><span className={"sample"}>DADOS ILUSTRATIVOS</span></div><div className={"resultCards"}><article><span><Activity size={18} /></span><small>VARIAÇÃO DO VOLUME</small><strong>+12,8%</strong><p>Variação presente apenas na amostra demonstrativa.</p></article><article><span><ShieldCheck size={18} /></span><small>QUALIDADE DOS DADOS</small><strong>98,4%</strong><p>Indicador ilustrativo; nenhuma validação real foi executada.</p></article><article><span><Database size={18} /></span><small>BASE DE ANÁLISE</small><strong>1.284</strong><p>Registros fictícios usados apenas na interface.</p></article></div><article className={"explanation"}><span><Sparkles size={20} /></span><div><small>COMO A KAEL DEVE TRABALHAR</small><h2>Conclusões sempre acompanhadas de contexto.</h2><p>Na versão conectada, cada resultado deverá indicar quais dados foram usados, qual período foi analisado, como o cálculo foi realizado e quais limitações existem. Esta prévia não executa análises reais.</p><button type="button" className={"linkButton"} onClick={() => setChatOpen(true)}>Conversar sobre esta experiência <ChevronRight size={14} /></button></div></article></section>}
 

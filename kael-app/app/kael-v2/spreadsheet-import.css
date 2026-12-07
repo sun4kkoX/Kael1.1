@@ -1,0 +1,427 @@
+.spreadsheetImport {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin-bottom: 24px;
+  color: var(--text, inherit);
+}
+
+.siHeading,
+.siPanelHeading,
+.siResultsHeading,
+.siUploadPanel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.siHeading {
+  align-items: flex-end;
+}
+
+.siEyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #42bd88;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .13em;
+}
+
+.siHeading h2 {
+  margin: 8px 0 5px;
+  font-size: clamp(21px, 3vw, 29px);
+  letter-spacing: -.04em;
+}
+
+.siHeading p,
+.siPanelHeading p {
+  margin: 0;
+  color: var(--muted, #8b9c94);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.siStatus,
+.siFileBadge,
+.siAnalysisStatus {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  border: 1px solid rgba(66, 189, 136, .25);
+  border-radius: 999px;
+  background: rgba(66, 189, 136, .08);
+  color: #42bd88;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.siUploadPanel,
+.siPanel {
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .2));
+  border-radius: 15px;
+  background: var(--panel, rgba(128, 150, 137, .055));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .055);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.siUploadIcon {
+  display: grid;
+  width: 43px;
+  height: 43px;
+  flex: 0 0 43px;
+  place-items: center;
+  border: 1px solid rgba(66, 189, 136, .25);
+  border-radius: 12px;
+  background: rgba(66, 189, 136, .09);
+  color: #42bd88;
+}
+
+.siUploadText {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+
+.siUploadText strong {
+  font-size: 12px;
+}
+
+.siUploadText span,
+.siUploadText small {
+  overflow-wrap: anywhere;
+  color: var(--muted, #8b9c94);
+  font-size: 10px;
+}
+
+.siHiddenInput {
+  display: none;
+}
+
+.siSecondaryButton,
+.siPrimaryButton,
+.siAnalyzeButton {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .24));
+  border-radius: 9px;
+  background: rgba(128, 150, 137, .09);
+  color: var(--text, inherit);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.siPrimaryButton,
+.siAnalyzeButton {
+  border-color: rgba(66, 189, 136, .35);
+  background: #23865d;
+  color: #fff;
+}
+
+.siAnalyzeButton {
+  background: #173f30;
+}
+
+.siSecondaryButton:disabled,
+.siPrimaryButton:disabled,
+.siAnalyzeButton:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.siActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.siNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 13px;
+  border: 1px solid rgba(66, 189, 136, .2);
+  border-radius: 10px;
+  background: rgba(66, 189, 136, .07);
+  color: var(--text, inherit);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.siNotice svg {
+  flex: 0 0 auto;
+  color: #42bd88;
+}
+
+.siNoticeError {
+  border-color: rgba(210, 90, 90, .25);
+  background: rgba(210, 90, 90, .07);
+  color: #c96f6f;
+}
+
+.siNoticeError svg {
+  color: #c96f6f;
+}
+
+.siPanelHeading {
+  align-items: flex-start;
+  margin-bottom: 13px;
+}
+
+.siPanelHeading h3,
+.siResultsHeading h3 {
+  margin: 6px 0 4px;
+  font-size: 15px;
+}
+
+.siSheetTabs {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  margin: 8px 0 12px;
+  border-bottom: 1px solid var(--line, rgba(140, 160, 148, .2));
+}
+
+.siSheetTabs button {
+  min-height: 36px;
+  flex-shrink: 0;
+  padding: 7px 11px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted, #8b9c94);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.siSheetTabs button.siTabActive {
+  border-bottom-color: #42bd88;
+  color: #42bd88;
+  font-weight: 800;
+}
+
+.siTableWrap {
+  width: 100%;
+  overflow: auto;
+  border: 1px solid var(--line, rgba(140, 160, 148, .2));
+  border-radius: 9px;
+}
+
+.siTable {
+  width: 100%;
+  min-width: 420px;
+  border-collapse: collapse;
+  font-size: 10px;
+}
+
+.siTable th,
+.siTable td {
+  padding: 10px;
+  border-bottom: 1px solid var(--line, rgba(140, 160, 148, .14));
+  text-align: left;
+  white-space: nowrap;
+}
+
+.siTable th {
+  background: rgba(66, 189, 136, .08);
+  color: var(--text, inherit);
+}
+
+.siTable td {
+  color: var(--muted, #8b9c94);
+}
+
+.siTable tr:last-child td {
+  border-bottom: 0;
+}
+
+.siFootnote {
+  margin: 9px 0 0;
+  color: var(--muted, #8b9c94);
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+.siResults {
+  display: grid;
+  gap: 13px;
+}
+
+.siResultsHeading {
+  align-items: center;
+}
+
+.siKpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.siKpi {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 13px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .2));
+  border-radius: 12px;
+  background: var(--panel, rgba(128, 150, 137, .055));
+}
+
+.siKpi span {
+  color: var(--muted, #8b9c94);
+  font-size: 9px;
+}
+
+.siKpi strong {
+  overflow-wrap: anywhere;
+  font-size: clamp(17px, 2vw, 23px);
+}
+
+.siMetricList {
+  display: grid;
+  gap: 9px;
+}
+
+.siMetric {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.2fr) repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  align-items: center;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line, rgba(140, 160, 148, .14));
+}
+
+.siMetric:last-child {
+  border-bottom: 0;
+}
+
+.siMetric > strong {
+  font-size: 11px;
+}
+
+.siMetric > div {
+  display: grid;
+  gap: 4px;
+}
+
+.siMetric span {
+  color: var(--muted, #8b9c94);
+  font-size: 9px;
+}
+
+.siMetric b {
+  overflow-wrap: anywhere;
+  font-size: 10px;
+}
+
+.siBars {
+  display: grid;
+  gap: 12px;
+}
+
+.siBarRow {
+  display: grid;
+  grid-template-columns: minmax(75px, 1fr) minmax(80px, 3fr) 30px;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+}
+
+.siBarRow > span {
+  overflow: hidden;
+  color: var(--muted, #8b9c94);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.siBarRow > b {
+  text-align: right;
+}
+
+.siBarTrack {
+  height: 9px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgba(128, 150, 137, .13);
+}
+
+.siBarTrack i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #23865d, #55c995);
+}
+
+.siFinding {
+  padding: 11px;
+  margin-top: 10px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .17));
+  border-radius: 9px;
+  background: rgba(128, 150, 137, .035);
+}
+
+.siFinding strong {
+  font-size: 11px;
+}
+
+.siFinding p {
+  margin: 5px 0 0;
+  color: var(--muted, #8b9c94);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+@media (max-width: 760px) {
+  .siHeading,
+  .siUploadPanel {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .siStatus {
+    display: none;
+  }
+
+  .siUploadText {
+    flex-basis: calc(100% - 60px);
+  }
+
+  .siSecondaryButton {
+    width: 100%;
+  }
+
+  .siActions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .siKpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .siMetric {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .siMetric > strong {
+    grid-column: 1 / -1;
+  }
+
+  .siUploadPanel,
+  .siPanel {
+    padding: 13px;
+  }
+}

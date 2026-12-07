@@ -4,14 +4,11 @@ on:
   push:
     branches:
       - main
-      - kael-v2-preview
-      - kael/security-hardening-phase1
-      - kael/security-remediation-20261206
+      - 'kael/**'
   pull_request:
     branches:
       - main
-      - kael-v2-preview
-      - kael/security-hardening-phase1
+      - 'kael/**'
   workflow_dispatch:
 
 permissions:
