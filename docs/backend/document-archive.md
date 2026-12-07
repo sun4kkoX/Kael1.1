@@ -8,7 +8,9 @@ A migration depende das tabelas de tenant e da função private.has_org_role def
 
 ## Autenticação e tenant
 
-Todos os endpoints exigem Authorization: Bearer <Supabase access token>. O backend valida o token com Supabase Auth e usa o mesmo token nas chamadas ao PostgREST e ao Storage.
+Todos os endpoints exigem Authorization: Bearer <Supabase access token>. O backend valida o token com Supabase Auth e usa o mesmo token nas operações de leitura, upload no Storage e exclusão, mantendo RLS por usuário.
+
+As gravações de metadados e snapshots usam uma chave privilegiada somente no servidor, configurada como SUPABASE_SECRET_KEY (ou SUPABASE_SERVICE_ROLE_KEY legado) no ambiente do FastAPI. Essa chave nunca pode estar em NEXT_PUBLIC_ nem no navegador. Os triggers do banco revalidam membership ativo, propriedade do objeto no Storage e estado do documento antes de aceitar as gravações.
 
 O cliente pode enviar organization_id para selecionar uma organização ativa. Quando o usuário tem exatamente uma membership ativa, o backend pode resolver essa organização automaticamente. Sem organização ativa, ou havendo mais de uma sem seleção explícita, a API responde 409.
 
