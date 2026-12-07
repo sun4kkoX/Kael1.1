@@ -22,18 +22,29 @@ const REQUEST_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 type PendingPlanRequest = {
-  instruction: string;
+  instructionFingerprint: string;
   requestId: string;
 };
 
-function readPendingPlanRequestId(instruction: string): string | null {
+async function fingerprintPlanInstruction(instruction: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(instruction),
+  );
+
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function readPendingPlanRequestId(instructionFingerprint: string): string | null {
   try {
     const raw = sessionStorage.getItem(PENDING_PLAN_REQUEST_KEY);
     if (!raw) return null;
 
     const pending = JSON.parse(raw) as Partial<PendingPlanRequest>;
     if (
-      pending.instruction !== instruction ||
+      pending.instructionFingerprint !== instructionFingerprint ||
       typeof pending.requestId !== "string" ||
       !REQUEST_ID_PATTERN.test(pending.requestId)
     ) {
@@ -46,11 +57,11 @@ function readPendingPlanRequestId(instruction: string): string | null {
   }
 }
 
-function savePendingPlanRequest(instruction: string, requestId: string) {
+function savePendingPlanRequest(instructionFingerprint: string, requestId: string) {
   try {
     sessionStorage.setItem(
       PENDING_PLAN_REQUEST_KEY,
-      JSON.stringify({ instruction, requestId } satisfies PendingPlanRequest),
+      JSON.stringify({ instructionFingerprint, requestId } satisfies PendingPlanRequest),
     );
   } catch {
     // The in-memory ref still protects retries in this component instance.
@@ -140,17 +151,20 @@ export default function DocumentCreator() {
     return;
   }
 
-  const requestId =
-    requestIdRef.current ??
-    readPendingPlanRequestId(instruction) ??
-    crypto.randomUUID();
-  requestIdRef.current = requestId;
-  savePendingPlanRequest(instruction, requestId);
   isGeneratingRef.current = true;
   setIsGenerating(true);
   setNotice("A KAEL está interpretando seu pedido com inteligência artificial...");
 
   try {
+    const instructionFingerprint =
+      await fingerprintPlanInstruction(instruction);
+    const requestId =
+      requestIdRef.current ??
+      readPendingPlanRequestId(instructionFingerprint) ??
+      crypto.randomUUID();
+    requestIdRef.current = requestId;
+    savePendingPlanRequest(instructionFingerprint, requestId);
+
     const response = await fetch("/api/kael/spreadsheets/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
