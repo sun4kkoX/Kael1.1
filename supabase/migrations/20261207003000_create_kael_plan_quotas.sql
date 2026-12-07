@@ -101,6 +101,7 @@ begin
   if not exists (
     select 1 from auth.users as account
     where account.id = p_account_id
+      and coalesce(account.is_anonymous, false) = false
   ) then
     raise exception using errcode = 'P0002',
       message = 'KAEL account not found.';
@@ -154,6 +155,11 @@ declare
   v_organization_id uuid;
 begin
   if p_account_id is null
+     or not exists (
+       select 1 from auth.users as account
+       where account.id = p_account_id
+         and coalesce(account.is_anonymous, false) = false
+     )
      or char_length(v_name) not between 2 and 120
      or char_length(v_slug) not between 3 and 63
      or v_slug !~ '^[a-z0-9]+(-[a-z0-9]+)*$' then
