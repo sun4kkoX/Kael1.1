@@ -20,8 +20,8 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import SpreadsheetImport from "../kael-v2/SpreadsheetImport";
-import DocumentCreator from "../kael-v2/DocumentCreator";
+import SpreadsheetImport from "../components/SpreadsheetImport";
+import DocumentCreator from "../components/DocumentCreator";
 import "./kael-refresh.css";
 
 type Section = "overview" | "sheets" | "results";
