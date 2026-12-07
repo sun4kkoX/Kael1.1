@@ -78,6 +78,7 @@ create table private.kael_ai_usage_attempts (
       'invalid_output',
       'grounding_rejected',
       'request_cancelled',
+      'reservation_expired',
       'internal_error'
     )),
   http_status integer check (http_status is null or http_status between 100 and 599),
@@ -166,14 +167,12 @@ begin
   select organization.created_by
     into v_account_id
   from public.organizations as organization
+  join public.organization_memberships as membership
+    on membership.organization_id = organization.id
+   and membership.user_id = p_actor_user_id
+   and membership.status = 'active'
   where organization.id = p_organization_id
-    and exists (
-      select 1
-      from public.organization_memberships as membership
-      where membership.organization_id = organization.id
-        and membership.user_id = p_actor_user_id
-        and membership.status = 'active'
-    );
+  for share of membership;
 
   if not found or v_account_id is null then
     raise exception using errcode = '42501',
@@ -668,15 +667,30 @@ begin
     order by usage_event.expires_at, usage_event.id
     limit p_batch_size
     for update skip locked
+  ),
+  refunded as (
+    update private.kael_ai_usage_events as usage_event
+    set status = 'refunded',
+        refund_reason = 'reservation_expired',
+        finalized_at = clock_timestamp()
+    from expired
+    where usage_event.id = expired.id
+    returning usage_event.id
+  ),
+  finalized_attempts as (
+    update private.kael_ai_usage_attempts as attempt
+    set status = 'failed',
+        failure_reason = 'reservation_expired',
+        finished_at = clock_timestamp()
+    from refunded
+    where attempt.usage_event_id = refunded.id
+      and attempt.status = 'started'
+    returning attempt.usage_event_id
   )
-  update private.kael_ai_usage_events as usage_event
-  set status = 'refunded',
-      refund_reason = 'reservation_expired',
-      finalized_at = clock_timestamp()
-  from expired
-  where usage_event.id = expired.id;
+  select count(*)::integer
+    into v_refunded
+  from refunded;
 
-  get diagnostics v_refunded = row_count;
   return v_refunded;
 end;
 $function$;
