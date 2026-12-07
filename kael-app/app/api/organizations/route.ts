@@ -110,7 +110,7 @@ export async function POST(request: NextRequest) {
     await supabase.auth.getUser();
   const user = userData.user;
 
-  if (userError || !user?.id) {
+  if (userError || !user?.id || user.is_anonymous === true) {
     return jsonResponse(
       { detail: "Autenticação necessária." },
       401,
