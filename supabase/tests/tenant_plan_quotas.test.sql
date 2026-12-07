@@ -261,11 +261,11 @@ select extensions.lives_ok(
   'server can upgrade the account to Empresarial'
 );
 select extensions.lives_ok(
-  $select public.create_kael_organization_for_account(
+  $$select public.create_kael_organization_for_account(
     'a1000000-0000-4000-8000-000000000001',
     'Enterprise Org Two',
     'enterprise-org-two'
-  )$,
+  )$$,
   'Empresarial can create a second organization'
 );
 
@@ -295,11 +295,11 @@ select extensions.lives_ok(
   'Empresarial can fill the remaining ten seats up to fifteen'
 );
 select extensions.throws_ok(
-  $select public.invite_organization_member(
+  $$select public.invite_organization_member(
     (select id from public.organizations where slug='essential-quota-test'),
     'a1000000-0000-4000-8000-000000000017',
     'member'
-  )$,
+  )$$,
   'P0001',
   'KAEL_MEMBER_QUOTA_REACHED',
   'Empresarial rejects a sixteenth user'
