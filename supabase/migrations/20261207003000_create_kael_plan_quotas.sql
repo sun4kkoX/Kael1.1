@@ -83,7 +83,9 @@ set search_path = ''
 as $function$
 begin
   if p_account_id is null
+     or p_plan_key is null
      or p_plan_key not in ('essential', 'professional', 'enterprise')
+     or p_status is null
      or p_status not in ('active', 'trialing', 'past_due', 'canceled', 'incomplete') then
     raise exception using errcode = '22023',
       message = 'Invalid KAEL account plan assignment.';
