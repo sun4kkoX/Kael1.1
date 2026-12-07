@@ -750,6 +750,23 @@ def delete_document(
             resolved_org,
             access_token,
         )
+        still_ready = _rest_rows(
+            "GET",
+            "kael_documents",
+            [
+                ("select", "id"),
+                ("id", f"eq.{safe_document_id}"),
+                ("organization_id", f"eq.{resolved_org}"),
+                ("status", "eq.ready"),
+                ("limit", "1"),
+            ],
+            access_token,
+        )
+        if still_ready:
+            raise ArchiveError(
+                409,
+                "A exclusão não foi confirmada pelo banco. Nenhum arquivo foi removido.",
+            )
 
     # The object is deleted through Storage API, never by SQL. If the
     # process is retried after a partial failure, an already-removed object
@@ -870,6 +887,33 @@ def delete_all_documents(
         resolved_org,
         access_token,
     )
+
+    # Abort before touching Storage if any snapshotted row is still marked
+    # ready. A concurrent operation may already have deleted a row; missing
+    # rows and rows in "deleting" state are safe to continue.
+    still_ready = []
+    for offset in range(0, len(ready_ids), DELETE_BATCH_SIZE):
+        batch = ready_ids[offset:offset + DELETE_BATCH_SIZE]
+        if not batch:
+            continue
+        still_ready.extend(_rest_rows(
+            "GET",
+            "kael_documents",
+            [
+                ("select", "id"),
+                ("id", f"in.({','.join(batch)})"),
+                ("organization_id", f"eq.{resolved_org}"),
+                ("status", "eq.ready"),
+                ("limit", str(DELETE_BATCH_SIZE)),
+            ],
+            access_token,
+        ))
+
+    if still_ready:
+        raise ArchiveError(
+            409,
+            "A exclusão em massa não foi confirmada pelo banco. Nenhum arquivo foi removido.",
+        )
 
     paths = [
         document["storage_path"]
