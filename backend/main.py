@@ -31,7 +31,7 @@ app.add_middleware(
     allow_origins=["http://localhost:3000"],
     allow_origin_regex=r"https://[a-zA-Z0-9-]+-3000\.app\.github\.dev",
     allow_credentials=False,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],
 )
 
