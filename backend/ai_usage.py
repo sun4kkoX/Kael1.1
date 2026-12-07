@@ -41,16 +41,26 @@ def _rpc(function_name: str, payload: dict[str, Any]) -> Any:
         + function_name
     )
     body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    headers = {
+        "apikey": settings.SUPABASE_SECRET_KEY,
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+    }
+
+    # New Supabase secret API keys (sb_secret_...) are opaque API keys,
+    # not JWTs. Sending one as Authorization: Bearer makes PostgREST try
+    # to parse it as a JWT and reject it. Legacy service_role keys remain
+    # JWTs and must still be sent as the Bearer role token.
+    if not settings.SUPABASE_SECRET_KEY.startswith("sb_secret_"):
+        headers["Authorization"] = (
+            f"Bearer {settings.SUPABASE_SECRET_KEY}"
+        )
+
     request = Request(
         url,
         data=body,
-        headers={
-            "apikey": settings.SUPABASE_SECRET_KEY,
-            "Authorization": f"Bearer {settings.SUPABASE_SECRET_KEY}",
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            "Cache-Control": "no-store",
-        },
+        headers=headers,
         method="POST",
     )
 
