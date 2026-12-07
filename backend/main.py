@@ -11,6 +11,7 @@ from auth import require_authenticated_user, require_platform_admin
 from gemini_service import SpreadsheetPlan, create_spreadsheet_plan
 from routes.spreadsheets import router as spreadsheets_router
 from routes.pdfs import router as pdfs_router
+from routes.calendar import router as calendar_router
 
 logger = getLogger("kael.api")
 
@@ -22,6 +23,7 @@ app = FastAPI(
 
 app.include_router(spreadsheets_router)
 app.include_router(pdfs_router)
+app.include_router(calendar_router)
 
 
 app.add_middleware(
@@ -36,6 +38,8 @@ app.add_middleware(
 
 MAX_UPLOAD_REQUEST_BYTES = 10 * 1024 * 1024 + 64 * 1024
 MAX_PLAN_REQUEST_BYTES = 32 * 1024
+MAX_CALENDAR_EVENT_REQUEST_BYTES = 16 * 1024
+MAX_CALENDAR_REMINDER_REQUEST_BYTES = 4 * 1024
 
 
 class RequestBodyLimitMiddleware:
@@ -49,14 +53,20 @@ class RequestBodyLimitMiddleware:
             "/api/pdfs/read": MAX_UPLOAD_REQUEST_BYTES,
             "/api/pdfs/analyze": MAX_UPLOAD_REQUEST_BYTES,
             "/api/spreadsheets/plan": MAX_PLAN_REQUEST_BYTES,
+            "/api/calendar/events": MAX_CALENDAR_EVENT_REQUEST_BYTES,
+            "/api/calendar/reminders": MAX_CALENDAR_REMINDER_REQUEST_BYTES,
         }
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope.get("method") != "POST":
+        method = scope.get("method")
+        if scope["type"] != "http" or method not in {"POST", "PATCH"}:
             await self.app(scope, receive, send)
             return
 
-        limit = self.limits.get(scope.get("path", ""))
+        path = scope.get("path", "")
+        limit = self.limits.get(path)
+        if limit is None and path.startswith("/api/calendar/events/") and method == "PATCH":
+            limit = MAX_CALENDAR_EVENT_REQUEST_BYTES
         if limit is None:
             await self.app(scope, receive, send)
             return
