@@ -90,7 +90,7 @@ export async function GET() {
 
   return NextResponse.json(
     {
-      folders: folderResult.data ?? [],
+      folders: folderData ?? [],
       organizations: organizationResult.data ?? [],
     },
     { headers: { "Cache-Control": "no-store" } },
