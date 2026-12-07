@@ -1,0 +1,827 @@
+import hashlib
+import json
+from datetime import datetime, timezone
+from pathlib import PurePosixPath
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlencode
+from urllib.request import Request, urlopen
+from uuid import UUID, uuid4
+
+import settings
+
+BUCKET_NAME = "kael-documents"
+MAX_FILE_SIZE = 10 * 1024 * 1024
+MAX_ANALYSIS_JSON_SIZE = 4 * 1024 * 1024
+PAGE_SIZE = 500
+DELETE_BATCH_SIZE = 1000
+ANALYSIS_ENGINE_VERSION = "deterministic-v1"
+
+CSV_MIME_TYPE = "text/csv"
+XLSX_MIME_TYPE = (
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+)
+
+
+class ArchiveError(Exception):
+    def __init__(self, status_code: int, detail: str):
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+def _require_supabase_config() -> tuple[str, str]:
+    base_url = settings.SUPABASE_URL.rstrip("/")
+    api_key = settings.SUPABASE_PUBLISHABLE_KEY
+
+    if not base_url or not api_key:
+        raise ArchiveError(
+            503,
+            "O serviço de armazenamento da KAEL não está configurado.",
+        )
+
+    return base_url, api_key
+
+
+def _request(
+    method: str,
+    url: str,
+    access_token: str,
+    *,
+    body: bytes | None = None,
+    content_type: str | None = None,
+    extra_headers: dict[str, str] | None = None,
+    allow_not_found: bool = False,
+):
+    base_url, api_key = _require_supabase_config()
+
+    if not access_token or len(access_token) > 8192:
+        raise ArchiveError(401, "Sessão inválida ou expirada.")
+
+    headers = {
+        "apikey": api_key,
+        "Authorization": f"Bearer {access_token}",
+        "Accept": "application/json",
+    }
+
+    if content_type:
+        headers["Content-Type"] = content_type
+
+    if extra_headers:
+        headers.update(extra_headers)
+
+    request = Request(
+        url,
+        data=body,
+        headers=headers,
+        method=method,
+    )
+
+    try:
+        with urlopen(request, timeout=20) as response:
+            raw = response.read(4 * 1024 * 1024 + 1)
+
+        if len(raw) > 4 * 1024 * 1024:
+            raise ArchiveError(
+                502,
+                "A resposta do armazenamento ultrapassou o limite permitido.",
+            )
+
+        if not raw:
+            return None
+
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return None
+
+    except HTTPError as error:
+        if error.code == 404 and allow_not_found:
+            return None
+
+        if error.code in (401, 403):
+            raise ArchiveError(
+                403,
+                "A operação não foi autorizada pela organização.",
+            ) from error
+
+        if error.code == 409:
+            raise ArchiveError(
+                409,
+                "O documento já existe ou está sendo processado.",
+            ) from error
+
+        if error.code == 413:
+            raise ArchiveError(
+                413,
+                "O arquivo ultrapassa o limite de armazenamento.",
+            ) from error
+
+        if error.code in (400, 404, 415, 422):
+            raise ArchiveError(
+                400,
+                "Os dados do documento foram rejeitados pelo armazenamento.",
+            ) from error
+
+        raise ArchiveError(
+            502,
+            "Não foi possível concluir a operação no Supabase.",
+        ) from error
+
+    except (URLError, TimeoutError, OSError):
+        raise ArchiveError(
+            503,
+            "O armazenamento da KAEL está temporariamente indisponível.",
+        )
+
+
+def _rest_url(table: str, params: list[tuple[str, str]]) -> str:
+    base_url, _ = _require_supabase_config()
+    query = urlencode(params)
+    return f"{base_url}/rest/v1/{table}?{query}"
+
+
+def _rest_rows(
+    method: str,
+    table: str,
+    params: list[tuple[str, str]],
+    access_token: str,
+    *,
+    payload: dict | list | None = None,
+    prefer: str | None = None,
+):
+    body = None
+    headers: dict[str, str] = {}
+
+    if payload is not None:
+        body = json.dumps(
+            payload,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
+    if prefer:
+        headers["Prefer"] = prefer
+
+    result = _request(
+        method,
+        _rest_url(table, params),
+        access_token,
+        body=body,
+        extra_headers=headers,
+    )
+
+    if result is None:
+        return []
+
+    if not isinstance(result, list):
+        raise ArchiveError(
+            502,
+            "O banco retornou um formato inesperado.",
+        )
+
+    return result
+
+
+def _canonical_uuid(value: str, field_name: str) -> str:
+    try:
+        return str(UUID(str(value)))
+    except (ValueError, TypeError, AttributeError):
+        raise ArchiveError(400, f"{field_name} inválido.")
+
+
+def resolve_organization(
+    user_id: str,
+    access_token: str,
+    organization_id: str | None = None,
+) -> tuple[str, str]:
+    safe_user_id = _canonical_uuid(user_id, "Usuário")
+    params = [
+        ("select", "organization_id,member_role"),
+        ("user_id", f"eq.{safe_user_id}"),
+        ("status", "eq.active"),
+        ("limit", "2"),
+    ]
+
+    requested_org = None
+    if organization_id:
+        requested_org = _canonical_uuid(
+            organization_id,
+            "Organização",
+        )
+        params.insert(1, ("organization_id", f"eq.{requested_org}"))
+
+    memberships = _rest_rows(
+        "GET",
+        "organization_memberships",
+        params,
+        access_token,
+    )
+
+    if not memberships:
+        if requested_org:
+            raise ArchiveError(
+                403,
+                "Sua conta não possui acesso ativo a essa organização.",
+            )
+        raise ArchiveError(
+            409,
+            "Sua conta ainda não possui uma organização ativa na KAEL.",
+        )
+
+    if not requested_org and len(memberships) > 1:
+        raise ArchiveError(
+            409,
+            "Selecione a organização para continuar.",
+        )
+
+    membership = memberships[0]
+    resolved_org = _canonical_uuid(
+        membership.get("organization_id"),
+        "Organização",
+    )
+    role = membership.get("member_role")
+
+    if role not in {"owner", "admin", "manager", "member"}:
+        raise ArchiveError(
+            403,
+            "A associação da conta com a organização é inválida.",
+        )
+
+    return resolved_org, role
+
+
+def _safe_filename(filename: str) -> str:
+    normalized = str(filename or "").replace("\\", "/")
+    name = PurePosixPath(normalized).name.strip()
+
+    if not name or len(name) > 255 or any(ord(char) < 32 for char in name):
+        raise ArchiveError(400, "O nome do arquivo é inválido.")
+
+    return name
+
+
+def _document_by_hash(
+    organization_id: str,
+    digest: str,
+    access_token: str,
+) -> dict | None:
+    rows = _rest_rows(
+        "GET",
+        "kael_documents",
+        [
+            (
+                "select",
+                "id,organization_id,uploaded_by,original_filename,file_format,mime_type,size_bytes,sha256,storage_path,status,created_at",
+            ),
+            ("organization_id", f"eq.{organization_id}"),
+            ("sha256", f"eq.{digest}"),
+            ("limit", "1"),
+        ],
+        access_token,
+    )
+
+    return rows[0] if rows else None
+
+
+def _upload_storage_object(
+    storage_path: str,
+    content: bytes,
+    mime_type: str,
+    access_token: str,
+) -> None:
+    base_url, _ = _require_supabase_config()
+    encoded_path = quote(storage_path, safe="/")
+    url = (
+        f"{base_url}/storage/v1/object/"
+        f"{BUCKET_NAME}/{encoded_path}"
+    )
+
+    _request(
+        "POST",
+        url,
+        access_token,
+        body=content,
+        content_type=mime_type,
+        extra_headers={"x-upsert": "false"},
+    )
+
+
+def remove_storage_objects(
+    storage_paths: list[str],
+    access_token: str,
+) -> int:
+    if not storage_paths:
+        return 0
+
+    base_url, _ = _require_supabase_config()
+    url = f"{base_url}/storage/v1/object/{BUCKET_NAME}"
+    removed = 0
+
+    for offset in range(0, len(storage_paths), DELETE_BATCH_SIZE):
+        batch = storage_paths[offset:offset + DELETE_BATCH_SIZE]
+        body = json.dumps(
+            {"prefixes": batch},
+            separators=(",", ":"),
+        ).encode("utf-8")
+
+        _request(
+            "DELETE",
+            url,
+            access_token,
+            body=body,
+            content_type="application/json",
+        )
+        removed += len(batch)
+
+    return removed
+
+
+def save_imported_document(
+    filename: str,
+    content: bytes,
+    user_id: str,
+    access_token: str,
+    organization_id: str | None = None,
+) -> tuple[dict, str, bool]:
+    if not content:
+        raise ArchiveError(400, "O arquivo está vazio.")
+
+    if len(content) > MAX_FILE_SIZE:
+        raise ArchiveError(413, "O arquivo ultrapassa o limite de 10 MB.")
+
+    safe_name = _safe_filename(filename)
+    file_format = PurePosixPath(safe_name).suffix.lower().lstrip(".")
+
+    if file_format not in {"csv", "xlsx"}:
+        raise ArchiveError(400, "Formato não suportado. Envie CSV ou XLSX.")
+
+    mime_type = CSV_MIME_TYPE if file_format == "csv" else XLSX_MIME_TYPE
+    safe_user_id = _canonical_uuid(user_id, "Usuário")
+    resolved_org, _ = resolve_organization(
+        safe_user_id,
+        access_token,
+        organization_id,
+    )
+
+    digest = hashlib.sha256(content).hexdigest()
+    existing = _document_by_hash(resolved_org, digest, access_token)
+
+    if existing:
+        if existing.get("status") != "ready":
+            raise ArchiveError(
+                409,
+                "Este documento está em processo de exclusão.",
+            )
+        return existing, resolved_org, False
+
+    document_id = str(uuid4())
+    storage_path = (
+        f"{resolved_org}/{safe_user_id}/"
+        f"{document_id}.{file_format}"
+    )
+
+    _upload_storage_object(
+        storage_path,
+        content,
+        mime_type,
+        access_token,
+    )
+
+    payload = {
+        "id": document_id,
+        "organization_id": resolved_org,
+        "uploaded_by": safe_user_id,
+        "original_filename": safe_name,
+        "file_format": file_format,
+        "mime_type": mime_type,
+        "size_bytes": len(content),
+        "sha256": digest,
+        "storage_path": storage_path,
+        "status": "ready",
+    }
+
+    try:
+        inserted = _rest_rows(
+            "POST",
+            "kael_documents",
+            [("select", "*")],
+            access_token,
+            payload=payload,
+            prefer="return=representation",
+        )
+    except ArchiveError as error:
+        # The Storage insert policy lets the active uploader remove an
+        # object if the relational metadata insert fails.
+        try:
+            remove_storage_objects([storage_path], access_token)
+        except ArchiveError:
+            pass
+
+        if error.status_code == 409:
+            raced = _document_by_hash(
+                resolved_org,
+                digest,
+                access_token,
+            )
+            if raced and raced.get("status") == "ready":
+                return raced, resolved_org, False
+        raise
+
+    if not inserted:
+        try:
+            remove_storage_objects([storage_path], access_token)
+        except ArchiveError:
+            pass
+        raise ArchiveError(
+            502,
+            "O arquivo foi armazenado, mas seu registro não foi criado.",
+        )
+
+    return inserted[0], resolved_org, True
+
+
+def find_imported_document(
+    filename: str,
+    content: bytes,
+    user_id: str,
+    access_token: str,
+    organization_id: str | None = None,
+) -> tuple[dict, str]:
+    if not content:
+        raise ArchiveError(400, "O arquivo está vazio.")
+
+    if len(content) > MAX_FILE_SIZE:
+        raise ArchiveError(413, "O arquivo ultrapassa o limite de 10 MB.")
+
+    safe_name = _safe_filename(filename)
+    file_format = PurePosixPath(safe_name).suffix.lower().lstrip(".")
+
+    if file_format not in {"csv", "xlsx"}:
+        raise ArchiveError(400, "Formato não suportado. Envie CSV ou XLSX.")
+
+    resolved_org, _ = resolve_organization(
+        user_id,
+        access_token,
+        organization_id,
+    )
+    digest = hashlib.sha256(content).hexdigest()
+    document = _document_by_hash(resolved_org, digest, access_token)
+
+    if not document:
+        raise ArchiveError(
+            409,
+            "Importe o arquivo antes de solicitar sua análise.",
+        )
+
+    if document.get("status") != "ready":
+        raise ArchiveError(
+            409,
+            "Este documento está em processo de exclusão.",
+        )
+
+    return document, resolved_org
+
+
+def save_analysis(
+    document_id: str,
+    organization_id: str,
+    user_id: str,
+    result: dict,
+    access_token: str,
+) -> dict:
+    safe_document_id = _canonical_uuid(document_id, "Documento")
+    safe_org_id = _canonical_uuid(organization_id, "Organização")
+    safe_user_id = _canonical_uuid(user_id, "Usuário")
+
+    try:
+        serialized = json.dumps(
+            result,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    except (TypeError, ValueError):
+        raise ArchiveError(400, "O resultado da análise não é válido.")
+
+    if len(serialized) > MAX_ANALYSIS_JSON_SIZE:
+        raise ArchiveError(
+            413,
+            "O resultado da análise ultrapassa o limite permitido.",
+        )
+
+    rows = _rest_rows(
+        "POST",
+        "kael_document_analyses",
+        [("select", "id,document_id,organization_id,analyzed_by,engine_version,created_at")],
+        access_token,
+        payload={
+            "document_id": safe_document_id,
+            "organization_id": safe_org_id,
+            "analyzed_by": safe_user_id,
+            "engine_version": ANALYSIS_ENGINE_VERSION,
+            "result": result,
+        },
+        prefer="return=representation",
+    )
+
+    if not rows:
+        raise ArchiveError(
+            502,
+            "A análise foi calculada, mas não pôde ser arquivada.",
+        )
+
+    return rows[0]
+
+
+def list_documents(
+    user_id: str,
+    access_token: str,
+    organization_id: str | None = None,
+) -> tuple[list[dict], str]:
+    resolved_org, _ = resolve_organization(
+        user_id,
+        access_token,
+        organization_id,
+    )
+    rows = _rest_rows(
+        "GET",
+        "kael_documents",
+        [
+            (
+                "select",
+                "id,organization_id,uploaded_by,original_filename,file_format,size_bytes,sha256,status,created_at",
+            ),
+            ("organization_id", f"eq.{resolved_org}"),
+            ("status", "eq.ready"),
+            ("order", "created_at.desc"),
+            ("limit", "200"),
+        ],
+        access_token,
+    )
+
+    return rows, resolved_org
+
+
+def get_document(
+    document_id: str,
+    user_id: str,
+    access_token: str,
+    organization_id: str | None = None,
+) -> tuple[dict, list[dict]]:
+    safe_document_id = _canonical_uuid(document_id, "Documento")
+    resolved_org, _ = resolve_organization(
+        user_id,
+        access_token,
+        organization_id,
+    )
+
+    documents = _rest_rows(
+        "GET",
+        "kael_documents",
+        [
+            ("select", "id,organization_id,uploaded_by,original_filename,file_format,mime_type,size_bytes,sha256,status,created_at"),
+            ("id", f"eq.{safe_document_id}"),
+            ("organization_id", f"eq.{resolved_org}"),
+            ("limit", "1"),
+        ],
+        access_token,
+    )
+
+    if not documents:
+        raise ArchiveError(404, "Documento não encontrado.")
+
+    analyses = _rest_rows(
+        "GET",
+        "kael_document_analyses",
+        [
+            ("select", "id,document_id,engine_version,result,created_at"),
+            ("document_id", f"eq.{safe_document_id}"),
+            ("organization_id", f"eq.{resolved_org}"),
+            ("order", "created_at.desc"),
+            ("limit", "20"),
+        ],
+        access_token,
+    )
+
+    return documents[0], analyses
+
+
+def _mark_document_deleting(
+    document_id: str,
+    organization_id: str,
+    access_token: str,
+) -> None:
+    base_url, _ = _require_supabase_config()
+    params = urlencode([
+        ("id", f"eq.{document_id}"),
+        ("organization_id", f"eq.{organization_id}"),
+    ])
+    url = f"{base_url}/rest/v1/kael_documents?{params}"
+    payload = json.dumps({
+        "status": "deleting",
+        "deletion_requested_at": datetime.now(timezone.utc).isoformat(),
+    }).encode("utf-8")
+
+    _request(
+        "PATCH",
+        url,
+        access_token,
+        body=payload,
+        content_type="application/json",
+        extra_headers={"Prefer": "return=minimal"},
+    )
+
+
+def _delete_document_row(
+    document_id: str,
+    organization_id: str,
+    access_token: str,
+) -> None:
+    base_url, _ = _require_supabase_config()
+    params = urlencode([
+        ("id", f"eq.{document_id}"),
+        ("organization_id", f"eq.{organization_id}"),
+    ])
+    url = f"{base_url}/rest/v1/kael_documents?{params}"
+
+    _request(
+        "DELETE",
+        url,
+        access_token,
+        extra_headers={"Prefer": "return=minimal"},
+    )
+
+
+def delete_document(
+    document_id: str,
+    user_id: str,
+    access_token: str,
+    organization_id: str | None = None,
+) -> dict:
+    safe_document_id = _canonical_uuid(document_id, "Documento")
+    resolved_org, role = resolve_organization(
+        user_id,
+        access_token,
+        organization_id,
+    )
+
+    documents = _rest_rows(
+        "GET",
+        "kael_documents",
+        [
+            ("select", "id,organization_id,uploaded_by,storage_path,status"),
+            ("id", f"eq.{safe_document_id}"),
+            ("organization_id", f"eq.{resolved_org}"),
+            ("limit", "1"),
+        ],
+        access_token,
+    )
+
+    if not documents:
+        raise ArchiveError(404, "Documento não encontrado.")
+
+    document = documents[0]
+    if document.get("uploaded_by") != user_id and role not in {"owner", "admin"}:
+        raise ArchiveError(
+            403,
+            "Somente o responsável pelo arquivo ou um administrador pode excluí-lo.",
+        )
+
+    if document.get("status") != "deleting":
+        _mark_document_deleting(
+            safe_document_id,
+            resolved_org,
+            access_token,
+        )
+
+    remove_storage_objects(
+        [document["storage_path"]],
+        access_token,
+    )
+    _delete_document_row(
+        safe_document_id,
+        resolved_org,
+        access_token,
+    )
+
+    return {"deleted": True, "document_id": safe_document_id}
+
+
+def _all_documents_for_deletion(
+    organization_id: str,
+    access_token: str,
+) -> list[dict]:
+    documents: list[dict] = []
+    offset = 0
+
+    while True:
+        batch = _rest_rows(
+            "GET",
+            "kael_documents",
+            [
+                ("select", "id,storage_path,status"),
+                ("organization_id", f"eq.{organization_id}"),
+                ("status", "in.(ready,deleting)"),
+                ("order", "created_at.asc"),
+                ("limit", str(PAGE_SIZE)),
+                ("offset", str(offset)),
+            ],
+            access_token,
+        )
+
+        documents.extend(batch)
+
+        if len(batch) < PAGE_SIZE:
+            break
+
+        offset += PAGE_SIZE
+
+        if len(documents) > 200000:
+            raise ArchiveError(
+                413,
+                "O volume de documentos excede o limite de exclusão em uma única operação.",
+            )
+
+    return documents
+
+
+def delete_all_documents(
+    user_id: str,
+    access_token: str,
+    organization_id: str | None = None,
+) -> dict:
+    resolved_org, role = resolve_organization(
+        user_id,
+        access_token,
+        organization_id,
+    )
+
+    if role not in {"owner", "admin"}:
+        raise ArchiveError(
+            403,
+            "A exclusão de todos os documentos exige permissão de proprietário ou administrador.",
+        )
+
+    documents = _all_documents_for_deletion(
+        resolved_org,
+        access_token,
+    )
+
+    if not documents:
+        return {
+            "deleted": True,
+            "deleted_documents": 0,
+            "deleted_files": 0,
+            "organization_id": resolved_org,
+        }
+
+    base_url, _ = _require_supabase_config()
+    params = urlencode([
+        ("organization_id", f"eq.{resolved_org}"),
+        ("status", "eq.ready"),
+    ])
+    patch_url = f"{base_url}/rest/v1/kael_documents?{params}"
+    patch_payload = json.dumps({
+        "status": "deleting",
+        "deletion_requested_at": datetime.now(timezone.utc).isoformat(),
+    }).encode("utf-8")
+
+    _request(
+        "PATCH",
+        patch_url,
+        access_token,
+        body=patch_payload,
+        content_type="application/json",
+        extra_headers={"Prefer": "return=minimal"},
+    )
+
+    # Re-read after marking rows so retries can resume any interrupted run.
+    documents = _all_documents_for_deletion(
+        resolved_org,
+        access_token,
+    )
+    paths = [
+        document["storage_path"]
+        for document in documents
+        if document.get("storage_path")
+    ]
+
+    remove_storage_objects(paths, access_token)
+
+    delete_url = (
+        f"{base_url}/rest/v1/kael_documents?"
+        + urlencode([("organization_id", f"eq.{resolved_org}")])
+    )
+    _request(
+        "DELETE",
+        delete_url,
+        access_token,
+        extra_headers={"Prefer": "return=minimal"},
+    )
+
+    return {
+        "deleted": True,
+        "deleted_documents": len(documents),
+        "deleted_files": len(paths),
+        "organization_id": resolved_org,
+    }
