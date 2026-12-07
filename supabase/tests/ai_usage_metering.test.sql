@@ -249,13 +249,13 @@ select extensions.throws_ok(
   'user without active tenant membership cannot reserve quota'
 );
 select extensions.throws_ok(
-  $select * from public.reserve_kael_ai_usage(
-    'a2100000-0000-4000-8000-000000000001',
-    'a2000000-0000-4000-8000-000000000004',
-    'a2200000-0000-4000-8000-000000000003',
-    'spreadsheet_plan',
-    repeat('d', 64)
-  )$,
+  'select * from public.reserve_kael_ai_usage(
+    ''a2100000-0000-4000-8000-000000000001'',
+    ''a2000000-0000-4000-8000-000000000004'',
+    ''a2200000-0000-4000-8000-000000000003'',
+    ''spreadsheet_plan'',
+    repeat(''d'', 64)
+  )',
   '42501',
   'KAEL_AI_USAGE_ACTOR_INVALID',
   'anonymous Auth user cannot reserve AI quota even with a membership row'
