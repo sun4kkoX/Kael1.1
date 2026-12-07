@@ -320,6 +320,15 @@ def remove_storage_objects(
 
     for offset in range(0, len(storage_paths), DELETE_BATCH_SIZE):
         batch = storage_paths[offset:offset + DELETE_BATCH_SIZE]
+        if any(
+            not isinstance(path, str)
+            or not path
+            or path.startswith("/")
+            or ".." in PurePosixPath(path).parts
+            for path in batch
+        ):
+            raise ArchiveError(400, "O caminho de armazenamento é inválido.")
+
         body = json.dumps(
             {"prefixes": batch},
             separators=(",", ":"),
@@ -331,6 +340,7 @@ def remove_storage_objects(
             access_token,
             body=body,
             content_type="application/json",
+            allow_not_found=True,
         )
         removed += len(batch)
 
@@ -372,6 +382,11 @@ def save_imported_document(
             raise ArchiveError(
                 409,
                 "Este documento está em processo de exclusão.",
+            )
+        if existing.get("file_format") != file_format:
+            raise ArchiveError(
+                409,
+                "O conteúdo já foi arquivado com outro formato de arquivo.",
             )
         return existing, resolved_org, False
 
@@ -479,6 +494,11 @@ def find_imported_document(
             409,
             "Este documento está em processo de exclusão.",
         )
+    if document.get("file_format") != file_format:
+        raise ArchiveError(
+            409,
+            "O conteúdo importado não corresponde ao formato arquivado.",
+        )
 
     return document, resolved_org
 
@@ -549,7 +569,7 @@ def list_documents(
         [
             (
                 "select",
-                "id,organization_id,uploaded_by,original_filename,file_format,size_bytes,sha256,status,created_at",
+                "id,organization_id,uploaded_by,original_filename,file_format,size_bytes,status,created_at",
             ),
             ("organization_id", f"eq.{resolved_org}"),
             ("status", "eq.ready"),
@@ -582,6 +602,7 @@ def get_document(
             ("select", "id,organization_id,uploaded_by,original_filename,file_format,mime_type,size_bytes,sha256,status,created_at"),
             ("id", f"eq.{safe_document_id}"),
             ("organization_id", f"eq.{resolved_org}"),
+            ("status", "eq.ready"),
             ("limit", "1"),
         ],
         access_token,
@@ -607,49 +628,85 @@ def get_document(
 
 
 def _mark_document_deleting(
-    document_id: str,
+    document_ids: list[str],
     organization_id: str,
     access_token: str,
-) -> None:
+) -> list[dict]:
     base_url, _ = _require_supabase_config()
-    params = urlencode([
-        ("id", f"eq.{document_id}"),
-        ("organization_id", f"eq.{organization_id}"),
-    ])
-    url = f"{base_url}/rest/v1/kael_documents?{params}"
-    payload = json.dumps({
-        "status": "deleting",
-        "deletion_requested_at": datetime.now(timezone.utc).isoformat(),
-    }).encode("utf-8")
+    changed: list[dict] = []
 
-    _request(
-        "PATCH",
-        url,
-        access_token,
-        body=payload,
-        content_type="application/json",
-        extra_headers={"Prefer": "return=minimal"},
-    )
+    for offset in range(0, len(document_ids), DELETE_BATCH_SIZE):
+        batch = document_ids[offset:offset + DELETE_BATCH_SIZE]
+        if not batch:
+            continue
+
+        params = urlencode([
+            ("id", f"in.({','.join(batch)})"),
+            ("organization_id", f"eq.{organization_id}"),
+            ("status", "eq.ready"),
+        ])
+        url = f"{base_url}/rest/v1/kael_documents?{params}"
+        payload = json.dumps({
+            "status": "deleting",
+            "deletion_requested_at": datetime.now(timezone.utc).isoformat(),
+        }).encode("utf-8")
+
+        rows = _request(
+            "PATCH",
+            url,
+            access_token,
+            body=payload,
+            content_type="application/json",
+            extra_headers={"Prefer": "return=representation"},
+        )
+        if rows is None:
+            continue
+        if not isinstance(rows, list):
+            raise ArchiveError(
+                502,
+                "O banco retornou um estado de exclusão inesperado.",
+            )
+        changed.extend(rows)
+
+    return changed
 
 
-def _delete_document_row(
-    document_id: str,
+def _delete_document_rows(
+    document_ids: list[str],
     organization_id: str,
     access_token: str,
-) -> None:
+) -> list[dict]:
     base_url, _ = _require_supabase_config()
-    params = urlencode([
-        ("id", f"eq.{document_id}"),
-        ("organization_id", f"eq.{organization_id}"),
-    ])
-    url = f"{base_url}/rest/v1/kael_documents?{params}"
+    deleted: list[dict] = []
 
-    _request(
-        "DELETE",
-        url,
-        access_token,
-        extra_headers={"Prefer": "return=minimal"},
-    )
+    for offset in range(0, len(document_ids), DELETE_BATCH_SIZE):
+        batch = document_ids[offset:offset + DELETE_BATCH_SIZE]
+        if not batch:
+            continue
+
+        params = urlencode([
+            ("id", f"in.({','.join(batch)})"),
+            ("organization_id", f"eq.{organization_id}"),
+            ("status", "eq.deleting"),
+        ])
+        url = f"{base_url}/rest/v1/kael_documents?{params}"
+
+        rows = _request(
+            "DELETE",
+            url,
+            access_token,
+            extra_headers={"Prefer": "return=representation"},
+        )
+        if rows is None:
+            continue
+        if not isinstance(rows, list):
+            raise ArchiveError(
+                502,
+                "O banco retornou um resultado de exclusão inesperado.",
+            )
+        deleted.extend(rows)
+
+    return deleted
 
 
 def delete_document(
@@ -689,20 +746,41 @@ def delete_document(
 
     if document.get("status") != "deleting":
         _mark_document_deleting(
-            safe_document_id,
+            [safe_document_id],
             resolved_org,
             access_token,
         )
 
+    # The object is deleted through Storage API, never by SQL. If the
+    # process is retried after a partial failure, an already-removed object
+    # is treated as completed and the relational row can still be removed.
     remove_storage_objects(
         [document["storage_path"]],
         access_token,
     )
-    _delete_document_row(
-        safe_document_id,
+    deleted_rows = _delete_document_rows(
+        [safe_document_id],
         resolved_org,
         access_token,
     )
+
+    if not deleted_rows:
+        remaining = _rest_rows(
+            "GET",
+            "kael_documents",
+            [
+                ("select", "id,status"),
+                ("id", f"eq.{safe_document_id}"),
+                ("organization_id", f"eq.{resolved_org}"),
+                ("limit", "1"),
+            ],
+            access_token,
+        )
+        if remaining:
+            raise ArchiveError(
+                409,
+                "O arquivo foi removido do armazenamento, mas o registro ainda precisa ser reconciliado.",
+            )
 
     return {"deleted": True, "document_id": safe_document_id}
 
@@ -762,6 +840,8 @@ def delete_all_documents(
             "A exclusão de todos os documentos exige permissão de proprietário ou administrador.",
         )
 
+    # Take an explicit snapshot. Documents uploaded after this query are
+    # deliberately excluded from this deletion request.
     documents = _all_documents_for_deletion(
         resolved_org,
         access_token,
@@ -775,51 +855,50 @@ def delete_all_documents(
             "organization_id": resolved_org,
         }
 
-    base_url, _ = _require_supabase_config()
-    params = urlencode([
-        ("organization_id", f"eq.{resolved_org}"),
-        ("status", "eq.ready"),
-    ])
-    patch_url = f"{base_url}/rest/v1/kael_documents?{params}"
-    patch_payload = json.dumps({
-        "status": "deleting",
-        "deletion_requested_at": datetime.now(timezone.utc).isoformat(),
-    }).encode("utf-8")
+    document_ids = [
+        _canonical_uuid(document.get("id"), "Documento")
+        for document in documents
+    ]
+    ready_ids = [
+        _canonical_uuid(document["id"], "Documento")
+        for document in documents
+        if document.get("status") == "ready"
+    ]
 
-    _request(
-        "PATCH",
-        patch_url,
-        access_token,
-        body=patch_payload,
-        content_type="application/json",
-        extra_headers={"Prefer": "return=minimal"},
-    )
-
-    # Re-read after marking rows so retries can resume any interrupted run.
-    documents = _all_documents_for_deletion(
+    _mark_document_deleting(
+        ready_ids,
         resolved_org,
         access_token,
     )
+
     paths = [
         document["storage_path"]
         for document in documents
         if document.get("storage_path")
     ]
-
-    remove_storage_objects(paths, access_token)
-
-    delete_url = (
-        f"{base_url}/rest/v1/kael_documents?"
-        + urlencode([("organization_id", f"eq.{resolved_org}")])
-    )
-    _request(
-        "DELETE",
-        delete_url,
+    deleted_files = remove_storage_objects(paths, access_token)
+    deleted_rows = _delete_document_rows(
+        document_ids,
+        resolved_org,
         access_token,
-        extra_headers={"Prefer": "return=minimal"},
     )
+
+    deleted_ids = {row.get("id") for row in deleted_rows}
+    remaining_ids = set(document_ids) - deleted_ids
+
+    if remaining_ids:
+        raise ArchiveError(
+            409,
+            "Alguns registros ainda precisam ser reconciliados. Execute a exclusão novamente para concluir os itens pendentes.",
+        )
 
     return {
+        "deleted": True,
+        "deleted_documents": len(deleted_rows),
+        "deleted_files": deleted_files,
+        "organization_id": resolved_org,
+    }
+
         "deleted": True,
         "deleted_documents": len(documents),
         "deleted_files": len(paths),
