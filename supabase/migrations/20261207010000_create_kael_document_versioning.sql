@@ -94,7 +94,7 @@ revoke all on function private.reject_kael_document_version_mutation()
   from public, anon, authenticated, service_role;
 
 create trigger kael_document_versions_immutable
-before update or delete on public.kael_document_versions
+before update on public.kael_document_versions
 for each row execute function private.reject_kael_document_version_mutation();
 
 create or replace function public.save_kael_document_version(
