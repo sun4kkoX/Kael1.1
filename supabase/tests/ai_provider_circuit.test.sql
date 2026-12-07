@@ -1,7 +1,7 @@
 -- KAEL AI provider circuit-breaker tests. Disposable local database only.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(12);
+select extensions.plan(14);
 
 -- The circuit breaker configuration is private and server-only.
 select extensions.is(
