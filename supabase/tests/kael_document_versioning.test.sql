@@ -5,7 +5,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select extensions.plan(26);
+select extensions.plan(28);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -381,6 +381,35 @@ select extensions.is(
   ),
   1,
   'an AI usage event can be attached to only one immutable version'
+);
+
+create temporary table clarification_usage as
+select *
+from public.reserve_kael_ai_usage(
+  '62000000-0000-4000-8000-000000000001',
+  '61000000-0000-4000-8000-000000000001',
+  '64000000-0000-4000-8000-000000000002',
+  'spreadsheet_plan',
+  repeat('b', 64)
+);
+
+select extensions.is(
+  public.refund_kael_ai_usage(
+    (select event_id from clarification_usage),
+    '61000000-0000-4000-8000-000000000001',
+    'needs_clarification'
+  ),
+  'refunded',
+  'an AI clarification can be marked non-billable'
+);
+select extensions.is(
+  (
+    select refund_reason
+    from private.kael_ai_usage_events
+    where id = (select event_id from clarification_usage)
+  ),
+  'needs_clarification',
+  'the clarification refund reason is retained in the usage ledger'
 );
 
 select * from extensions.finish();
