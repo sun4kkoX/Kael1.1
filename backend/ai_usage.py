@@ -266,3 +266,22 @@ def persist_document_version(
         },
     )
     return _single_row(result, "save_kael_document_version")
+
+
+def get_saved_document_version_by_ai_event(
+    *,
+    event_id: str,
+    actor_user_id: str,
+    organization_id: str,
+) -> dict[str, Any] | None:
+    result = _rpc(
+        "get_kael_document_version_by_ai_usage_event",
+        {
+            "p_event_id": event_id,
+            "p_actor_user_id": actor_user_id,
+            "p_organization_id": organization_id,
+        },
+    )
+    if result == [] or result is None:
+        return None
+    return _single_row(result, "get_kael_document_version_by_ai_usage_event")
