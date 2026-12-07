@@ -123,13 +123,13 @@ class ArchiveServiceTests(unittest.TestCase):
         remove_mock,
         delete_mock,
     ):
-        rest_mock.return_value = [{
+        rest_mock.side_effect = [[{
             "id": DOC_ID,
             "organization_id": ORG_ID,
             "uploaded_by": USER_ID,
             "storage_path": f"{ORG_ID}/{USER_ID}/{DOC_ID}.csv",
             "status": "ready",
-        }]
+        }], []]
 
         result = delete_document(
             DOC_ID,
@@ -185,12 +185,14 @@ class ArchiveServiceTests(unittest.TestCase):
     @patch("archive_service._delete_document_rows")
     @patch("archive_service.remove_storage_objects", return_value=2)
     @patch("archive_service._mark_document_deleting")
+    @patch("archive_service._rest_rows", return_value=[])
     @patch("archive_service._all_documents_for_deletion")
     @patch("archive_service.resolve_organization", return_value=(ORG_ID, "owner"))
     def test_bulk_delete_targets_only_the_initial_document_snapshot(
         self,
         resolve_mock,
         all_documents_mock,
+        rest_mock,
         mark_mock,
         remove_mock,
         delete_mock,
