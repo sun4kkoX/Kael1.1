@@ -24,6 +24,7 @@ from ai_usage import (
 from auth import require_authenticated_user, require_platform_admin
 from gemini_service import (
     GroundingRejectedError,
+    InvalidProviderOutputError,
     SpreadsheetPlan,
     create_spreadsheet_plan,
 )
@@ -373,7 +374,7 @@ def plan_spreadsheet(
                 )
             return error.safe_plan
 
-        except ValidationError as error:
+        except (ValidationError, InvalidProviderOutputError) as error:
             logger.warning("Saída do Gemini não passou pela validação de schema: %s", error.__class__.__name__)
             try:
                 finish_attempt(
