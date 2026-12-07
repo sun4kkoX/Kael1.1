@@ -2,7 +2,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(17);
+select extensions.plan(18);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -70,6 +70,11 @@ values
     'owner', 'active',
     '71000000-0000-4000-8000-000000000002', clock_timestamp()
   );
+
+select extensions.ok(
+  to_regclass('public.kael_document_folders_created_by_idx') is not null,
+  'folder creator foreign key has a supporting index'
+);
 
 create temporary table folder_a as
 select *
