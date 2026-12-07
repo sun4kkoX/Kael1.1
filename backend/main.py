@@ -163,12 +163,63 @@ class PlanRequest(BaseModel):
 
 
 @app.get("/health")
+@app.get("/health/live")
 def health():
+    """Liveness probe: confirms the ASGI process is responsive, not its dependencies."""
     return {
         "status": "ok",
         "service": "KAEL Backend",
         "version": "0.1.0",
     }
+
+
+@app.get("/health/ready")
+def readiness():
+    """Readiness probe for configuration and the server-only usage-ledger RPC."""
+    checks = {
+        "supabase_auth": "configured" if (
+            settings.SUPABASE_URL and settings.SUPABASE_PUBLISHABLE_KEY
+        ) else "missing_configuration",
+        "supabase_usage_ledger": "not_checked",
+        "gemini": "configured" if (
+            settings.GEMINI_API_KEY and settings.GEMINI_MODEL
+        ) else "missing_configuration",
+    }
+
+    if (
+        checks["supabase_auth"] == "configured"
+        and settings.SUPABASE_SECRET_KEY
+    ):
+        try:
+            circuit = get_provider_circuit("google_gemini")
+            checks["supabase_usage_ledger"] = (
+                "ready" if circuit.get("enabled", False)
+                else "provider_disabled"
+            )
+            if circuit.get("is_open"):
+                # A temporarily open breaker is a degraded provider state,
+                # not a dead API process; the AI route returns a controlled 503.
+                checks["gemini_circuit"] = "open"
+            else:
+                checks["gemini_circuit"] = "closed"
+        except AIUsageError:
+            logger.exception("Readiness check could not reach the AI usage ledger.")
+            checks["supabase_usage_ledger"] = "unavailable"
+    else:
+        checks["supabase_usage_ledger"] = "missing_configuration"
+
+    ready = (
+        checks["supabase_auth"] == "configured"
+        and checks["supabase_usage_ledger"] == "ready"
+        and checks["gemini"] == "configured"
+    )
+    if not ready:
+        raise HTTPException(
+            status_code=503,
+            detail={"status": "not_ready", "checks": checks},
+        )
+
+    return {"status": "ready", "checks": checks}
 
 
 @app.get("/api/admin/verify")
