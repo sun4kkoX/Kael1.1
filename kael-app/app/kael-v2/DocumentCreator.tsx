@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FileSpreadsheet,
   FileText,
@@ -99,6 +99,14 @@ type VersionSummary = {
   created_at: string;
 };
 
+type SavedDocument = {
+  id: string;
+  organization_id: string;
+  title: string;
+  current_version_number: number;
+  updated_at: string;
+};
+
 function makeSheet(name = "Planilha 1"): Sheet {
   return {
     id: `sheet-${Date.now()}-${Math.random()}`,
@@ -131,6 +139,8 @@ export default function DocumentCreator() {
   const [documentId, setDocumentId] = useState<string | null>(null);
   const [versionNumber, setVersionNumber] = useState<number | null>(null);
   const [versions, setVersions] = useState<VersionSummary[]>([]);
+  const [savedDocuments, setSavedDocuments] = useState<SavedDocument[]>([]);
+  const [openingDocumentId, setOpeningDocumentId] = useState<string | null>(null);
   const [restoringVersionId, setRestoringVersionId] = useState<string | null>(null);
   const isGeneratingRef = useRef(false);
   const requestIdRef = useRef<string | null>(null);
@@ -156,6 +166,99 @@ export default function DocumentCreator() {
         sheet.id === activeId ? updater(sheet) : sheet,
       ),
     );
+  }
+
+  async function refreshDocuments() {
+    try {
+      const response = await fetch("/api/kael/documents", { cache: "no-store" });
+      const result = await response.json() as { documents?: SavedDocument[] };
+      if (response.ok && Array.isArray(result.documents)) {
+        setSavedDocuments(result.documents);
+      }
+    } catch {
+      // Document listing is secondary to the current editor session.
+    }
+  }
+
+  async function openSavedDocument(targetDocumentId: string) {
+    if (openingDocumentId) return;
+
+    setOpeningDocumentId(targetDocumentId);
+    try {
+      const response = await fetch(
+        "/api/kael/documents/load?document_id=" + encodeURIComponent(targetDocumentId),
+        { cache: "no-store" },
+      );
+      const result = await response.json() as {
+        detail?: string | { message?: string };
+        document_id?: string;
+        organization_id?: string;
+        title?: string;
+        version_number?: number;
+        snapshot?: {
+          title?: string;
+          sheets?: Array<{
+            name: string;
+            columns: Array<{ name: string; data_type?: ColumnDataType }>;
+            rows: Array<Array<string | null>>;
+          }>;
+        };
+      };
+
+      if (
+        !response.ok ||
+        !result.document_id ||
+        !result.organization_id ||
+        typeof result.version_number !== "number" ||
+        !result.snapshot ||
+        !Array.isArray(result.snapshot.sheets) ||
+        !result.snapshot.sheets.length
+      ) {
+        const detail = typeof result.detail === "string"
+          ? result.detail
+          : result.detail?.message || "Erro HTTP " + response.status;
+        throw new Error(detail);
+      }
+
+      const loadedSheets: Sheet[] = result.snapshot.sheets.map((sheet, index) => {
+        const columns = sheet.columns.map((column) => column.name.trim());
+        if (
+          !columns.length ||
+          columns.length > 100 ||
+          columns.some((column) => !column) ||
+          !Array.isArray(sheet.rows) ||
+          sheet.rows.length > 5000 ||
+          sheet.rows.some((row) => !Array.isArray(row) || row.length !== columns.length)
+        ) {
+          throw new Error("O documento salvo contém uma estrutura inválida.");
+        }
+
+        return {
+          ...makeSheet(sheet.name || "Planilha " + (index + 1)),
+          columns,
+          columnTypes: sheet.columns.map((column) => column.data_type ?? "text"),
+          rows: sheet.rows.map((row) =>
+            row.map((value) => value == null ? "" : String(value))
+          ),
+        };
+      });
+
+      setOrganizationId(result.organization_id);
+      setDocumentId(result.document_id);
+      setVersionNumber(result.version_number);
+      setTitle(result.snapshot.title || result.title || "Documento KAEL");
+      setSheets(loadedSheets);
+      setActiveId(loadedSheets[0].id);
+      await refreshHistory(result.document_id);
+      setNotice("Documento aberto na versão " + result.version_number + ".");
+    } catch (error) {
+      setNotice(
+        "Não foi possível abrir o documento: " +
+        (error instanceof Error ? error.message : "Erro desconhecido."),
+      );
+    } finally {
+      setOpeningDocumentId(null);
+    }
   }
 
   async function refreshHistory(targetDocumentId: string) {
@@ -308,6 +411,7 @@ export default function DocumentCreator() {
     setDocumentId(data.document_id);
     setVersionNumber(data.version_number);
     void refreshHistory(data.document_id);
+    void refreshDocuments();
     setSheets(newSheets);
     setActiveId(newSheets[0].id);
     setTitle(data.title || "Documento KAEL");
@@ -387,6 +491,7 @@ export default function DocumentCreator() {
 
       setVersionNumber(result.version_number);
       await refreshHistory(documentId);
+      await refreshDocuments();
       setNotice(`Versão ${result.version_number} salva. A versão anterior foi preservada no histórico.`);
     } catch (error) {
       setNotice(
@@ -468,6 +573,7 @@ export default function DocumentCreator() {
       setTitle(result.snapshot.title || "Documento KAEL");
       setVersionNumber(result.version_number);
       await refreshHistory(documentId);
+      await refreshDocuments();
       setNotice(
         `Versão recuperada. A KAEL criou a versão ${result.version_number}; o histórico anterior continua preservado.`,
       );
@@ -637,6 +743,10 @@ export default function DocumentCreator() {
     setNotice("Arquivo PowerPoint preparado.");
   }
 
+  useEffect(() => {
+    void refreshDocuments();
+  }, []);
+
   return (
     <section className="documentCreator">
       <header className="dcHeading">
@@ -672,6 +782,36 @@ export default function DocumentCreator() {
           </button>
         </div>
       </article>
+
+      {savedDocuments.length > 0 && (
+        <section className="dcSavedDocumentsPanel">
+          <div className="dcHistoryHeading">
+            <div>
+              <span className="dcEyebrow">DOCUMENTOS SALVOS</span>
+              <p>Abra um documento para continuar a edição e consultar seu histórico.</p>
+            </div>
+            <span className="dcHistoryCount">{savedDocuments.length} documento(s)</span>
+          </div>
+          <div className="dcSavedDocumentsList">
+            {savedDocuments.map((document) => (
+              <div className="dcSavedDocumentItem" key={document.id}>
+                <div className="dcHistoryMeta">
+                  <strong>{document.title}</strong>
+                  <span>Versão {document.current_version_number}</span>
+                  <small>{new Date(document.updated_at).toLocaleString("pt-BR")}</small>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openSavedDocument(document.id)}
+                  disabled={openingDocumentId !== null}
+                >
+                  {openingDocumentId === document.id ? "Abrindo..." : "Abrir"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <article className="dcEditorPanel">
         <div className="dcEditorTop">
