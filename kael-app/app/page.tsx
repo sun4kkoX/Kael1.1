@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function Home() {
-  redirect("/kael-v2");
+  redirect("/kael-refresh");
 }
