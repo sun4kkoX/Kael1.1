@@ -4,6 +4,7 @@ import json
 import random
 import time
 from uuid import UUID
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -11,15 +12,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 import settings
+from document_store import manage_document_folder
 from ai_usage import (
     AIUsageError,
-    commit_usage,
     finish_attempt,
     get_provider_circuit,
     record_provider_result,
     refund_usage,
     reserve_usage,
     start_attempt,
+    persist_document_version,
+    get_saved_document_version_by_ai_event,
 )
 from auth import require_authenticated_user, require_platform_admin
 from gemini_service import (
@@ -55,6 +58,8 @@ app.add_middleware(
 
 MAX_UPLOAD_REQUEST_BYTES = 10 * 1024 * 1024 + 64 * 1024
 MAX_PLAN_REQUEST_BYTES = 32 * 1024
+MAX_DOCUMENT_SAVE_REQUEST_BYTES = 5 * 1024 * 1024 + 64 * 1024
+MAX_DOCUMENT_FOLDER_REQUEST_BYTES = 16 * 1024
 
 
 class RequestBodyLimitMiddleware:
@@ -68,6 +73,8 @@ class RequestBodyLimitMiddleware:
             "/api/pdfs/read": MAX_UPLOAD_REQUEST_BYTES,
             "/api/pdfs/analyze": MAX_UPLOAD_REQUEST_BYTES,
             "/api/spreadsheets/plan": MAX_PLAN_REQUEST_BYTES,
+            "/api/documents/save-version": MAX_DOCUMENT_SAVE_REQUEST_BYTES,
+            "/api/documents/folders": MAX_DOCUMENT_FOLDER_REQUEST_BYTES,
         }
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -146,6 +153,60 @@ class RequestBodyLimitMiddleware:
 
 
 app.add_middleware(RequestBodyLimitMiddleware)
+
+
+class PlanResponse(SpreadsheetPlan):
+    organization_id: UUID | None = None
+    document_id: UUID | None = None
+    version_id: UUID | None = None
+    version_number: int | None = None
+
+
+class SaveDocumentVersionRequest(BaseModel):
+    organization_id: UUID
+    save_request_id: UUID
+    document_id: UUID | None = None
+    title: str = Field(min_length=1, max_length=120)
+    document_kind: Literal["spreadsheet", "pdf", "presentation"]
+    snapshot: dict[str, Any]
+    ai_usage_event_id: UUID | None = None
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("O título não pode estar vazio.")
+        return value
+
+    @field_validator("snapshot")
+    @classmethod
+    def validate_snapshot_size(cls, value: dict[str, Any]) -> dict[str, Any]:
+        try:
+            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError) as error:
+            raise ValueError("O conteúdo do documento é inválido.") from error
+        if len(encoded) > 5_000_000:
+            raise ValueError("O documento ultrapassa o limite de 5 MB.")
+        return value
+
+
+class DocumentFolderRequest(BaseModel):
+    action: Literal["create", "rename", "delete", "move"]
+    organization_id: UUID
+    folder_id: UUID | None = None
+    document_id: UUID | None = None
+    name: str | None = Field(default=None, max_length=64)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value or len(value) > 64 or "/" in value or "\\" in value:
+            raise ValueError("O nome da pasta deve ter entre 1 e 64 caracteres e não conter barras.")
+        return value
 
 
 class PlanRequest(BaseModel):
@@ -276,7 +337,7 @@ def _provider_failure(error: Exception) -> tuple[str, bool, int | None]:
     return "provider_error", False, status
 
 
-@app.post("/api/spreadsheets/plan", response_model=SpreadsheetPlan)
+@app.post("/api/spreadsheets/plan", response_model=PlanResponse)
 def plan_spreadsheet(
     payload: PlanRequest,
     current_user: dict = Depends(require_authenticated_user),
@@ -348,6 +409,25 @@ def plan_spreadsheet(
     event_id = str(reservation["event_id"])
 
     if not reservation.get("is_new"):
+        if reservation.get("usage_status") == "committed":
+            try:
+                saved = get_saved_document_version_by_ai_event(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    organization_id=organization_id,
+                )
+                if saved:
+                    saved_plan = SpreadsheetPlan.model_validate(saved["snapshot"])
+                    return PlanResponse(
+                        **saved_plan.model_dump(),
+                        organization_id=UUID(organization_id),
+                        document_id=UUID(str(saved["document_id"])),
+                        version_id=UUID(str(saved["version_id"])),
+                        version_number=int(saved["version_number"]),
+                    )
+            except (AIUsageError, ValidationError, KeyError, TypeError, ValueError):
+                logger.exception("Falha ao recuperar a versão persistida de uma solicitação repetida.")
+
         raise HTTPException(
             status_code=409,
             detail={
@@ -443,7 +523,7 @@ def plan_spreadsheet(
                 record_provider_result(provider_key, True)
             except AIUsageError:
                 logger.exception("Falha ao atualizar a telemetria do provedor após grounding rejection.")
-            return error.safe_plan
+            return PlanResponse(**error.safe_plan.model_dump(), organization_id=UUID(organization_id))
 
         except (ValidationError, InvalidProviderOutputError) as error:
             logger.warning("Saída do Gemini não passou pela validação de schema: %s", error.__class__.__name__)
@@ -539,8 +619,8 @@ def plan_spreadsheet(
                 },
             ) from error
 
-        # A syntactically valid response (including a valid clarification)
-        # counts as one AI operation. A grounding rejection above is refunded.
+        # The provider response is audited now, but quota is not committed
+        # until save_kael_document_version persists the generated first version.
         try:
             finish_attempt(
                 event_id=event_id,
@@ -549,34 +629,227 @@ def plan_spreadsheet(
                 succeeded=True,
                 http_status=200,
             )
-            final_status = commit_usage(
-                event_id=event_id,
-                actor_user_id=actor_user_id,
-            )
         except AIUsageError as error:
-            logger.exception("Falha ao confirmar operação de IA no ledger.")
+            logger.exception("Falha ao finalizar a tentativa do provedor.")
             raise HTTPException(
                 status_code=503,
-                detail="A resposta foi gerada, mas a confirmação de quota não pôde ser concluída. A reserva será reconciliada automaticamente.",
+                detail="Não foi possível finalizar a auditoria da operação de IA.",
             ) from error
 
-        # Billing commit is authoritative. Circuit telemetry is secondary and
-        # must never prevent delivery of a successfully metered response.
         try:
             record_provider_result(provider_key, True)
         except AIUsageError:
-            logger.exception("Falha ao atualizar a telemetria após commit da operação de IA.")
+            logger.exception("Falha ao atualizar a telemetria do provedor.")
 
-        if final_status != "committed":
+        if plan.status == "needs_clarification":
+            try:
+                refund_usage(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    reason="needs_clarification",
+                )
+            except AIUsageError as error:
+                logger.exception("Falha ao estornar operação que requer esclarecimentos.")
+                raise HTTPException(
+                    status_code=503,
+                    detail="Não foi possível finalizar a operação sem cobrança.",
+                ) from error
+            return PlanResponse(**plan.model_dump(), organization_id=UUID(organization_id))
+
+        try:
+            saved = persist_document_version(
+                organization_id=organization_id,
+                actor_user_id=actor_user_id,
+                document_id=None,
+                save_request_id=request_id,
+                title=plan.title,
+                document_kind="spreadsheet",
+                snapshot=plan.model_dump(mode="json"),
+                ai_usage_event_id=event_id,
+            )
+        except AIUsageError as error:
+            logger.exception("Falha ao persistir a versão inicial gerada pela IA.")
+            refunded = False
+            try:
+                refunded = refund_usage(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    reason="internal_error",
+                ) == "refunded"
+            except AIUsageError:
+                # A transaction may have committed even if the network response
+                # was lost. A later retry safely replays the immutable version.
+                logger.exception("Não foi possível confirmar o estorno após falha de persistência.")
             raise HTTPException(
                 status_code=503,
-                detail="A reserva expirou antes da confirmação final. Nenhum resultado foi entregue.",
-            )
+                detail={
+                    "code": "DOCUMENT_PERSISTENCE_FAILED",
+                    "message": "A KAEL não conseguiu confirmar o salvamento da primeira versão.",
+                    "reservation_refunded": refunded,
+                },
+            ) from error
 
-        return plan
+        return PlanResponse(
+            **plan.model_dump(),
+            organization_id=UUID(organization_id),
+            document_id=UUID(str(saved["document_id"])),
+            version_id=UUID(str(saved["version_id"])),
+            version_number=int(saved["version_number"]),
+        )
 
     # Defensive guard; max_attempts is constrained to a value between 1 and 2.
     raise HTTPException(
         status_code=503,
         detail="O provedor não concluiu a operação.",
     )
+
+
+def _document_save_http_error(error: AIUsageError) -> HTTPException:
+    message = str(error)
+    if "KAEL_DOCUMENT_ORGANIZATION_ACCESS_DENIED" in message or "KAEL_DOCUMENT_ACTOR_INVALID" in message or "KAEL_AI_USAGE_EVENT_ACCESS_DENIED" in message:
+        return HTTPException(
+            status_code=403,
+            detail={"code": "DOCUMENT_ACCESS_DENIED", "message": "Você não possui acesso ativo a este documento."},
+        )
+    if "KAEL_DOCUMENT_NOT_FOUND" in message:
+        return HTTPException(
+            status_code=404,
+            detail={"code": "DOCUMENT_NOT_FOUND", "message": "O documento solicitado não existe nesta organização."},
+        )
+    if "KAEL_DOCUMENT_IDEMPOTENCY_CONFLICT" in message:
+        return HTTPException(
+            status_code=409,
+            detail={"code": "DOCUMENT_SAVE_CONFLICT", "message": "Este identificador de salvamento já foi usado com outro conteúdo."},
+        )
+    if "KAEL_AI_USAGE_RESERVATION_NOT_ACTIVE" in message:
+        return HTTPException(
+            status_code=409,
+            detail={"code": "AI_RESERVATION_EXPIRED", "message": "A reserva de IA expirou. Gere uma nova prévia antes de salvar."},
+        )
+    if "KAEL_AI_SUCCESSFUL_ATTEMPT_REQUIRED" in message:
+        return HTTPException(
+            status_code=409,
+            detail={"code": "AI_PLAN_NOT_COMPLETED", "message": "A operação de IA ainda não foi concluída com sucesso."},
+        )
+    if "KAEL_DOCUMENT_INPUT_INVALID" in message:
+        return HTTPException(
+            status_code=422,
+            detail={"code": "DOCUMENT_INPUT_INVALID", "message": "Os dados do documento são inválidos."},
+        )
+    return HTTPException(
+        status_code=503,
+        detail={"code": error.code or "DOCUMENT_SAVE_UNAVAILABLE", "message": "Não foi possível salvar o documento com segurança."},
+    )
+
+
+@app.post("/api/documents/save-version")
+def save_document_version_endpoint(
+    payload: SaveDocumentVersionRequest,
+    current_user: dict = Depends(require_authenticated_user),
+):
+    if not settings.SUPABASE_SECRET_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="O serviço seguro de documentos da KAEL não está configurado.",
+        )
+
+    try:
+        saved = persist_document_version(
+            organization_id=str(payload.organization_id),
+            actor_user_id=current_user["id"],
+            document_id=str(payload.document_id) if payload.document_id else None,
+            save_request_id=str(payload.save_request_id),
+            title=payload.title,
+            document_kind=payload.document_kind,
+            snapshot=payload.snapshot,
+            ai_usage_event_id=(
+                str(payload.ai_usage_event_id)
+                if payload.ai_usage_event_id
+                else None
+            ),
+        )
+    except AIUsageError as error:
+        raise _document_save_http_error(error) from error
+
+    return {
+        "document_id": str(saved["document_id"]),
+        "version_id": str(saved["version_id"]),
+        "version_number": int(saved["version_number"]),
+        "is_idempotent": bool(saved["is_idempotent"]),
+        "ai_usage_status": str(saved["ai_usage_status"]),
+    }
+
+
+def _document_folder_http_error(error: AIUsageError) -> HTTPException:
+    message = str(error)
+    if (
+        "KAEL_DOCUMENT_ORGANIZATION_ACCESS_DENIED" in message
+        or "KAEL_DOCUMENT_ACTOR_INVALID" in message
+        or "KAEL_DOCUMENT_FOLDER_ORGANIZATION_MISMATCH" in message
+    ):
+        return HTTPException(
+            status_code=403,
+            detail={"code": "DOCUMENT_FOLDER_ACCESS_DENIED", "message": "Você não possui acesso a esta organização ou pasta."},
+        )
+    if "KAEL_DOCUMENT_FOLDER_NOT_FOUND" in message or "KAEL_DOCUMENT_NOT_FOUND" in message:
+        return HTTPException(
+            status_code=404,
+            detail={"code": "DOCUMENT_OR_FOLDER_NOT_FOUND", "message": "O documento ou a pasta não foi encontrado."},
+        )
+    if "KAEL_DOCUMENT_FOLDER_INPUT_INVALID" in message:
+        return HTTPException(
+            status_code=422,
+            detail={"code": "DOCUMENT_FOLDER_INPUT_INVALID", "message": "Os dados da pasta são inválidos."},
+        )
+    if error.code == "23505":
+        return HTTPException(
+            status_code=409,
+            detail={"code": "DOCUMENT_FOLDER_NAME_EXISTS", "message": "Já existe uma pasta com esse nome nesta organização."},
+        )
+    return HTTPException(
+        status_code=503,
+        detail={"code": error.code or "DOCUMENT_FOLDER_UNAVAILABLE", "message": "Não foi possível concluir a operação da pasta."},
+    )
+
+
+@app.post("/api/documents/folders")
+def manage_document_folder_endpoint(
+    payload: DocumentFolderRequest,
+    current_user: dict = Depends(require_authenticated_user),
+):
+    if not settings.SUPABASE_SECRET_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="O serviço seguro de documentos da KAEL não está configurado.",
+        )
+
+    if payload.action in {"rename", "delete"} and payload.folder_id is None:
+        raise HTTPException(status_code=422, detail="Informe a pasta.")
+    if payload.action == "move" and payload.document_id is None:
+        raise HTTPException(status_code=422, detail="Informe o documento.")
+    if payload.action in {"create", "rename"} and not payload.name:
+        raise HTTPException(status_code=422, detail="Informe o nome da pasta.")
+
+    try:
+        result = manage_document_folder(
+            action=payload.action,
+            organization_id=str(payload.organization_id),
+            actor_user_id=current_user["id"],
+            folder_id=str(payload.folder_id) if payload.folder_id else None,
+            document_id=str(payload.document_id) if payload.document_id else None,
+            folder_name=payload.name,
+        )
+    except AIUsageError as error:
+        raise _document_folder_http_error(error) from error
+
+    if payload.action in {"create", "rename"}:
+        return {
+            "folder_id": str(result["folder_id"]),
+            "name": str(result["name"]),
+        }
+    if payload.action == "move":
+        return {
+            "document_id": str(result["document_id"]),
+            "folder_id": str(result["folder_id"]) if result.get("folder_id") else None,
+        }
+    return {"deleted": True}
