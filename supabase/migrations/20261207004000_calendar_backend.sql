@@ -191,8 +191,30 @@ revoke all on table public.calendar_reminders
 revoke all on table public.calendar_notifications
   from public, anon, authenticated, service_role;
 
-grant select, insert, update, delete on table public.calendar_events
+grant select, delete on table public.calendar_events
   to authenticated;
+grant insert (
+  organization_id,
+  title,
+  description,
+  event_type,
+  starts_at,
+  ends_at,
+  timezone,
+  priority,
+  assigned_to
+) on table public.calendar_events to authenticated;
+grant update (
+  title,
+  description,
+  event_type,
+  starts_at,
+  ends_at,
+  timezone,
+  priority,
+  status,
+  assigned_to
+) on table public.calendar_events to authenticated;
 grant select on table public.calendar_reminders
   to authenticated;
 grant select on table public.calendar_notifications
