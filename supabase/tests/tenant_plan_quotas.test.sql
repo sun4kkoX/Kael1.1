@@ -137,49 +137,49 @@ select extensions.is(
 -- Active/trial entitlements must define the exact subscription billing period.
 set local role service_role;
 select extensions.throws_ok(
-  $select public.set_kael_account_plan(
+  $bill$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000017',
     'essential',
     'active',
     timestamptz '2026-12-04 12:00:00-03',
     null
-  )$,
+  )$bill$,
   '22023',
   'KAEL_BILLING_PERIOD_REQUIRED',
   'active subscription cannot omit its period end'
 );
 select extensions.throws_ok(
-  $select public.set_kael_account_plan(
+  $bill$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000017',
     'essential',
     'active',
     null,
     timestamptz '2027-01-04 12:00:00-03'
-  )$,
+  )$bill$,
   '22023',
   'KAEL_BILLING_PERIOD_REQUIRED',
   'active subscription cannot omit its period start'
 );
 select extensions.throws_ok(
-  $select public.set_kael_account_plan(
+  $bill$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000017',
     'essential',
     'active',
     timestamptz '2026-12-04 12:00:00-03',
     timestamptz '2026-12-04 12:00:00-03'
-  )$,
+  )$bill$,
   '22023',
   'KAEL_BILLING_PERIOD_INVALID',
   'billing period end must be after its start'
 );
 select extensions.lives_ok(
-  $select public.set_kael_account_plan(
+  $bill$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000017',
     'essential',
     'active',
     timestamptz '2026-12-04 12:00:00-03',
     timestamptz '2027-01-04 12:00:00-03'
-  )$,
+  )$bill$,
   'monthly billing period can run from purchase day four to day four'
 );
 reset role;
