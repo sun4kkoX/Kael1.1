@@ -79,6 +79,90 @@ create index kael_document_analyses_org_created_idx
 create index kael_document_analyses_document_created_idx
   on public.kael_document_analyses (document_id, created_at desc);
 
+-- Archive writes are server-only. These narrow trigger checks still validate
+-- the signed-in user and the uploaded object before privileged inserts.
+create or replace function private.enforce_kael_document_archive_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if not exists (
+    select 1
+    from public.organization_memberships as membership
+    where membership.organization_id = new.organization_id
+      and membership.user_id = new.uploaded_by
+      and membership.status = 'active'
+  ) then
+    raise exception using errcode = '42501',
+      message = 'KAEL_DOCUMENT_UPLOADER_NOT_ACTIVE_MEMBER';
+  end if;
+
+  if not exists (
+    select 1
+    from storage.objects as stored_object
+    where stored_object.bucket_id = 'kael-documents'
+      and stored_object.name = new.storage_path
+      and stored_object.owner_id = new.uploaded_by::text
+  ) then
+    raise exception using errcode = '23514',
+      message = 'KAEL_STORAGE_OBJECT_OWNER_MISMATCH';
+  end if;
+
+  return new;
+end;
+$function$;
+
+revoke all on function private.enforce_kael_document_archive_insert()
+  from public, anon, authenticated, service_role;
+
+create trigger kael_documents_validate_server_archive_insert
+  before insert on public.kael_documents
+  for each row
+  execute function private.enforce_kael_document_archive_insert();
+
+create or replace function private.enforce_kael_analysis_archive_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if not exists (
+    select 1
+    from public.organization_memberships as membership
+    where membership.organization_id = new.organization_id
+      and membership.user_id = new.analyzed_by
+      and membership.status = 'active'
+  ) then
+    raise exception using errcode = '42501',
+      message = 'KAEL_ANALYSIS_ACTOR_NOT_ACTIVE_MEMBER';
+  end if;
+
+  if not exists (
+    select 1
+    from public.kael_documents as document
+    where document.id = new.document_id
+      and document.organization_id = new.organization_id
+      and document.status = 'ready'
+  ) then
+    raise exception using errcode = '23503',
+      message = 'KAEL_ANALYSIS_DOCUMENT_NOT_READY';
+  end if;
+
+  return new;
+end;
+$function$;
+
+revoke all on function private.enforce_kael_analysis_archive_insert()
+  from public, anon, authenticated, service_role;
+
+create trigger kael_document_analyses_validate_server_insert
+  before insert on public.kael_document_analyses
+  for each row
+  execute function private.enforce_kael_analysis_archive_insert();
+
 alter table public.kael_documents enable row level security;
 alter table public.kael_documents force row level security;
 alter table public.kael_document_analyses enable row level security;
@@ -89,34 +173,25 @@ revoke all on table public.kael_documents
 revoke all on table public.kael_document_analyses
   from public, anon, authenticated, service_role;
 
-grant select, insert, delete on table public.kael_documents
+grant select, delete on table public.kael_documents
   to authenticated;
 grant update (status, deletion_requested_at)
   on table public.kael_documents to authenticated;
-
-grant select, insert on table public.kael_document_analyses
+grant select on table public.kael_document_analyses
   to authenticated;
+
+-- Only the trusted backend receives direct insert privileges. The service
+-- key must never be included in browser bundles or client responses.
+grant select, insert on table public.kael_documents
+  to service_role;
+grant select, insert on table public.kael_document_analyses
+  to service_role;
 
 create policy kael_documents_select_active_members
   on public.kael_documents
   for select
   to authenticated
   using (private.has_org_role(organization_id, null));
-
-create policy kael_documents_insert_active_members
-  on public.kael_documents
-  for insert
-  to authenticated
-  with check (
-    uploaded_by = (select auth.uid())
-    and private.has_org_role(organization_id, null)
-    and exists (
-      select 1
-      from storage.objects as stored_object
-      where stored_object.bucket_id = 'kael-documents'
-        and stored_object.name = kael_documents.storage_path
-    )
-  );
 
 create policy kael_documents_update_deletion_by_owners_or_uploader
   on public.kael_documents
@@ -163,22 +238,6 @@ create policy kael_document_analyses_select_active_members
   for select
   to authenticated
   using (private.has_org_role(organization_id, null));
-
-create policy kael_document_analyses_insert_active_members
-  on public.kael_document_analyses
-  for insert
-  to authenticated
-  with check (
-    analyzed_by = (select auth.uid())
-    and private.has_org_role(organization_id, null)
-    and exists (
-      select 1
-      from public.kael_documents as document
-      where document.id = kael_document_analyses.document_id
-        and document.organization_id = kael_document_analyses.organization_id
-        and document.status = 'ready'
-    )
-  );
 
 -- Originals are stored in a private bucket with tenant-scoped object RLS.
 -- Object paths are organization UUID / uploader UUID / document UUID.extension.
