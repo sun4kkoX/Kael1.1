@@ -553,3 +553,295 @@
     align-items: flex-start;
   }
 }
+
+
+.dcFolderCreateRow,
+.dcDocumentFilters,
+.dcSavedDocumentActions,
+.dcVersionCompareControls {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.dcFolderCreateRow,
+.dcDocumentFilters {
+  margin-top: 14px;
+}
+
+.dcFolderCreateRow input,
+.dcFolderCreateRow select,
+.dcDocumentFilters input,
+.dcDocumentFilters select,
+.dcFolderSearchInput,
+.dcFolderItem input,
+.dcSavedDocumentActions select,
+.dcVersionCompareControls select {
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .24));
+  border-radius: 9px;
+  outline: none;
+  background: var(--input, rgba(0, 0, 0, .10));
+  color: var(--text, inherit);
+  font: inherit;
+  font-size: 11px;
+}
+
+.dcFolderCreateRow input,
+.dcFolderSearchInput,
+.dcDocumentFilters input {
+  flex: 1;
+}
+
+.dcFolderCreateRow select,
+.dcDocumentFilters select {
+  flex: 0 1 220px;
+}
+
+.dcFolderCreateRow button,
+.dcDocumentFilters button,
+.dcFolderItem button,
+.dcSavedDocumentActions button,
+.dcVersionCompareControls button {
+  display: inline-flex;
+  flex-shrink: 0;
+  min-height: 37px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid rgba(66, 189, 136, .32);
+  border-radius: 9px;
+  background: rgba(66, 189, 136, .08);
+  color: #42bd88;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.dcFolderCreateRow button:disabled,
+.dcFolderItem button:disabled,
+.dcSavedDocumentActions button:disabled,
+.dcVersionCompareControls button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.dcFolderSearchInput {
+  display: block;
+  width: 100%;
+  margin-top: 11px;
+}
+
+.dcFolderList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.dcFolderItem {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .18));
+  border-radius: 10px;
+  background: rgba(128, 150, 137, .045);
+}
+
+.dcFolderName {
+  color: var(--text, inherit);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.dcFolderItem small {
+  color: var(--muted, #8b9c94);
+  font-size: 9px;
+}
+
+.dcFolderItem button {
+  min-height: 29px;
+  padding: 5px 7px;
+}
+
+.dcFolderItem input {
+  width: 145px;
+  min-height: 30px;
+  padding: 5px 7px;
+}
+
+.dcDocumentFilters {
+  padding-top: 12px;
+  border-top: 1px solid var(--line, rgba(140, 160, 148, .16));
+}
+
+.dcSavedDocumentActions {
+  flex-shrink: 0;
+}
+
+.dcSavedDocumentActions select {
+  max-width: 210px;
+}
+
+.dcVersionCompareControls {
+  flex-wrap: wrap;
+  padding: 12px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .16));
+  border-radius: 10px;
+  background: rgba(128, 150, 137, .04);
+  margin-bottom: 11px;
+}
+
+.dcVersionCompareControls label {
+  display: grid;
+  min-width: 130px;
+  flex: 1;
+  gap: 5px;
+  color: var(--muted, #8b9c94);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.dcComparisonPanel {
+  margin-top: 13px;
+  padding: 13px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .18));
+  border-radius: 11px;
+  background: rgba(128, 150, 137, .035);
+}
+
+.dcComparisonHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  color: var(--text, inherit);
+  font-size: 11px;
+}
+
+.dcComparisonHeading span {
+  color: #42bd88;
+  font-weight: 800;
+}
+
+.dcComparisonList {
+  display: grid;
+  gap: 7px;
+  max-height: 380px;
+  overflow: auto;
+}
+
+.dcComparisonItem {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .14));
+  border-radius: 8px;
+  background: var(--panel, rgba(128, 150, 137, .045));
+}
+
+.dcComparisonItem > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.dcComparisonItem strong {
+  color: var(--text, inherit);
+  font-size: 10px;
+}
+
+.dcComparisonItem small {
+  color: var(--muted, #8b9c94);
+  font-size: 9px;
+}
+
+.dcComparisonValues {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  max-width: 55%;
+  text-align: right;
+}
+
+.dcComparisonValues span {
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+}
+
+.dcComparisonValues .before {
+  color: #d58a8a;
+  text-decoration: line-through;
+}
+
+.dcComparisonValues .after {
+  color: #42bd88;
+}
+
+@media (max-width: 760px) {
+  .dcFolderCreateRow,
+  .dcDocumentFilters {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .dcFolderCreateRow input,
+  .dcFolderCreateRow select,
+  .dcDocumentFilters input,
+  .dcDocumentFilters select,
+  .dcFolderCreateRow button,
+  .dcDocumentFilters button {
+    width: 100%;
+    max-width: none;
+  }
+
+  .dcFolderList {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .dcFolderItem {
+    flex-wrap: wrap;
+  }
+
+  .dcSavedDocumentItem {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .dcSavedDocumentActions {
+    width: 100%;
+  }
+
+  .dcSavedDocumentActions select,
+  .dcSavedDocumentActions button {
+    flex: 1;
+    max-width: none;
+  }
+
+  .dcVersionCompareControls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .dcComparisonHeading,
+  .dcComparisonItem {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .dcComparisonValues {
+    max-width: 100%;
+    text-align: left;
+  }
+}
