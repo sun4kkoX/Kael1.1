@@ -110,9 +110,15 @@ create policy kael_documents_insert_active_members
   with check (
     uploaded_by = (select auth.uid())
     and private.has_org_role(organization_id, null)
+    and exists (
+      select 1
+      from storage.objects as stored_object
+      where stored_object.bucket_id = 'kael-documents'
+        and stored_object.name = kael_documents.storage_path
+    )
   );
 
-create policy kael_documents_update_deletion_by_admins
+create policy kael_documents_update_deletion_by_owners_or_uploader
   on public.kael_documents
   for update
   to authenticated
@@ -137,7 +143,7 @@ create policy kael_documents_update_deletion_by_admins
     )
   );
 
-create policy kael_documents_delete_by_admins
+create policy kael_documents_delete_owners_or_uploader
   on public.kael_documents
   for delete
   to authenticated
@@ -168,14 +174,14 @@ create policy kael_document_analyses_insert_active_members
     and exists (
       select 1
       from public.kael_documents as document
-      where document.id = document_id
+      where document.id = kael_document_analyses.document_id
         and document.organization_id = kael_document_analyses.organization_id
         and document.status = 'ready'
     )
   );
 
--- The original workbook is stored privately. Object paths are fixed as:
--- organization UUID / uploader UUID / document UUID.extension
+-- Originals are stored in a private bucket with tenant-scoped object RLS.
+-- Object paths are organization UUID / uploader UUID / document UUID.extension.
 insert into storage.buckets (
   id,
   name,
@@ -209,16 +215,7 @@ create policy kael_document_objects_select_members
     bucket_id = 'kael-documents'
     and cardinality(storage.foldername(name)) = 2
     and storage.filename(name) ~*
-      '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(csv|xlsx)
-  on storage.objects;
-create policy kael_document_objects_insert_uploader
-  on storage.objects
-  for insert
-  to authenticated
-  with check (
-    bucket_id = 'kael-documents'
-    and cardinality(storage.foldername(name)) = 2
-    and (storage.foldername(name))[2] = (select auth.uid())::text
+      '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(csv|xlsx)$'
     and case
       when (storage.foldername(name))[1] ~*
         '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
@@ -230,9 +227,32 @@ create policy kael_document_objects_insert_uploader
     end
   );
 
-drop policy if exists kael_document_objects_delete_by_admins
+drop policy if exists kael_document_objects_insert_uploader
   on storage.objects;
-create policy kael_document_objects_delete_by_admins
+create policy kael_document_objects_insert_uploader
+  on storage.objects
+  for insert
+  to authenticated
+  with check (
+    bucket_id = 'kael-documents'
+    and cardinality(storage.foldername(name)) = 2
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+    and storage.filename(name) ~*
+      '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(csv|xlsx)$'
+    and case
+      when (storage.foldername(name))[1] ~*
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      then private.has_org_role(
+        (storage.foldername(name))[1]::uuid,
+        null
+      )
+      else false
+    end
+  );
+
+drop policy if exists kael_document_objects_delete_owners_or_uploader
+  on storage.objects;
+create policy kael_document_objects_delete_owners_or_uploader
   on storage.objects
   for delete
   to authenticated
@@ -240,262 +260,10 @@ create policy kael_document_objects_delete_by_admins
     bucket_id = 'kael-documents'
     and cardinality(storage.foldername(name)) = 2
     and storage.filename(name) ~*
-      '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(csv|xlsx)
-
-comment on table public.kael_documents is
-  'Metadata for imported CSV/XLSX originals in the private kael-documents bucket. SHA-256 is unique per organization to prevent duplicate imports.';
-comment on table public.kael_document_analyses is
-  'Immutable JSON snapshots of server-computed spreadsheet analyses. Original rows remain in the private Storage object, not duplicated in this table.';
-comment on column public.kael_documents.storage_path is
-  'Must be organization_id/uploader_id/document_id.extension; the Storage RLS policies validate organization membership and uploader identity.';
-comment on column public.kael_documents.status is
-  'Deletion is resumable: mark deleting, remove the private Storage object, then delete the row (analyses cascade).';
-comment on bucket storage.buckets is
-  'KAEL original spreadsheet files are stored in this private bucket with tenant-scoped object RLS.';
-
-    and case
-      when (storage.foldername(name))[1] ~*
-        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-  on storage.objects;
-create policy kael_document_objects_insert_uploader
-  on storage.objects
-  for insert
-  to authenticated
-  with check (
-    bucket_id = 'kael-documents'
-    and cardinality(storage.foldername(name)) = 2
-    and (storage.foldername(name))[2] = (select auth.uid())::text
+      '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(csv|xlsx)$'
     and case
       when (storage.foldername(name))[1] ~*
         '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        null
-      )
-      else false
-    end
-  );
-
-drop policy if exists kael_document_objects_delete_by_admins
-  on storage.objects;
-create policy kael_document_objects_delete_by_admins
-  on storage.objects
-  for delete
-  to authenticated
-  using (
-    bucket_id = 'kael-documents'
-    and case
-      when cardinality(storage.foldername(name)) = 2
-       and (storage.foldername(name))[1] ~*
-         '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        array['owner', 'admin']::text[]
-      )
-      else false
-    end
-  );
-
-comment on table public.kael_documents is
-  'Metadata for imported CSV/XLSX originals in the private kael-documents bucket. SHA-256 is unique per organization to prevent duplicate imports.';
-comment on table public.kael_document_analyses is
-  'Immutable JSON snapshots of server-computed spreadsheet analyses. Original rows remain in the private Storage object, not duplicated in this table.';
-comment on column public.kael_documents.storage_path is
-  'Must be organization_id/uploader_id/document_id.extension; the Storage RLS policies validate organization membership and uploader identity.';
-comment on column public.kael_documents.status is
-  'Deletion is resumable: mark deleting, remove the private Storage object, then delete the row (analyses cascade).';
-comment on bucket storage.buckets is
-  'KAEL original spreadsheet files are stored in this private bucket with tenant-scoped object RLS.';
-
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        null
-      )
-      else false
-    end
-  );
-
-drop policy if exists kael_document_objects_insert_uploader
-  on storage.objects;
-create policy kael_document_objects_insert_uploader
-  on storage.objects
-  for insert
-  to authenticated
-  with check (
-    bucket_id = 'kael-documents'
-    and cardinality(storage.foldername(name)) = 2
-    and (storage.foldername(name))[2] = (select auth.uid())::text
-    and case
-      when (storage.foldername(name))[1] ~*
-        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        null
-      )
-      else false
-    end
-  );
-
-drop policy if exists kael_document_objects_delete_by_admins
-  on storage.objects;
-create policy kael_document_objects_delete_by_admins
-  on storage.objects
-  for delete
-  to authenticated
-  using (
-    bucket_id = 'kael-documents'
-    and case
-      when cardinality(storage.foldername(name)) = 2
-       and (storage.foldername(name))[1] ~*
-         '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        array['owner', 'admin']::text[]
-      )
-      else false
-    end
-  );
-
-comment on table public.kael_documents is
-  'Metadata for imported CSV/XLSX originals in the private kael-documents bucket. SHA-256 is unique per organization to prevent duplicate imports.';
-comment on table public.kael_document_analyses is
-  'Immutable JSON snapshots of server-computed spreadsheet analyses. Original rows remain in the private Storage object, not duplicated in this table.';
-comment on column public.kael_documents.storage_path is
-  'Must be organization_id/uploader_id/document_id.extension; the Storage RLS policies validate organization membership and uploader identity.';
-comment on column public.kael_documents.status is
-  'Deletion is resumable: mark deleting, remove the private Storage object, then delete the row (analyses cascade).';
-comment on bucket storage.buckets is
-  'KAEL original spreadsheet files are stored in this private bucket with tenant-scoped object RLS.';
-
-    and case
-      when (storage.foldername(name))[1] ~*
-        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-
-comment on table public.kael_documents is
-  'Metadata for imported CSV/XLSX originals in the private kael-documents bucket. SHA-256 is unique per organization to prevent duplicate imports.';
-comment on table public.kael_document_analyses is
-  'Immutable JSON snapshots of server-computed spreadsheet analyses. Original rows remain in the private Storage object, not duplicated in this table.';
-comment on column public.kael_documents.storage_path is
-  'Must be organization_id/uploader_id/document_id.extension; the Storage RLS policies validate organization membership and uploader identity.';
-comment on column public.kael_documents.status is
-  'Deletion is resumable: mark deleting, remove the private Storage object, then delete the row (analyses cascade).';
-comment on bucket storage.buckets is
-  'KAEL original spreadsheet files are stored in this private bucket with tenant-scoped object RLS.';
-
-    and case
-      when (storage.foldername(name))[1] ~*
-        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-  on storage.objects;
-create policy kael_document_objects_insert_uploader
-  on storage.objects
-  for insert
-  to authenticated
-  with check (
-    bucket_id = 'kael-documents'
-    and cardinality(storage.foldername(name)) = 2
-    and (storage.foldername(name))[2] = (select auth.uid())::text
-    and case
-      when (storage.foldername(name))[1] ~*
-        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        null
-      )
-      else false
-    end
-  );
-
-drop policy if exists kael_document_objects_delete_by_admins
-  on storage.objects;
-create policy kael_document_objects_delete_by_admins
-  on storage.objects
-  for delete
-  to authenticated
-  using (
-    bucket_id = 'kael-documents'
-    and case
-      when cardinality(storage.foldername(name)) = 2
-       and (storage.foldername(name))[1] ~*
-         '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        array['owner', 'admin']::text[]
-      )
-      else false
-    end
-  );
-
-comment on table public.kael_documents is
-  'Metadata for imported CSV/XLSX originals in the private kael-documents bucket. SHA-256 is unique per organization to prevent duplicate imports.';
-comment on table public.kael_document_analyses is
-  'Immutable JSON snapshots of server-computed spreadsheet analyses. Original rows remain in the private Storage object, not duplicated in this table.';
-comment on column public.kael_documents.storage_path is
-  'Must be organization_id/uploader_id/document_id.extension; the Storage RLS policies validate organization membership and uploader identity.';
-comment on column public.kael_documents.status is
-  'Deletion is resumable: mark deleting, remove the private Storage object, then delete the row (analyses cascade).';
-comment on bucket storage.buckets is
-  'KAEL original spreadsheet files are stored in this private bucket with tenant-scoped object RLS.';
-
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        null
-      )
-      else false
-    end
-  );
-
-drop policy if exists kael_document_objects_insert_uploader
-  on storage.objects;
-create policy kael_document_objects_insert_uploader
-  on storage.objects
-  for insert
-  to authenticated
-  with check (
-    bucket_id = 'kael-documents'
-    and cardinality(storage.foldername(name)) = 2
-    and (storage.foldername(name))[2] = (select auth.uid())::text
-    and case
-      when (storage.foldername(name))[1] ~*
-        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        null
-      )
-      else false
-    end
-  );
-
-drop policy if exists kael_document_objects_delete_by_admins
-  on storage.objects;
-create policy kael_document_objects_delete_by_admins
-  on storage.objects
-  for delete
-  to authenticated
-  using (
-    bucket_id = 'kael-documents'
-    and case
-      when cardinality(storage.foldername(name)) = 2
-       and (storage.foldername(name))[1] ~*
-         '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        array['owner', 'admin']::text[]
-      )
-      else false
-    end
-  );
-
-comment on table public.kael_documents is
-  'Metadata for imported CSV/XLSX originals in the private kael-documents bucket. SHA-256 is unique per organization to prevent duplicate imports.';
-comment on table public.kael_document_analyses is
-  'Immutable JSON snapshots of server-computed spreadsheet analyses. Original rows remain in the private Storage object, not duplicated in this table.';
-comment on column public.kael_documents.storage_path is
-  'Must be organization_id/uploader_id/document_id.extension; the Storage RLS policies validate organization membership and uploader identity.';
-comment on column public.kael_documents.status is
-  'Deletion is resumable: mark deleting, remove the private Storage object, then delete the row (analyses cascade).';
-comment on bucket storage.buckets is
-  'KAEL original spreadsheet files are stored in this private bucket with tenant-scoped object RLS.';
-
       then (
         private.has_org_role(
           (storage.foldername(name))[1]::uuid,
@@ -518,122 +286,6 @@ comment on table public.kael_documents is
 comment on table public.kael_document_analyses is
   'Immutable JSON snapshots of server-computed spreadsheet analyses. Original rows remain in the private Storage object, not duplicated in this table.';
 comment on column public.kael_documents.storage_path is
-  'Must be organization_id/uploader_id/document_id.extension; the Storage RLS policies validate organization membership and uploader identity.';
+  'Must be organization_id/uploader_id/document_id.extension; Storage RLS validates organization membership and uploader identity.';
 comment on column public.kael_documents.status is
   'Deletion is resumable: mark deleting, remove the private Storage object, then delete the row (analyses cascade).';
-comment on bucket storage.buckets is
-  'KAEL original spreadsheet files are stored in this private bucket with tenant-scoped object RLS.';
-
-    and case
-      when (storage.foldername(name))[1] ~*
-        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-  on storage.objects;
-create policy kael_document_objects_insert_uploader
-  on storage.objects
-  for insert
-  to authenticated
-  with check (
-    bucket_id = 'kael-documents'
-    and cardinality(storage.foldername(name)) = 2
-    and (storage.foldername(name))[2] = (select auth.uid())::text
-    and case
-      when (storage.foldername(name))[1] ~*
-        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        null
-      )
-      else false
-    end
-  );
-
-drop policy if exists kael_document_objects_delete_by_admins
-  on storage.objects;
-create policy kael_document_objects_delete_by_admins
-  on storage.objects
-  for delete
-  to authenticated
-  using (
-    bucket_id = 'kael-documents'
-    and case
-      when cardinality(storage.foldername(name)) = 2
-       and (storage.foldername(name))[1] ~*
-         '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        array['owner', 'admin']::text[]
-      )
-      else false
-    end
-  );
-
-comment on table public.kael_documents is
-  'Metadata for imported CSV/XLSX originals in the private kael-documents bucket. SHA-256 is unique per organization to prevent duplicate imports.';
-comment on table public.kael_document_analyses is
-  'Immutable JSON snapshots of server-computed spreadsheet analyses. Original rows remain in the private Storage object, not duplicated in this table.';
-comment on column public.kael_documents.storage_path is
-  'Must be organization_id/uploader_id/document_id.extension; the Storage RLS policies validate organization membership and uploader identity.';
-comment on column public.kael_documents.status is
-  'Deletion is resumable: mark deleting, remove the private Storage object, then delete the row (analyses cascade).';
-comment on bucket storage.buckets is
-  'KAEL original spreadsheet files are stored in this private bucket with tenant-scoped object RLS.';
-
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        null
-      )
-      else false
-    end
-  );
-
-drop policy if exists kael_document_objects_insert_uploader
-  on storage.objects;
-create policy kael_document_objects_insert_uploader
-  on storage.objects
-  for insert
-  to authenticated
-  with check (
-    bucket_id = 'kael-documents'
-    and cardinality(storage.foldername(name)) = 2
-    and (storage.foldername(name))[2] = (select auth.uid())::text
-    and case
-      when (storage.foldername(name))[1] ~*
-        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        null
-      )
-      else false
-    end
-  );
-
-drop policy if exists kael_document_objects_delete_by_admins
-  on storage.objects;
-create policy kael_document_objects_delete_by_admins
-  on storage.objects
-  for delete
-  to authenticated
-  using (
-    bucket_id = 'kael-documents'
-    and case
-      when cardinality(storage.foldername(name)) = 2
-       and (storage.foldername(name))[1] ~*
-         '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then private.has_org_role(
-        (storage.foldername(name))[1]::uuid,
-        array['owner', 'admin']::text[]
-      )
-      else false
-    end
-  );
-
-comment on table public.kael_documents is
-  'Metadata for imported CSV/XLSX originals in the private kael-documents bucket. SHA-256 is unique per organization to prevent duplicate imports.';
-comment on table public.kael_document_analyses is
-  'Immutable JSON snapshots of server-computed spreadsheet analyses. Original rows remain in the private Storage object, not duplicated in this table.';
-comment on column public.kael_documents.storage_path is
-  'Must be organization_id/uploader_id/document_id.extension; the Storage RLS policies validate organization membership and uploader identity.';
-comment on column public.kael_documents.status is
-  'Deletion is resumable: mark deleting, remove the private Storage object, then delete the row (analyses cascade).';
-comment on bucket storage.buckets is
-  'KAEL original spreadsheet files are stored in this private bucket with tenant-scoped object RLS.';
