@@ -330,20 +330,6 @@ select extensions.is(
   2,
   'one retry reuses the original reserved quota slot'
 );
-select extensions.throws_ok(
-  $$select public.start_kael_ai_usage_attempt(
-    (
-      select id from private.kael_ai_usage_events
-      where request_id = 'a2200000-0000-4000-8000-000000000001'
-    ),
-    'a2000000-0000-4000-8000-000000000001',
-    'google_gemini',
-    'test-model'
-  )$$,
-  'P0001',
-  'KAEL_AI_ATTEMPT_LIMIT_REACHED',
-  'provider attempt count cannot exceed two per reservation'
-);
 select extensions.is(
   public.finish_kael_ai_usage_attempt(
     (
@@ -358,6 +344,20 @@ select extensions.is(
   ),
   'succeeded',
   'successful provider attempt is persisted'
+);
+select extensions.throws_ok(
+  $select public.start_kael_ai_usage_attempt(
+    (
+      select id from private.kael_ai_usage_events
+      where request_id = 'a2200000-0000-4000-8000-000000000001'
+    ),
+    'a2000000-0000-4000-8000-000000000001',
+    'google_gemini',
+    'test-model'
+  )$,
+  'P0001',
+  'KAEL_AI_ATTEMPT_LIMIT_REACHED',
+  'provider attempt count cannot exceed two per reservation'
 );
 select extensions.is(
   public.commit_kael_ai_usage(
@@ -526,7 +526,7 @@ select extensions.is(
     'a2000000-0000-4000-8000-000000000001',
     'google_gemini',
     'test-model'
-  ),
+  )::integer,
   1,
   'orphan fixture starts a provider attempt before expiry'
 );
