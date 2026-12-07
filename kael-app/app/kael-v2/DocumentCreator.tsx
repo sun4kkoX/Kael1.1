@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   FileSpreadsheet,
   FileText,
@@ -49,6 +49,8 @@ export default function DocumentCreator() {
   const [notice, setNotice] = useState(
     "Descreva o documento que deseja montar.",
   );
+  const [isGenerating, setIsGenerating] = useState(false);
+  const requestIdRef = useRef<string | null>(null);
 
   const activeSheet = sheets.find((sheet) => sheet.id === activeId) ?? sheets[0];
 
@@ -76,22 +78,27 @@ export default function DocumentCreator() {
   async function generatePreview() {
   const instruction = prompt.trim();
 
+  if (isGenerating) return;
+
   if (!instruction) {
     setNotice("Escreva uma instrução antes de gerar a prévia.");
     return;
   }
 
+  const requestId = requestIdRef.current ?? crypto.randomUUID();
+  requestIdRef.current = requestId;
+  setIsGenerating(true);
   setNotice("A KAEL está interpretando seu pedido com inteligência artificial...");
 
   try {
     const response = await fetch("/api/kael/spreadsheets/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ instruction }),
+      body: JSON.stringify({ instruction, request_id: requestId }),
     });
 
     const data = await response.json() as {
-      detail?: string;
+      detail?: string | { code?: string; message?: string };
       status?: string;
       title?: string;
       sheets?: Array<{
@@ -104,8 +111,15 @@ export default function DocumentCreator() {
     };
 
     if (!response.ok) {
-      throw new Error(data.detail || `Erro HTTP ${response.status}`);
+      const detail = typeof data.detail === "string"
+        ? data.detail
+        : data.detail?.message || data.detail?.code || `Erro HTTP ${response.status}`;
+      throw new Error(detail);
     }
+
+    // A successful planner response is a completed logical operation. A
+    // later clarification is a new operation and receives a new request ID.
+    requestIdRef.current = null;
 
     if (data.status === "needs_clarification") {
       const questions = (data.questions || []).filter(Boolean);
@@ -171,6 +185,8 @@ export default function DocumentCreator() {
       : "Erro desconhecido.";
 
     setNotice(`Não foi possível gerar a planilha: ${message}`);
+  } finally {
+    setIsGenerating(false);
   }
 }
 
