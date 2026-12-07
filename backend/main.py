@@ -360,7 +360,6 @@ def plan_spreadsheet(
                     succeeded=False,
                     failure_reason="grounding_rejected",
                 )
-                record_provider_result(provider_key, True)
                 refund_usage(
                     event_id=event_id,
                     actor_user_id=actor_user_id,
@@ -372,6 +371,13 @@ def plan_spreadsheet(
                     status_code=503,
                     detail="Não foi possível finalizar a auditoria da operação de IA.",
                 )
+
+            # The provider returned a parseable response; grounding is a
+            # business validation result, not a provider availability failure.
+            try:
+                record_provider_result(provider_key, True)
+            except AIUsageError:
+                logger.exception("Falha ao atualizar a telemetria do provedor após grounding rejection.")
             return error.safe_plan
 
         except (ValidationError, InvalidProviderOutputError) as error:
@@ -384,7 +390,6 @@ def plan_spreadsheet(
                     succeeded=False,
                     failure_reason="invalid_output",
                 )
-                record_provider_result(provider_key, True)
                 refund_usage(
                     event_id=event_id,
                     actor_user_id=actor_user_id,
@@ -396,6 +401,13 @@ def plan_spreadsheet(
                     status_code=503,
                     detail="Não foi possível finalizar a auditoria da operação de IA.",
                 )
+
+            # Invalid structured output is a provider quality failure. It is
+            # not retried automatically, but it contributes to the breaker.
+            try:
+                record_provider_result(provider_key, False)
+            except AIUsageError:
+                logger.exception("Falha ao atualizar a telemetria após saída inválida do Gemini.")
             raise HTTPException(
                 status_code=502,
                 detail={"code": "AI_INVALID_OUTPUT", "message": "O provedor retornou uma estrutura inválida. A operação foi estornada."},
@@ -467,7 +479,6 @@ def plan_spreadsheet(
                 succeeded=True,
                 http_status=200,
             )
-            record_provider_result(provider_key, True)
             final_status = commit_usage(
                 event_id=event_id,
                 actor_user_id=actor_user_id,
@@ -478,6 +489,13 @@ def plan_spreadsheet(
                 status_code=503,
                 detail="A resposta foi gerada, mas a confirmação de quota não pôde ser concluída. A reserva será reconciliada automaticamente.",
             ) from error
+
+        # Billing commit is authoritative. Circuit telemetry is secondary and
+        # must never prevent delivery of a successfully metered response.
+        try:
+            record_provider_result(provider_key, True)
+        except AIUsageError:
+            logger.exception("Falha ao atualizar a telemetria após commit da operação de IA.")
 
         if final_status != "committed":
             raise HTTPException(
