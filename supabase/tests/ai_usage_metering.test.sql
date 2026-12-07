@@ -1,7 +1,7 @@
 -- KAEL AI usage metering tests. Runs only on the disposable local CI database.
 begin;
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(34);
+select extensions.plan(41);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -124,6 +124,27 @@ select extensions.is(
   'authenticated users cannot refund their own quota'
 );
 
+select extensions.is(
+  has_function_privilege('service_role', 'public.start_kael_ai_usage_attempt(uuid,uuid,text,text)', 'EXECUTE'),
+  true,
+  'trusted server can start an audited provider attempt'
+);
+select extensions.is(
+  has_function_privilege('authenticated', 'public.start_kael_ai_usage_attempt(uuid,uuid,text,text)', 'EXECUTE'),
+  false,
+  'authenticated users cannot forge provider attempt records'
+);
+select extensions.is(
+  has_function_privilege('service_role', 'public.commit_kael_ai_usage(uuid,uuid)', 'EXECUTE'),
+  true,
+  'trusted server can commit successful usage'
+);
+select extensions.is(
+  has_function_privilege('authenticated', 'public.commit_kael_ai_usage(uuid,uuid)', 'EXECUTE'),
+  false,
+  'authenticated users cannot commit their own usage'
+);
+
 -- The orphan cleanup is installed as a recurring database job.
 select extensions.ok(
   exists (
@@ -226,17 +247,19 @@ select extensions.throws_ok(
   'user without active tenant membership cannot reserve quota'
 );
 select extensions.throws_ok(
-  $$select * from public.reserve_kael_ai_usage(
+  $select * from public.reserve_kael_ai_usage(
     'a2100000-0000-4000-8000-000000000001',
     'a2000000-0000-4000-8000-000000000004',
     'a2200000-0000-4000-8000-000000000003',
     'spreadsheet_plan',
     repeat('d', 64)
-  )$$,
+  )$,
   '42501',
   'KAEL_AI_USAGE_ACTOR_INVALID',
   'anonymous Auth user cannot reserve AI quota even with a membership row'
 );
+
+reset role;
 
 -- One logical reservation supports at most two audited provider attempts.
 select extensions.is(
