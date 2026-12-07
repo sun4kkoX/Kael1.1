@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -27,16 +28,38 @@ class DashboardApiTests(unittest.TestCase):
             b"A,300\n"
         )
 
-        response = self.client.post(
-            "/api/spreadsheets/analyze",
-            files={
-                "file": (
-                    "vendas.csv",
-                    content,
-                    "text/csv",
-                )
-            },
-        )
+        with (
+            patch(
+                "routes.spreadsheets.find_imported_document",
+                return_value=(
+                    {
+                        "id": "41000000-0000-4000-8000-000000000001",
+                        "status": "ready",
+                    },
+                    "31000000-0000-4000-8000-000000000001",
+                ),
+            ),
+            patch(
+                "routes.spreadsheets.save_analysis",
+                return_value={
+                    "id": "51000000-0000-4000-8000-000000000001",
+                },
+            ),
+        ):
+            response = self.client.post(
+                "/api/spreadsheets/analyze",
+                headers={"Authorization": "Bearer test-access-token"},
+                data={
+                    "organization_id": "31000000-0000-4000-8000-000000000001",
+                },
+                files={
+                    "file": (
+                        "vendas.csv",
+                        content,
+                        "text/csv",
+                    )
+                },
+            )
 
         self.assertEqual(response.status_code, 200)
 
