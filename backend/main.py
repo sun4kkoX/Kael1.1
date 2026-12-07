@@ -177,17 +177,17 @@ def health():
 def readiness():
     """Readiness probe for configuration and the server-only usage-ledger RPC."""
     checks = {
-        "supabase_auth": "configured" if (
+        "supabase_auth_config": "configured" if (
             settings.SUPABASE_URL and settings.SUPABASE_PUBLISHABLE_KEY
         ) else "missing_configuration",
         "supabase_usage_ledger": "not_checked",
-        "gemini": "configured" if (
+        "gemini_config": "configured" if (
             settings.GEMINI_API_KEY and settings.GEMINI_MODEL
         ) else "missing_configuration",
     }
 
     if (
-        checks["supabase_auth"] == "configured"
+        checks["supabase_auth_config"] == "configured"
         and settings.SUPABASE_SECRET_KEY
     ):
         try:
@@ -209,9 +209,9 @@ def readiness():
         checks["supabase_usage_ledger"] = "missing_configuration"
 
     ready = (
-        checks["supabase_auth"] == "configured"
+        checks["supabase_auth_config"] == "configured"
         and checks["supabase_usage_ledger"] == "ready"
-        and checks["gemini"] == "configured"
+        and checks["gemini_config"] == "configured"
     )
     if not ready:
         raise HTTPException(
