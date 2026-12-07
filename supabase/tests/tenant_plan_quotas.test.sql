@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(42);
+select extensions.plan(45);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -21,7 +21,7 @@ select
       'terms_version', '0.2-draft-2026-12-06',
       'privacy_version', '0.2-draft-2026-12-06')),
   clock_timestamp(), clock_timestamp(), false, false
-from generate_series(1, 10) as users(n);
+from generate_series(1, 17) as users(n);
 
 -- The database catalog mirrors the accepted launch proposal.
 select extensions.is(
@@ -138,13 +138,13 @@ select extensions.is(
 -- an indefinite trial subscription.
 set local role service_role;
 select extensions.throws_ok(
-  $select public.set_kael_account_plan(
+  $$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000001',
     'essential',
     'trialing',
     clock_timestamp(),
     null
-  )$,
+  )$$,
   '22023',
   'KAEL_TRIAL_END_REQUIRED',
   'server cannot provision an indefinite trial'
@@ -261,12 +261,55 @@ select extensions.lives_ok(
   'server can upgrade the account to Empresarial'
 );
 select extensions.lives_ok(
-  $$select public.create_kael_organization_for_account(
+  $select public.create_kael_organization_for_account(
     'a1000000-0000-4000-8000-000000000001',
     'Enterprise Org Two',
     'enterprise-org-two'
-  )$$,
+  )$,
   'Empresarial can create a second organization'
+);
+
+-- The Enterprise cap is 15 seats, including the owner. Ten additional
+-- invitations fill seats 6 through 15 after the five Profissional seats.
+select extensions.lives_ok(
+  $sql$
+  do $block$
+  declare
+    v_user_number integer;
+    v_organization_id uuid;
+  begin
+    select id into v_organization_id
+    from public.organizations
+    where slug = 'essential-quota-test';
+
+    for v_user_number in 7..16 loop
+      perform public.invite_organization_member(
+        v_organization_id,
+        ('a1000000-0000-4000-8000-' || lpad(v_user_number::text, 12, '0'))::uuid,
+        'member'
+      );
+    end loop;
+  end;
+  $block$;
+  $sql$,
+  'Empresarial can fill the remaining ten seats up to fifteen'
+);
+select extensions.throws_ok(
+  $select public.invite_organization_member(
+    (select id from public.organizations where slug='essential-quota-test'),
+    'a1000000-0000-4000-8000-000000000017',
+    'member'
+  )$,
+  'P0001',
+  'KAEL_MEMBER_QUOTA_REACHED',
+  'Empresarial rejects a sixteenth user'
+);
+select extensions.is(
+  (select count(*)::integer from public.organization_memberships
+   where organization_id=(select id from public.organizations where slug='essential-quota-test')
+     and status in ('active','invited','suspended')),
+  15,
+  'Empresarial seat count stops exactly at fifteen'
 );
 select extensions.lives_ok(
   $$select public.create_kael_organization_for_account(
