@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 import settings
+from document_store import manage_document_folder
 from ai_usage import (
     AIUsageError,
     finish_attempt,
@@ -58,6 +59,7 @@ app.add_middleware(
 MAX_UPLOAD_REQUEST_BYTES = 10 * 1024 * 1024 + 64 * 1024
 MAX_PLAN_REQUEST_BYTES = 32 * 1024
 MAX_DOCUMENT_SAVE_REQUEST_BYTES = 5 * 1024 * 1024 + 64 * 1024
+MAX_DOCUMENT_FOLDER_REQUEST_BYTES = 16 * 1024
 
 
 class RequestBodyLimitMiddleware:
@@ -72,6 +74,7 @@ class RequestBodyLimitMiddleware:
             "/api/pdfs/analyze": MAX_UPLOAD_REQUEST_BYTES,
             "/api/spreadsheets/plan": MAX_PLAN_REQUEST_BYTES,
             "/api/documents/save-version": MAX_DOCUMENT_SAVE_REQUEST_BYTES,
+            "/api/documents/folders": MAX_DOCUMENT_FOLDER_REQUEST_BYTES,
         }
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -185,6 +188,24 @@ class SaveDocumentVersionRequest(BaseModel):
             raise ValueError("O conteúdo do documento é inválido.") from error
         if len(encoded) > 5_000_000:
             raise ValueError("O documento ultrapassa o limite de 5 MB.")
+        return value
+
+
+class DocumentFolderRequest(BaseModel):
+    action: Literal["create", "rename", "delete", "move"]
+    organization_id: UUID
+    folder_id: UUID | None = None
+    document_id: UUID | None = None
+    name: str | None = Field(default=None, max_length=64)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value or len(value) > 64 or "/" in value or "\\" in value:
+            raise ValueError("O nome da pasta deve ter entre 1 e 64 caracteres e não conter barras.")
         return value
 
 
@@ -757,3 +778,76 @@ def save_document_version_endpoint(
         "is_idempotent": bool(saved["is_idempotent"]),
         "ai_usage_status": str(saved["ai_usage_status"]),
     }
+
+
+def _document_folder_http_error(error: AIUsageError) -> HTTPException:
+    message = str(error)
+    if "KAEL_DOCUMENT_ORGANIZATION_ACCESS_DENIED" in message
+       or "KAEL_DOCUMENT_ACTOR_INVALID" in message
+       or "KAEL_DOCUMENT_FOLDER_ORGANIZATION_MISMATCH" in message:
+        return HTTPException(
+            status_code=403,
+            detail={"code": "DOCUMENT_FOLDER_ACCESS_DENIED", "message": "Você não possui acesso a esta organização ou pasta."},
+        )
+    if "KAEL_DOCUMENT_FOLDER_NOT_FOUND" in message or "KAEL_DOCUMENT_NOT_FOUND" in message:
+        return HTTPException(
+            status_code=404,
+            detail={"code": "DOCUMENT_OR_FOLDER_NOT_FOUND", "message": "O documento ou a pasta não foi encontrado."},
+        )
+    if "KAEL_DOCUMENT_FOLDER_INPUT_INVALID" in message:
+        return HTTPException(
+            status_code=422,
+            detail={"code": "DOCUMENT_FOLDER_INPUT_INVALID", "message": "Os dados da pasta são inválidos."},
+        )
+    if error.code == "23505":
+        return HTTPException(
+            status_code=409,
+            detail={"code": "DOCUMENT_FOLDER_NAME_EXISTS", "message": "Já existe uma pasta com esse nome nesta organização."},
+        )
+    return HTTPException(
+        status_code=503,
+        detail={"code": error.code or "DOCUMENT_FOLDER_UNAVAILABLE", "message": "Não foi possível concluir a operação da pasta."},
+    )
+
+
+@app.post("/api/documents/folders")
+def manage_document_folder_endpoint(
+    payload: DocumentFolderRequest,
+    current_user: dict = Depends(require_authenticated_user),
+):
+    if not settings.SUPABASE_SECRET_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="O serviço seguro de documentos da KAEL não está configurado.",
+        )
+
+    if payload.action in {"rename", "delete"} and payload.folder_id is None:
+        raise HTTPException(status_code=422, detail="Informe a pasta.")
+    if payload.action == "move" and payload.document_id is None:
+        raise HTTPException(status_code=422, detail="Informe o documento.")
+    if payload.action in {"create", "rename"} and not payload.name:
+        raise HTTPException(status_code=422, detail="Informe o nome da pasta.")
+
+    try:
+        result = manage_document_folder(
+            action=payload.action,
+            organization_id=str(payload.organization_id),
+            actor_user_id=current_user["id"],
+            folder_id=str(payload.folder_id) if payload.folder_id else None,
+            document_id=str(payload.document_id) if payload.document_id else None,
+            folder_name=payload.name,
+        )
+    except AIUsageError as error:
+        raise _document_folder_http_error(error) from error
+
+    if payload.action in {"create", "rename"}:
+        return {
+            "folder_id": str(result["folder_id"]),
+            "name": str(result["name"]),
+        }
+    if payload.action == "move":
+        return {
+            "document_id": str(result["document_id"]),
+            "folder_id": str(result["folder_id"]) if result.get("folder_id") else None,
+        }
+    return {"deleted": True}
