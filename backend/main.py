@@ -14,7 +14,6 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 import settings
 from ai_usage import (
     AIUsageError,
-    commit_usage,
     finish_attempt,
     get_provider_circuit,
     record_provider_result,
@@ -22,6 +21,7 @@ from ai_usage import (
     reserve_usage,
     start_attempt,
     persist_document_version,
+    get_saved_document_version_by_ai_event,
 )
 from auth import require_authenticated_user, require_platform_admin
 from gemini_service import (
@@ -153,7 +153,9 @@ app.add_middleware(RequestBodyLimitMiddleware)
 
 
 class PlanResponse(SpreadsheetPlan):
-    usage_event_id: UUID | None = None
+    document_id: UUID | None = None
+    version_id: UUID | None = None
+    version_number: int | None = None
 
 
 class SaveDocumentVersionRequest(BaseModel):
@@ -385,6 +387,24 @@ def plan_spreadsheet(
     event_id = str(reservation["event_id"])
 
     if not reservation.get("is_new"):
+        if reservation.get("usage_status") == "committed":
+            try:
+                saved = get_saved_document_version_by_ai_event(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    organization_id=organization_id,
+                )
+                if saved:
+                    saved_plan = SpreadsheetPlan.model_validate(saved["snapshot"])
+                    return PlanResponse(
+                        **saved_plan.model_dump(),
+                        document_id=UUID(str(saved["document_id"])),
+                        version_id=UUID(str(saved["version_id"])),
+                        version_number=int(saved["version_number"]),
+                    )
+            except (AIUsageError, ValidationError, KeyError, TypeError, ValueError):
+                logger.exception("Falha ao recuperar a versão persistida de uma solicitação repetida.")
+
         raise HTTPException(
             status_code=409,
             detail={
@@ -613,9 +633,44 @@ def plan_spreadsheet(
                 ) from error
             return PlanResponse(**plan.model_dump())
 
+        try:
+            saved = persist_document_version(
+                organization_id=organization_id,
+                actor_user_id=actor_user_id,
+                document_id=None,
+                save_request_id=request_id,
+                title=plan.title,
+                document_kind="spreadsheet",
+                snapshot=plan.model_dump(mode="json"),
+                ai_usage_event_id=event_id,
+            )
+        except AIUsageError as error:
+            logger.exception("Falha ao persistir a versão inicial gerada pela IA.")
+            refunded = False
+            try:
+                refunded = refund_usage(
+                    event_id=event_id,
+                    actor_user_id=actor_user_id,
+                    reason="internal_error",
+                ) == "refunded"
+            except AIUsageError:
+                # A transaction may have committed even if the network response
+                # was lost. A later retry safely replays the immutable version.
+                logger.exception("Não foi possível confirmar o estorno após falha de persistência.")
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "DOCUMENT_PERSISTENCE_FAILED",
+                    "message": "A KAEL não conseguiu confirmar o salvamento da primeira versão.",
+                    "reservation_refunded": refunded,
+                },
+            ) from error
+
         return PlanResponse(
             **plan.model_dump(),
-            usage_event_id=UUID(event_id),
+            document_id=UUID(str(saved["document_id"])),
+            version_id=UUID(str(saved["version_id"])),
+            version_number=int(saved["version_number"]),
         )
 
     # Defensive guard; max_attempts is constrained to a value between 1 and 2.
