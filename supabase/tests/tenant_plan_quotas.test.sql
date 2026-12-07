@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(49);
+select extensions.plan(50);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -385,7 +385,7 @@ select extensions.throws_ok(
     (select id from public.organizations where slug='essential-quota-test'),
     'a1000000-0000-4000-8000-000000000007',
     'member'
-  )$,
+  )$accept_invitation$,
   'P0001',
   'KAEL_ACTIVE_PLAN_REQUIRED',
   'canceled plan cannot add new members'
@@ -393,9 +393,9 @@ select extensions.throws_ok(
 reset role;
 
 select extensions.throws_ok(
-  $select public.accept_organization_invitation(
+  $accept_invitation$select public.accept_organization_invitation(
     (select id from public.organizations where slug='essential-quota-test')
-  )$,
+  )$accept_invitation$,
   'P0001',
   'KAEL_ACTIVE_PLAN_REQUIRED',
   'canceled plan cannot activate a previously reserved invitation'
@@ -419,9 +419,9 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"a1000000-0000-4000-8000-000000000002","role":"authenticated","is_anonymous":false}',true);
 select extensions.throws_ok(
-  $select public.accept_organization_invitation(
+  $accept_invitation$select public.accept_organization_invitation(
     (select id from public.organizations where slug='essential-quota-test')
-  )$,
+  )$accept_invitation$,
   'P0001',
   'KAEL_MEMBER_QUOTA_REACHED',
   'downgraded plan blocks acceptance while reserved seats exceed its limit'
@@ -444,9 +444,9 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"a1000000-0000-4000-8000-000000000002","role":"authenticated","is_anonymous":false}',true);
 select extensions.lives_ok(
-  $select public.accept_organization_invitation(
+  $accept_invitation$select public.accept_organization_invitation(
     (select id from public.organizations where slug='essential-quota-test')
-  )$,
+  )$accept_invitation$,
   'invited member can accept after subscription and seat quota are valid'
 );
 reset role;
