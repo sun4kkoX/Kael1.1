@@ -381,7 +381,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"a1000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":false}',true);
 select extensions.throws_ok(
-  $select public.invite_organization_member(
+  $accept_invitation$select public.invite_organization_member(
     (select id from public.organizations where slug='essential-quota-test'),
     'a1000000-0000-4000-8000-000000000007',
     'member'
@@ -406,11 +406,11 @@ reset role;
 -- organization beyond the lower seat limit.
 set local role service_role;
 select extensions.lives_ok(
-  $select public.set_kael_account_plan(
+  $plan_assignment$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000001',
     'essential',
     'active'
-  )$,
+  )$plan_assignment$,
   'server can downgrade the fixture account to Essencial'
 );
 reset role;
@@ -431,11 +431,11 @@ reset role;
 -- Restoring the Empresarial plan allows the pending invitation to be accepted.
 set local role service_role;
 select extensions.lives_ok(
-  $select public.set_kael_account_plan(
+  $plan_assignment$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000001',
     'enterprise',
     'active'
-  )$,
+  )$plan_assignment$,
   'server can restore the Empresarial plan'
 );
 reset role;
