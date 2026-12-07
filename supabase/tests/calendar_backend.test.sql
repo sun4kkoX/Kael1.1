@@ -83,8 +83,8 @@ select extensions.is(
   true, 'authenticated can read calendar events through RLS'
 );
 select extensions.is(
-  has_table_privilege('authenticated', 'public.calendar_events', 'INSERT'),
-  true, 'authenticated can create events subject to RLS'
+  has_column_privilege('authenticated', 'public.calendar_events', 'title', 'INSERT'),
+  true, 'authenticated can create events using only permitted columns subject to RLS'
 );
 select extensions.is(
   has_table_privilege('authenticated', 'public.calendar_reminders', 'INSERT'),
