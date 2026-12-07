@@ -100,7 +100,11 @@ export default function DocumentCreator() {
     });
 
     const data = await response.json() as {
-      detail?: string | { code?: string; message?: string };
+      detail?: string | {
+        code?: string;
+        message?: string;
+        reservation_refunded?: boolean;
+      };
       status?: string;
       title?: string;
       sheets?: Array<{
@@ -113,6 +117,15 @@ export default function DocumentCreator() {
     };
 
     if (!response.ok) {
+      if (
+        typeof data.detail === "object" &&
+        data.detail?.reservation_refunded === true
+      ) {
+        // A confirmed refund released the previous reservation. A deliberate
+        // user retry is a new operation and may receive one fresh reservation.
+        requestIdRef.current = null;
+      }
+
       const detail = typeof data.detail === "string"
         ? data.detail
         : data.detail?.message || data.detail?.code || `Erro HTTP ${response.status}`;
