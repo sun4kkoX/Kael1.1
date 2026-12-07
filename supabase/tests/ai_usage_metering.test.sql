@@ -187,47 +187,42 @@ select extensions.ok(
   'Supabase Cron schedules orphan reservation cleanup every minute'
 );
 
+-- Capture the first reservation once so its returned fields are asserted
+-- without accidentally issuing a second idempotent call.
+create temporary table ai_first_reservation_result (
+  event_id uuid,
+  usage_status text,
+  is_new boolean,
+  used_operations integer,
+  operation_limit integer,
+  period_starts_at timestamptz,
+  period_ends_at timestamptz
+);
+grant select, insert on ai_first_reservation_result to service_role;
+
 set local role service_role;
+insert into ai_first_reservation_result
+select *
+from public.reserve_kael_ai_usage(
+  'a2100000-0000-4000-8000-000000000001',
+  'a2000000-0000-4000-8000-000000000001',
+  'a2200000-0000-4000-8000-000000000001',
+  'spreadsheet_plan',
+  repeat('a', 64)
+);
 
 select extensions.is(
-  (
-    select usage_status
-    from public.reserve_kael_ai_usage(
-      'a2100000-0000-4000-8000-000000000001',
-      'a2000000-0000-4000-8000-000000000001',
-      'a2200000-0000-4000-8000-000000000001',
-      'spreadsheet_plan',
-      repeat('a', 64)
-    )
-  ),
+  (select usage_status from ai_first_reservation_result),
   'reserved',
   'first request creates a reserved usage event'
 );
 select extensions.is(
-  (
-    select is_new
-    from public.reserve_kael_ai_usage(
-      'a2100000-0000-4000-8000-000000000001',
-      'a2000000-0000-4000-8000-000000000001',
-      'a2200000-0000-4000-8000-000000000001',
-      'spreadsheet_plan',
-      repeat('a', 64)
-    )
-  ),
+  (select is_new from ai_first_reservation_result),
   true,
   'first reservation is marked new'
 );
 select extensions.is(
-  (
-    select used_operations
-    from public.reserve_kael_ai_usage(
-      'a2100000-0000-4000-8000-000000000001',
-      'a2000000-0000-4000-8000-000000000001',
-      'a2200000-0000-4000-8000-000000000001',
-      'spreadsheet_plan',
-      repeat('a', 64)
-    )
-  ),
+  (select used_operations from ai_first_reservation_result),
   1,
   'reserved operation immediately consumes one quota slot'
 );
@@ -303,7 +298,7 @@ select extensions.is(
     'a2000000-0000-4000-8000-000000000001',
     'google_gemini',
     'test-model'
-  ),
+  )::integer,
   1,
   'first provider attempt starts at attempt number one'
 );
@@ -331,7 +326,7 @@ select extensions.is(
     'a2000000-0000-4000-8000-000000000001',
     'google_gemini',
     'test-model'
-  ),
+  )::integer,
   2,
   'one retry reuses the original reserved quota slot'
 );
