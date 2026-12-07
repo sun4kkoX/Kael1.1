@@ -4,7 +4,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(25);
+select extensions.plan(27);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -180,8 +180,23 @@ select extensions.is(
 );
 select extensions.is(
   has_table_privilege('authenticated', 'public.kael_documents', 'INSERT'),
+  false,
+  'authenticated cannot forge document metadata directly'
+);
+select extensions.is(
+  has_table_privilege('authenticated', 'public.kael_document_analyses', 'INSERT'),
+  false,
+  'authenticated cannot forge analysis snapshots directly'
+);
+select extensions.is(
+  has_table_privilege('service_role', 'public.kael_documents', 'INSERT'),
   true,
-  'authenticated can insert document metadata subject to RLS'
+  'trusted backend role can insert document metadata'
+);
+select extensions.is(
+  has_table_privilege('service_role', 'public.kael_document_analyses', 'INSERT'),
+  true,
+  'trusted backend role can insert analysis snapshots'
 );
 select extensions.is(
   has_table_privilege('authenticated', 'public.kael_documents', 'DELETE'),
@@ -218,6 +233,42 @@ select extensions.is(
   3,
   'Storage has separate tenant read, uploader insert and guarded delete policies'
 );
+select extensions.throws_ok(
+  $$
+    insert into public.kael_documents (
+      id, organization_id, uploaded_by, original_filename, file_format,
+      mime_type, size_bytes, sha256, storage_path
+    )
+    values (
+      '41000000-0000-4000-8000-000000000004',
+      '31000000-0000-4000-8000-000000000001',
+      '21000000-0000-4000-8000-000000000001',
+      'missing-object.csv', 'csv', 'text/csv', 64,
+      repeat('d', 64),
+      '31000000-0000-4000-8000-000000000001/21000000-0000-4000-8000-000000000001/41000000-0000-4000-8000-000000000004.csv'
+    )
+  $$,
+  '23514',
+  'KAEL_STORAGE_OBJECT_OWNER_MISMATCH',
+  'document metadata insert requires a matching user-owned Storage object'
+);
+select extensions.throws_ok(
+  $$
+    insert into public.kael_document_analyses (
+      document_id, organization_id, analyzed_by, engine_version, result
+    )
+    values (
+      '41000000-0000-4000-8000-000000000001',
+      '31000000-0000-4000-8000-000000000001',
+      '21000000-0000-4000-8000-000000000002',
+      'analysis-test-v1',
+      '{"filename":"forged-by-other-tenant.csv","sheets":[]}'::jsonb
+    )
+  $$,
+  '42501',
+  'KAEL_ANALYSIS_ACTOR_NOT_ACTIVE_MEMBER',
+  'analysis snapshots require an active member of their tenant'
+);
 
 set local role authenticated;
 select set_config(
@@ -250,47 +301,6 @@ select extensions.is(
   (select count(*)::integer from public.kael_document_analyses),
   1,
   'tenant A sees only its own analysis'
-);
-select extensions.lives_ok(
-  $$
-    insert into public.kael_documents (
-      id, organization_id, uploaded_by, original_filename, file_format,
-      mime_type, size_bytes, sha256, storage_path
-    )
-    values (
-      '41000000-0000-4000-8000-000000000003',
-      '31000000-0000-4000-8000-000000000001',
-      '21000000-0000-4000-8000-000000000001',
-      'second-tenant-a.csv', 'csv', 'text/csv', 64,
-      repeat('c', 64),
-      '31000000-0000-4000-8000-000000000001/21000000-0000-4000-8000-000000000001/41000000-0000-4000-8000-000000000003.csv'
-    )
-  $$,
-  'tenant A owner can create a document for tenant A'
-);
-select extensions.is(
-  (select count(*)::integer from public.kael_documents),
-  2,
-  'tenant A sees its newly inserted document'
-);
-select extensions.throws_ok(
-  $$
-    insert into public.kael_documents (
-      id, organization_id, uploaded_by, original_filename, file_format,
-      mime_type, size_bytes, sha256, storage_path
-    )
-    values (
-      '41000000-0000-4000-8000-000000000004',
-      '31000000-0000-4000-8000-000000000002',
-      '21000000-0000-4000-8000-000000000001',
-      'cross-tenant.csv', 'csv', 'text/csv', 64,
-      repeat('d', 64),
-      '31000000-0000-4000-8000-000000000002/21000000-0000-4000-8000-000000000001/41000000-0000-4000-8000-000000000004.csv'
-    )
-  $$,
-  '42501',
-  'new row violates row-level security policy for table "kael_documents"',
-  'tenant A cannot create metadata inside tenant B'
 );
 select extensions.is(
   (
