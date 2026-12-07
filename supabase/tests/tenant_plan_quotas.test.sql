@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(45);
+select extensions.plan(50);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -381,14 +381,77 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"a1000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":false}',true);
 select extensions.throws_ok(
-  $$select public.invite_organization_member(
+  $accept_invitation$select public.invite_organization_member(
     (select id from public.organizations where slug='essential-quota-test'),
     'a1000000-0000-4000-8000-000000000007',
     'member'
-  )$$,
+  )$accept_invitation$,
   'P0001',
   'KAEL_ACTIVE_PLAN_REQUIRED',
   'canceled plan cannot add new members'
+);
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"a1000000-0000-4000-8000-000000000002","role":"authenticated","is_anonymous":false}',true);
+select extensions.throws_ok(
+  $accept_invitation$select public.accept_organization_invitation(
+    (select id from public.organizations where slug='essential-quota-test')
+  )$accept_invitation$,
+  'P0001',
+  'KAEL_ACTIVE_PLAN_REQUIRED',
+  'canceled plan cannot activate a previously reserved invitation'
+);
+reset role;
+reset role;
+
+-- An active downgrade must not let an already-invited member push the
+-- organization beyond the lower seat limit.
+set local role service_role;
+select extensions.lives_ok(
+  $plan_assignment$select public.set_kael_account_plan(
+    'a1000000-0000-4000-8000-000000000001',
+    'essential',
+    'active'
+  )$plan_assignment$,
+  'server can downgrade the fixture account to Essencial'
+);
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"a1000000-0000-4000-8000-000000000002","role":"authenticated","is_anonymous":false}',true);
+select extensions.throws_ok(
+  $accept_invitation$select public.accept_organization_invitation(
+    (select id from public.organizations where slug='essential-quota-test')
+  )$accept_invitation$,
+  'P0001',
+  'KAEL_MEMBER_QUOTA_REACHED',
+  'downgraded plan blocks acceptance while reserved seats exceed its limit'
+);
+reset role;
+
+-- Restoring the Empresarial plan allows the pending invitation to be accepted.
+set local role service_role;
+select extensions.lives_ok(
+  $plan_assignment$select public.set_kael_account_plan(
+    'a1000000-0000-4000-8000-000000000001',
+    'enterprise',
+    'active'
+  )$plan_assignment$,
+  'server can restore the Empresarial plan'
+);
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"a1000000-0000-4000-8000-000000000002","role":"authenticated","is_anonymous":false}',true);
+select extensions.lives_ok(
+  $accept_invitation$select public.accept_organization_invitation(
+    (select id from public.organizations where slug='essential-quota-test')
+  )$accept_invitation$,
+  'invited member can accept after subscription and seat quota are valid'
 );
 reset role;
 
