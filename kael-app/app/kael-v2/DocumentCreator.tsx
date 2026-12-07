@@ -17,6 +17,60 @@ import autoTable from "jspdf-autotable";
 import pptxgen from "pptxgenjs";
 import "./document-creator.css";
 
+const PENDING_PLAN_REQUEST_KEY = "kael:pending-spreadsheet-plan:v1";
+const REQUEST_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+type PendingPlanRequest = {
+  instruction: string;
+  requestId: string;
+};
+
+function readPendingPlanRequestId(instruction: string): string | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_PLAN_REQUEST_KEY);
+    if (!raw) return null;
+
+    const pending = JSON.parse(raw) as Partial<PendingPlanRequest>;
+    if (
+      pending.instruction !== instruction ||
+      typeof pending.requestId !== "string" ||
+      !REQUEST_ID_PATTERN.test(pending.requestId)
+    ) {
+      return null;
+    }
+
+    return pending.requestId;
+  } catch {
+    return null;
+  }
+}
+
+function savePendingPlanRequest(instruction: string, requestId: string) {
+  try {
+    sessionStorage.setItem(
+      PENDING_PLAN_REQUEST_KEY,
+      JSON.stringify({ instruction, requestId } satisfies PendingPlanRequest),
+    );
+  } catch {
+    // The in-memory ref still protects retries in this component instance.
+  }
+}
+
+function clearPendingPlanRequest(requestId: string) {
+  try {
+    const raw = sessionStorage.getItem(PENDING_PLAN_REQUEST_KEY);
+    if (!raw) return;
+
+    const pending = JSON.parse(raw) as Partial<PendingPlanRequest>;
+    if (pending.requestId === requestId) {
+      sessionStorage.removeItem(PENDING_PLAN_REQUEST_KEY);
+    }
+  } catch {
+    // A corrupt or unavailable session entry must not interrupt UI recovery.
+  }
+}
+
 type Sheet = {
   id: string;
   name: string;
@@ -86,8 +140,12 @@ export default function DocumentCreator() {
     return;
   }
 
-  const requestId = requestIdRef.current ?? crypto.randomUUID();
+  const requestId =
+    requestIdRef.current ??
+    readPendingPlanRequestId(instruction) ??
+    crypto.randomUUID();
   requestIdRef.current = requestId;
+  savePendingPlanRequest(instruction, requestId);
   isGeneratingRef.current = true;
   setIsGenerating(true);
   setNotice("A KAEL está interpretando seu pedido com inteligência artificial...");
@@ -124,6 +182,7 @@ export default function DocumentCreator() {
         // A confirmed refund released the previous reservation. A deliberate
         // user retry is a new operation and may receive one fresh reservation.
         requestIdRef.current = null;
+        clearPendingPlanRequest(requestId);
       }
 
       const detail = typeof data.detail === "string"
@@ -136,6 +195,7 @@ export default function DocumentCreator() {
     // The next user message receives a new request ID.
     if (data.status === "needs_clarification") {
       requestIdRef.current = null;
+      clearPendingPlanRequest(requestId);
       const questions = (data.questions || []).filter(Boolean);
       setNotice(
         questions.length
@@ -185,6 +245,7 @@ export default function DocumentCreator() {
     });
 
     requestIdRef.current = null;
+    clearPendingPlanRequest(requestId);
     setSheets(newSheets);
     setActiveId(newSheets[0].id);
     setTitle(data.title || "Documento KAEL");
