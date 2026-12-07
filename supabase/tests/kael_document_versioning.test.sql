@@ -86,6 +86,15 @@ values (
 );
 
 select extensions.ok(
+  to_regclass('public.kael_documents_created_by_idx') is not null,
+  'document creator foreign key has a supporting index'
+);
+select extensions.ok(
+  to_regclass('public.kael_document_versions_created_by_idx') is not null,
+  'version creator foreign key has a supporting index'
+);
+
+select extensions.ok(
   (select relrowsecurity from pg_class where oid = 'public.kael_documents'::regclass),
   'document metadata has RLS enabled'
 );
