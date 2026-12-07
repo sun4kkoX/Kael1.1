@@ -4,7 +4,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from ai_usage import AIUsageError
+from ai_usage import AIUsageError, _rpc
 from auth import require_authenticated_user
 from gemini_service import GroundingRejectedError, SpreadsheetPlan
 from main import app
@@ -14,6 +14,60 @@ class FakeProviderError(Exception):
     def __init__(self, message: str, code: int):
         super().__init__(message)
         self.code = code
+
+
+class FakeHttpResponse:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def read(self, _limit):
+        return b'"ok"'
+
+
+class AIUsageRpcAuthenticationTests(unittest.TestCase):
+    def test_new_supabase_secret_key_is_never_sent_as_bearer_jwt(self):
+        captured = []
+
+        def fake_urlopen(request, timeout):
+            captured.append((request, timeout))
+            return FakeHttpResponse()
+
+        with (
+            patch("ai_usage.settings.SUPABASE_URL", "https://example.supabase.co"),
+            patch("ai_usage.settings.SUPABASE_SECRET_KEY", "sb_secret_test_opaque_key"),
+            patch("ai_usage.urlopen", side_effect=fake_urlopen),
+        ):
+            result = _rpc("probe_usage", {})
+
+        request, timeout = captured[0]
+        headers = {name.lower(): value for name, value in request.header_items()}
+        self.assertEqual(result, "ok")
+        self.assertEqual(timeout, 8)
+        self.assertEqual(headers["apikey"], "sb_secret_test_opaque_key")
+        self.assertNotIn("authorization", headers)
+
+    def test_legacy_service_role_jwt_is_sent_as_apikey_and_bearer(self):
+        captured = []
+
+        def fake_urlopen(request, timeout):
+            captured.append(request)
+            return FakeHttpResponse()
+
+        legacy_jwt = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature"
+        with (
+            patch("ai_usage.settings.SUPABASE_URL", "https://example.supabase.co"),
+            patch("ai_usage.settings.SUPABASE_SECRET_KEY", legacy_jwt),
+            patch("ai_usage.urlopen", side_effect=fake_urlopen),
+        ):
+            result = _rpc("probe_usage", {})
+
+        headers = {name.lower(): value for name, value in captured[0].header_items()}
+        self.assertEqual(result, "ok")
+        self.assertEqual(headers["apikey"], legacy_jwt)
+        self.assertEqual(headers["authorization"], f"Bearer {legacy_jwt}")
 
 
 class AIUsageApiTests(unittest.TestCase):
