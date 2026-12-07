@@ -975,19 +975,40 @@ export default function DocumentCreator() {
   useEffect(() => {
     let cancelled = false;
 
-    async function loadSavedDocuments() {
+    async function loadWorkspace() {
       try {
-        const response = await fetch("/api/kael/documents", { cache: "no-store" });
-        const result = await response.json() as { documents?: SavedDocument[] };
-        if (!cancelled && response.ok && Array.isArray(result.documents)) {
-          setSavedDocuments(result.documents);
+        const [documentsResponse, foldersResponse] = await Promise.all([
+          fetch("/api/kael/documents", { cache: "no-store" }),
+          fetch("/api/kael/documents/folders", { cache: "no-store" }),
+        ]);
+        const [documentsResult, foldersResult] = await Promise.all([
+          documentsResponse.json() as Promise<{ documents?: SavedDocument[] }>,
+          foldersResponse.json() as Promise<{
+            folders?: SavedFolder[];
+            organizations?: OrganizationOption[];
+          }>,
+        ]);
+
+        if (!cancelled && documentsResponse.ok && Array.isArray(documentsResult.documents)) {
+          setSavedDocuments(documentsResult.documents);
+        }
+        if (!cancelled && foldersResponse.ok) {
+          const nextFolders = Array.isArray(foldersResult.folders) ? foldersResult.folders : [];
+          const nextOrganizations = Array.isArray(foldersResult.organizations) ? foldersResult.organizations : [];
+          setFolders(nextFolders);
+          setOrganizations(nextOrganizations);
+          setSelectedOrganizationId((current) =>
+            current && nextOrganizations.some((organization) => organization.id === current)
+              ? current
+              : nextOrganizations[0]?.id ?? "",
+          );
         }
       } catch {
-        // The editor remains usable when the saved-document list is unavailable.
+        // The editor remains available if the workspace listing is unavailable.
       }
     }
 
-    void loadSavedDocuments();
+    void loadWorkspace();
     return () => {
       cancelled = true;
     };
