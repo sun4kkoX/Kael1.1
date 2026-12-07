@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(50);
+select extensions.plan(56);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -134,6 +134,81 @@ select extensions.is(
   'anon cannot call the trusted organization RPC'
 );
 
+-- Active/trial entitlements must define the exact subscription billing period.
+set local role service_role;
+select extensions.throws_ok(
+  $select public.set_kael_account_plan(
+    'a1000000-0000-4000-8000-000000000017',
+    'essential',
+    'active',
+    timestamptz '2026-12-04 12:00:00-03',
+    null
+  )$,
+  '22023',
+  'KAEL_BILLING_PERIOD_REQUIRED',
+  'active subscription cannot omit its period end'
+);
+select extensions.throws_ok(
+  $select public.set_kael_account_plan(
+    'a1000000-0000-4000-8000-000000000017',
+    'essential',
+    'active',
+    null,
+    timestamptz '2027-01-04 12:00:00-03'
+  )$,
+  '22023',
+  'KAEL_BILLING_PERIOD_REQUIRED',
+  'active subscription cannot omit its period start'
+);
+select extensions.throws_ok(
+  $select public.set_kael_account_plan(
+    'a1000000-0000-4000-8000-000000000017',
+    'essential',
+    'active',
+    timestamptz '2026-12-04 12:00:00-03',
+    timestamptz '2026-12-04 12:00:00-03'
+  )$,
+  '22023',
+  'KAEL_BILLING_PERIOD_INVALID',
+  'billing period end must be after its start'
+);
+select extensions.lives_ok(
+  $select public.set_kael_account_plan(
+    'a1000000-0000-4000-8000-000000000017',
+    'essential',
+    'active',
+    timestamptz '2026-12-04 12:00:00-03',
+    timestamptz '2027-01-04 12:00:00-03'
+  )$,
+  'monthly billing period can run from purchase day four to day four'
+);
+reset role;
+
+select extensions.is(
+  (
+    select to_char(
+      period_starts_at at time zone 'America/Sao_Paulo',
+      'YYYY-MM-DD HH24:MI:SS'
+    )
+    from private.account_plan_entitlements
+    where account_id = 'a1000000-0000-4000-8000-000000000017'
+  ),
+  '2026-12-04 12:00:00',
+  'subscription billing period preserves the purchase anniversary start'
+);
+select extensions.is(
+  (
+    select to_char(
+      period_ends_at at time zone 'America/Sao_Paulo',
+      'YYYY-MM-DD HH24:MI:SS'
+    )
+    from private.account_plan_entitlements
+    where account_id = 'a1000000-0000-4000-8000-000000000017'
+  ),
+  '2027-01-04 12:00:00',
+  'subscription billing period closes on the following purchase anniversary'
+);
+
 -- Trials must have an explicit end date; a missing end cannot create
 -- an indefinite trial subscription.
 set local role service_role;
@@ -157,8 +232,10 @@ select extensions.lives_ok(
   $$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000001',
     'essential',
-    'active'
-  )$$,
+    'active',
+    statement_timestamp(),
+    statement_timestamp() + interval '1 month'
+  )$,
   'server can assign the Essencial plan'
 );
 select extensions.lives_ok(
@@ -200,8 +277,10 @@ select extensions.lives_ok(
   $$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000001',
     'professional',
-    'active'
-  )$$,
+    'active',
+    statement_timestamp(),
+    statement_timestamp() + interval '1 month'
+  )$,
   'server can upgrade the account to Profissional'
 );
 reset role;
@@ -256,8 +335,10 @@ select extensions.lives_ok(
   $$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000001',
     'enterprise',
-    'active'
-  )$$,
+    'active',
+    statement_timestamp(),
+    statement_timestamp() + interval '1 month'
+  )$,
   'server can upgrade the account to Empresarial'
 );
 select extensions.lives_ok(
@@ -413,7 +494,9 @@ select extensions.lives_ok(
   $plan_assignment$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000001',
     'essential',
-    'active'
+    'active',
+    statement_timestamp(),
+    statement_timestamp() + interval '1 month'
   )$plan_assignment$,
   'server can downgrade the fixture account to Essencial'
 );
@@ -438,7 +521,9 @@ select extensions.lives_ok(
   $plan_assignment$select public.set_kael_account_plan(
     'a1000000-0000-4000-8000-000000000001',
     'enterprise',
-    'active'
+    'active',
+    statement_timestamp(),
+    statement_timestamp() + interval '1 month'
   )$plan_assignment$,
   'server can restore the Empresarial plan'
 );
