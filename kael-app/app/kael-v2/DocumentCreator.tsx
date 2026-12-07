@@ -50,6 +50,7 @@ export default function DocumentCreator() {
     "Descreva o documento que deseja montar.",
   );
   const [isGenerating, setIsGenerating] = useState(false);
+  const isGeneratingRef = useRef(false);
   const requestIdRef = useRef<string | null>(null);
 
   const activeSheet = sheets.find((sheet) => sheet.id === activeId) ?? sheets[0];
@@ -78,7 +79,7 @@ export default function DocumentCreator() {
   async function generatePreview() {
   const instruction = prompt.trim();
 
-  if (isGenerating) return;
+  if (isGeneratingRef.current) return;
 
   if (!instruction) {
     setNotice("Escreva uma instrução antes de gerar a prévia.");
@@ -87,6 +88,7 @@ export default function DocumentCreator() {
 
   const requestId = requestIdRef.current ?? crypto.randomUUID();
   requestIdRef.current = requestId;
+  isGeneratingRef.current = true;
   setIsGenerating(true);
   setNotice("A KAEL está interpretando seu pedido com inteligência artificial...");
 
@@ -186,6 +188,7 @@ export default function DocumentCreator() {
 
     setNotice(`Não foi possível gerar a planilha: ${message}`);
   } finally {
+    isGeneratingRef.current = false;
     setIsGenerating(false);
   }
 }
@@ -364,14 +367,20 @@ export default function DocumentCreator() {
         <textarea
           id="documentPrompt"
           value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
+          onChange={(event) => {
+            const nextInstruction = event.target.value;
+            if (nextInstruction.trim() !== prompt.trim()) {
+              requestIdRef.current = null;
+            }
+            setPrompt(nextInstruction);
+          }}
           placeholder={'Exemplo: Monte uma planilha com as empresas "A", "B" e "C".'}
           rows={3}
         />
         <div className="dcPromptFooter">
           <span>Os nomes informados serão usados. Nenhum valor será inventado.</span>
-          <button type="button" onClick={generatePreview}>
-            <Sparkles size={16} /> Gerar prévia
+          <button type="button" onClick={generatePreview} disabled={isGenerating}>
+            <Sparkles size={16} /> {isGenerating ? "Gerando..." : "Gerar prévia"}
           </button>
         </div>
       </article>
