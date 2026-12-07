@@ -45,7 +45,7 @@ def _require_supabase_config() -> tuple[str, str]:
 def _request(
     method: str,
     url: str,
-    access_token: str,
+    access_token: str | None,
     *,
     body: bytes | None = None,
     content_type: str | None = None,
@@ -56,14 +56,20 @@ def _request(
     base_url, default_api_key = _require_supabase_config()
     api_key = api_key_override or default_api_key
 
-    if not access_token or len(access_token) > 8192:
+    if access_token is not None and (
+        not access_token or len(access_token) > 8192
+    ):
         raise ArchiveError(401, "Sessão inválida ou expirada.")
 
     headers = {
         "apikey": api_key,
-        "Authorization": f"Bearer {access_token}",
         "Accept": "application/json",
     }
+
+    # API keys identify the project component and belong in apikey.
+    # Only an actual Supabase Auth JWT belongs in Authorization: Bearer.
+    if access_token is not None:
+        headers["Authorization"] = f"Bearer {access_token}"
 
     if content_type:
         headers["Content-Type"] = content_type
@@ -164,8 +170,15 @@ def _rest_rows(
                 503,
                 "A chave privada do backend não está configurada para gravar o arquivo com segurança.",
             )
-        request_token = service_key
+
         api_key_override = service_key
+
+        # New sb_secret_* keys are API keys, not JWTs. They must be sent
+        # only in apikey; the gateway maps them to service_role. Keep the
+        # Authorization bearer path only for the legacy JWT service_role key.
+        request_token = (
+            None if service_key.startswith("sb_secret_") else service_key
+        )
 
     if payload is not None:
         body = json.dumps(
