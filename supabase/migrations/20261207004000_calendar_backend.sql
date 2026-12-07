@@ -105,6 +105,81 @@ create index calendar_notifications_unread_idx
   on public.calendar_notifications (recipient_user_id, created_at desc)
   where read_at is null;
 
+create or replace function private.prepare_calendar_event()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if not exists (
+    select 1
+    from pg_catalog.pg_timezone_names as timezone_name
+    where timezone_name.name = new.timezone
+  ) then
+    raise exception using errcode = '22023',
+      message = 'Calendar event timezone must be a valid IANA timezone.';
+  end if;
+
+  if new.assigned_to is not null
+     and not exists (
+       select 1
+       from public.organization_memberships as membership
+       where membership.organization_id = new.organization_id
+         and membership.user_id = new.assigned_to
+         and membership.status = 'active'
+     ) then
+    raise exception using errcode = '23503',
+      message = 'Calendar assignee must be an active member of this organization.';
+  end if;
+
+  new.title := btrim(new.title);
+  if tg_op = 'UPDATE' then
+    new.updated_at := clock_timestamp();
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function private.prepare_calendar_event()
+  from public, anon, authenticated, service_role;
+
+create trigger calendar_events_prepare
+  before insert or update on public.calendar_events
+  for each row execute function private.prepare_calendar_event();
+
+create or replace function private.cancel_invalid_calendar_reminders()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if new.status <> 'scheduled' then
+    update public.calendar_reminders as reminder
+    set status = 'cancelled'
+    where reminder.organization_id = new.organization_id
+      and reminder.event_id = new.id
+      and reminder.status = 'pending';
+  else
+    update public.calendar_reminders as reminder
+    set status = 'cancelled'
+    where reminder.organization_id = new.organization_id
+      and reminder.event_id = new.id
+      and reminder.status = 'pending'
+      and reminder.remind_at > new.starts_at;
+  end if;
+  return null;
+end;
+$function$;
+
+revoke all on function private.cancel_invalid_calendar_reminders()
+  from public, anon, authenticated, service_role;
+
+create trigger calendar_events_cancel_invalid_reminders
+  after update of starts_at, status on public.calendar_events
+  for each row execute function private.cancel_invalid_calendar_reminders();
+
 alter table public.calendar_events enable row level security;
 alter table public.calendar_reminders enable row level security;
 alter table public.calendar_notifications enable row level security;
