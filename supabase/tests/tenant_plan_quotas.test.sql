@@ -3,7 +3,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(39);
+select extensions.plan(41);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
