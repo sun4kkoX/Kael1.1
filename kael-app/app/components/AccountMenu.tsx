@@ -5,10 +5,8 @@ import { useRouter } from "next/navigation";
 import {
   ChevronDown,
   KeyRound,
-  LogOut,
   Plus,
   Repeat2,
-  UserRound,
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -175,7 +173,7 @@ export default function AccountMenu() {
               <Plus size={17} />
               <span>
                 <strong>Criar outra conta</strong>
-                <small>Iniciar um novo cadastro</small>
+                <small>Sair desta conta e iniciar um cadastro</small>
               </span>
             </button>
 
@@ -189,25 +187,11 @@ export default function AccountMenu() {
               <Repeat2 size={17} />
               <span>
                 <strong>Trocar de conta</strong>
-                <small>Entrar com outro e-mail</small>
+                <small>Encerrar sessão e entrar com outro e-mail</small>
               </span>
             </button>
 
             <div className="accountMenuDivider" />
-
-            <button
-              type="button"
-              className="accountMenuItem accountMenuExit"
-              role="menuitem"
-              disabled={Boolean(busy)}
-              onClick={() => void leaveFor("/login")}
-            >
-              <LogOut size={17} />
-              <span>
-                <strong>{busy === "leave" ? "Saindo..." : "Sair da KAEL"}</strong>
-                <small>Encerrar esta sessão neste dispositivo</small>
-              </span>
-            </button>
 
             {feedback?.kind === "error" && (
               <p className="accountMenuFeedback accountMenuError" role="alert">{feedback.message}</p>
