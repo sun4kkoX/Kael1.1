@@ -1,0 +1,131 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.security import HTTPAuthorizationCredentials
+
+from archive_service import (
+    ArchiveError,
+    delete_all_documents,
+    delete_document,
+    get_document,
+    list_documents,
+)
+from auth import bearer, require_authenticated_user
+
+router = APIRouter(
+    prefix="/api/documents",
+    tags=["Documentos"],
+)
+
+
+def _require_access_token(
+    credentials: HTTPAuthorizationCredentials | None,
+) -> str:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=401,
+            detail="Autenticação necessária.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return credentials.credentials
+
+
+def _archive_http_error(error: ArchiveError) -> HTTPException:
+    return HTTPException(
+        status_code=error.status_code,
+        detail=error.detail,
+    )
+
+
+@router.get("")
+def list_archived_documents(
+    response: Response,
+    organization_id: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=200000),
+    current_user: dict = Depends(require_authenticated_user),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+):
+    response.headers["Cache-Control"] = "no-store"
+
+    try:
+        access_token = _require_access_token(credentials)
+        documents, resolved_org, page_size, page_offset, has_more = list_documents(
+            current_user["id"],
+            access_token,
+            organization_id,
+            limit=limit,
+            offset=offset,
+        )
+        return {
+            "organization_id": resolved_org,
+            "documents": documents,
+            "pagination": {
+                "limit": page_size,
+                "offset": page_offset,
+                "has_more": has_more,
+            },
+        }
+    except ArchiveError as error:
+        raise _archive_http_error(error) from error
+
+
+@router.get("/{document_id}")
+def read_archived_document(
+    document_id: str,
+    response: Response,
+    organization_id: str | None = Query(default=None),
+    current_user: dict = Depends(require_authenticated_user),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+):
+    response.headers["Cache-Control"] = "no-store"
+
+    try:
+        access_token = _require_access_token(credentials)
+        document, analyses = get_document(
+            document_id,
+            current_user["id"],
+            access_token,
+            organization_id,
+        )
+        return {
+            "organization_id": document["organization_id"],
+            "document": document,
+            "analyses": analyses,
+        }
+    except ArchiveError as error:
+        raise _archive_http_error(error) from error
+
+
+@router.delete("")
+def remove_all_archived_documents(
+    organization_id: str | None = Query(default=None),
+    current_user: dict = Depends(require_authenticated_user),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+):
+    try:
+        access_token = _require_access_token(credentials)
+        return delete_all_documents(
+            current_user["id"],
+            access_token,
+            organization_id,
+        )
+    except ArchiveError as error:
+        raise _archive_http_error(error) from error
+
+
+@router.delete("/{document_id}")
+def remove_archived_document(
+    document_id: str,
+    organization_id: str | None = Query(default=None),
+    current_user: dict = Depends(require_authenticated_user),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+):
+    try:
+        access_token = _require_access_token(credentials)
+        return delete_document(
+            document_id,
+            current_user["id"],
+            access_token,
+            organization_id,
+        )
+    except ArchiveError as error:
+        raise _archive_http_error(error) from error

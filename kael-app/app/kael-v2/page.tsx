@@ -10,8 +10,9 @@ import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import "./kael-v2.css";
-import DocumentCreator from "./DocumentCreator";
-import SpreadsheetImport from "./SpreadsheetImport";
+import DocumentCreator from "../components/DocumentCreator";
+import SpreadsheetImport from "../components/SpreadsheetImport";
+import AccountMenu from "../components/AccountMenu";
 
 type Section = "overview" | "sheets" | "results";
 type Range = "7 dias" | "30 dias" | "90 dias";
@@ -155,7 +156,7 @@ export default function KaelV2Preview() {
         <div className={"sidebarSpacer"} />
         <div className={"integrity"}><ShieldCheck size={17} /><div><strong>Precisão antes de tudo</strong><small>Dados reais só após conectar uma fonte.</small></div></div>
         <button type="button" className={"utility"} onClick={() => setChatOpen(true)}><MessageCircle size={17} /> Conversar com a KAEL</button>
-        <div className={"profile"}><span>K</span><div><strong>Prévia KAEL</strong><small>Experiência demonstrativa</small></div><MoreHorizontal size={17} /></div>
+        <div className={"profile"}><span>K</span><div><strong>Conta conectada</strong><small>Gerencie pelo avatar no topo</small></div><MoreHorizontal size={17} /></div>
       </aside>
 
       <div className={"main"}>
@@ -167,7 +168,7 @@ export default function KaelV2Preview() {
 </button>
 
           <div className={"crumb"}><span>KAEL</span><ChevronRight size={14} /><strong>{title}</strong></div>
-          <div className={"topActions"}><span className={"demo"}><i /> MODO DEMONSTRAÇÃO</span><button type="button" className={"themeToggle"} onClick={toggleTheme} aria-label={theme === "light" ? "Ativar modo escuro" : "Ativar modo claro"} aria-pressed={theme === "dark"} title={theme === "light" ? "Ativar modo escuro" : "Ativar modo claro"}>{theme === "light" ? <Moon size={15} /> : <Sun size={15} />}<span>{theme === "light" ? "Modo escuro" : "Modo claro"}</span></button><button type="button" className={"iconBtn"} aria-label="Conversar com a KAEL" onClick={() => setChatOpen(true)}><MessageCircle size={18} /></button><button type="button" className={"iconBtn"} aria-label="Notificações demonstrativas" onClick={() => setChatOpen(true)}><Bell size={18} /></button><span className={"avatar"}>K</span></div>
+          <div className={"topActions"}><span className={"demo"}><i /> MODO DEMONSTRAÇÃO</span><button type="button" className={"themeToggle"} onClick={toggleTheme} aria-label={theme === "light" ? "Ativar modo escuro" : "Ativar modo claro"} aria-pressed={theme === "dark"} title={theme === "light" ? "Ativar modo escuro" : "Ativar modo claro"}>{theme === "light" ? <Moon size={15} /> : <Sun size={15} />}<span>{theme === "light" ? "Modo escuro" : "Modo claro"}</span></button><button type="button" className={"iconBtn"} aria-label="Conversar com a KAEL" onClick={() => setChatOpen(true)}><MessageCircle size={18} /></button><button type="button" className={"iconBtn"} aria-label="Notificações demonstrativas" onClick={() => setChatOpen(true)}><Bell size={18} /></button><AccountMenu /></div>
         </header>
 
         <div className={"content"}>

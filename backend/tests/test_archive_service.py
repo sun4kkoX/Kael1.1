@@ -1,0 +1,328 @@
+import unittest
+from unittest.mock import call, patch
+
+from archive_service import (
+    ArchiveError,
+    delete_all_documents,
+    delete_document,
+    find_imported_document,
+    save_imported_document,
+)
+
+USER_ID = "21000000-0000-4000-8000-000000000001"
+OTHER_USER_ID = "21000000-0000-4000-8000-000000000002"
+ORG_ID = "31000000-0000-4000-8000-000000000001"
+DOC_ID = "41000000-0000-4000-8000-000000000001"
+TOKEN = "test-access-token"
+
+
+class ArchiveServiceTests(unittest.TestCase):
+    @patch("archive_service._rest_rows")
+    @patch("archive_service._upload_storage_object")
+    @patch("archive_service._document_by_hash", return_value=None)
+    @patch("archive_service.resolve_organization", return_value=(ORG_ID, "owner"))
+    def test_save_import_uploads_original_before_creating_metadata(
+        self,
+        resolve_mock,
+        hash_mock,
+        upload_mock,
+        rest_mock,
+    ):
+        rest_mock.return_value = [{
+            "id": DOC_ID,
+            "organization_id": ORG_ID,
+            "uploaded_by": USER_ID,
+            "original_filename": "relatorio.csv",
+            "file_format": "csv",
+            "status": "ready",
+        }]
+
+        document, organization_id, created = save_imported_document(
+            "relatorio.csv",
+            b"Empresa,Vendas\nA,10\n",
+            USER_ID,
+            TOKEN,
+        )
+
+        self.assertEqual(document["id"], DOC_ID)
+        self.assertEqual(organization_id, ORG_ID)
+        self.assertTrue(created)
+        upload_mock.assert_called_once()
+        self.assertEqual(rest_mock.call_args.args[0], "POST")
+        self.assertEqual(rest_mock.call_args.args[1], "kael_documents")
+        self.assertEqual(
+            rest_mock.call_args.kwargs["payload"]["storage_path"].split("/")[0],
+            ORG_ID,
+        )
+        self.assertEqual(
+            rest_mock.call_args.kwargs["payload"]["uploaded_by"],
+            USER_ID,
+        )
+        self.assertTrue(rest_mock.call_args.kwargs["service_role"])
+
+    @patch("archive_service._upload_storage_object")
+    @patch(
+        "archive_service._document_by_hash",
+        return_value={
+            "id": DOC_ID,
+            "file_format": "xlsx",
+            "status": "ready",
+        },
+    )
+    @patch("archive_service.resolve_organization", return_value=(ORG_ID, "owner"))
+    def test_same_content_cannot_be_reused_with_different_file_format(
+        self,
+        resolve_mock,
+        hash_mock,
+        upload_mock,
+    ):
+        with self.assertRaises(ArchiveError) as raised:
+            save_imported_document(
+                "renamed.csv",
+                b"same bytes",
+                USER_ID,
+                TOKEN,
+            )
+
+        self.assertEqual(raised.exception.status_code, 409)
+        upload_mock.assert_not_called()
+
+    @patch(
+        "archive_service._document_by_hash",
+        return_value={
+            "id": DOC_ID,
+            "file_format": "xlsx",
+            "status": "ready",
+        },
+    )
+    @patch("archive_service.resolve_organization", return_value=(ORG_ID, "member"))
+    def test_analysis_rejects_file_format_mismatch(
+        self,
+        resolve_mock,
+        hash_mock,
+    ):
+        with self.assertRaises(ArchiveError) as raised:
+            find_imported_document(
+                "renamed.csv",
+                b"same bytes",
+                USER_ID,
+                TOKEN,
+            )
+
+        self.assertEqual(raised.exception.status_code, 409)
+
+    @patch("archive_service._rest_rows")
+    def test_analysis_snapshot_uses_server_only_insert(self, rest_mock):
+        rest_mock.return_value = [{
+            "id": "51000000-0000-4000-8000-000000000001",
+            "document_id": DOC_ID,
+            "organization_id": ORG_ID,
+            "analyzed_by": USER_ID,
+        }]
+
+        from archive_service import save_analysis
+
+        saved = save_analysis(
+            DOC_ID,
+            ORG_ID,
+            USER_ID,
+            {"filename": "relatorio.csv", "sheets": []},
+            TOKEN,
+        )
+
+        self.assertEqual(
+            saved["id"],
+            "51000000-0000-4000-8000-000000000001",
+        )
+        self.assertTrue(rest_mock.call_args.kwargs["service_role"])
+
+    @patch("archive_service._request", return_value=[])
+    @patch("archive_service.settings.SUPABASE_SECRET_KEY", "sb_secret_test_key")
+    def test_new_secret_key_is_sent_as_apikey_without_bearer(
+        self,
+        request_mock,
+    ):
+        from archive_service import _rest_rows
+
+        _rest_rows(
+            "POST",
+            "kael_documents",
+            [("select", "id")],
+            TOKEN,
+            payload={"id": DOC_ID},
+            service_role=True,
+        )
+
+        args, kwargs = request_mock.call_args
+        self.assertIsNone(args[2])
+        self.assertEqual(kwargs["api_key_override"], "sb_secret_test_key")
+
+    @patch("archive_service._request", return_value=[])
+    @patch("archive_service.settings.SUPABASE_SECRET_KEY", "eyJlegacy_service_role_jwt")
+    def test_legacy_service_role_jwt_keeps_bearer_compatibility(
+        self,
+        request_mock,
+    ):
+        from archive_service import _rest_rows
+
+        _rest_rows(
+            "POST",
+            "kael_documents",
+            [("select", "id")],
+            TOKEN,
+            payload={"id": DOC_ID},
+            service_role=True,
+        )
+
+        args, kwargs = request_mock.call_args
+        self.assertEqual(args[2], "eyJlegacy_service_role_jwt")
+        self.assertEqual(
+            kwargs["api_key_override"],
+            "eyJlegacy_service_role_jwt",
+        )
+
+    @patch("archive_service._request")
+    @patch("archive_service.settings.SUPABASE_SECRET_KEY", "")
+    def test_server_only_insert_fails_closed_without_secret_key(
+        self,
+        request_mock,
+    ):
+        from archive_service import _rest_rows
+
+        with self.assertRaises(ArchiveError) as raised:
+            _rest_rows(
+                "POST",
+                "kael_documents",
+                [("select", "id")],
+                TOKEN,
+                payload={"id": DOC_ID},
+                service_role=True,
+            )
+
+        self.assertEqual(raised.exception.status_code, 503)
+        request_mock.assert_not_called()
+
+    @patch("archive_service._delete_document_rows", return_value=[{"id": DOC_ID}])
+    @patch("archive_service.remove_storage_objects", return_value=1)
+    @patch("archive_service._mark_document_deleting")
+    @patch("archive_service._rest_rows")
+    @patch("archive_service.resolve_organization", return_value=(ORG_ID, "member"))
+    def test_uploader_can_delete_own_document(
+        self,
+        resolve_mock,
+        rest_mock,
+        mark_mock,
+        remove_mock,
+        delete_mock,
+    ):
+        rest_mock.side_effect = [[{
+            "id": DOC_ID,
+            "organization_id": ORG_ID,
+            "uploaded_by": USER_ID,
+            "storage_path": f"{ORG_ID}/{USER_ID}/{DOC_ID}.csv",
+            "status": "ready",
+        }], []]
+
+        result = delete_document(
+            DOC_ID,
+            USER_ID,
+            TOKEN,
+            ORG_ID,
+        )
+
+        self.assertTrue(result["deleted"])
+        mark_mock.assert_called_once_with([DOC_ID], ORG_ID, TOKEN)
+        remove_mock.assert_called_once_with(
+            [f"{ORG_ID}/{USER_ID}/{DOC_ID}.csv"],
+            TOKEN,
+        )
+        delete_mock.assert_called_once_with([DOC_ID], ORG_ID, TOKEN)
+
+    @patch("archive_service.remove_storage_objects")
+    @patch("archive_service.resolve_organization", return_value=(ORG_ID, "member"))
+    @patch("archive_service._rest_rows")
+    def test_member_cannot_delete_another_members_document(
+        self,
+        rest_mock,
+        resolve_mock,
+        remove_mock,
+    ):
+        rest_mock.return_value = [{
+            "id": DOC_ID,
+            "organization_id": ORG_ID,
+            "uploaded_by": OTHER_USER_ID,
+            "storage_path": f"{ORG_ID}/{OTHER_USER_ID}/{DOC_ID}.csv",
+            "status": "ready",
+        }]
+
+        with self.assertRaises(ArchiveError) as raised:
+            delete_document(DOC_ID, USER_ID, TOKEN, ORG_ID)
+
+        self.assertEqual(raised.exception.status_code, 403)
+        remove_mock.assert_not_called()
+
+    @patch("archive_service._all_documents_for_deletion")
+    @patch("archive_service.resolve_organization", return_value=(ORG_ID, "member"))
+    def test_member_cannot_delete_all_organization_documents(
+        self,
+        resolve_mock,
+        all_documents_mock,
+    ):
+        with self.assertRaises(ArchiveError) as raised:
+            delete_all_documents(USER_ID, TOKEN, ORG_ID)
+
+        self.assertEqual(raised.exception.status_code, 403)
+        all_documents_mock.assert_not_called()
+
+    @patch("archive_service._delete_document_rows")
+    @patch("archive_service.remove_storage_objects", return_value=2)
+    @patch("archive_service._mark_document_deleting")
+    @patch("archive_service._rest_rows", return_value=[])
+    @patch("archive_service._all_documents_for_deletion")
+    @patch("archive_service.resolve_organization", return_value=(ORG_ID, "owner"))
+    def test_bulk_delete_targets_only_the_initial_document_snapshot(
+        self,
+        resolve_mock,
+        all_documents_mock,
+        rest_mock,
+        mark_mock,
+        remove_mock,
+        delete_mock,
+    ):
+        second_id = "41000000-0000-4000-8000-000000000002"
+        all_documents_mock.return_value = [
+            {
+                "id": DOC_ID,
+                "storage_path": f"{ORG_ID}/{USER_ID}/{DOC_ID}.csv",
+                "status": "ready",
+            },
+            {
+                "id": second_id,
+                "storage_path": f"{ORG_ID}/{OTHER_USER_ID}/{second_id}.xlsx",
+                "status": "deleting",
+            },
+        ]
+        delete_mock.return_value = [{"id": DOC_ID}, {"id": second_id}]
+
+        result = delete_all_documents(USER_ID, TOKEN, ORG_ID)
+
+        self.assertTrue(result["deleted"])
+        self.assertEqual(result["deleted_documents"], 2)
+        self.assertEqual(result["deleted_files"], 2)
+        mark_mock.assert_called_once_with([DOC_ID], ORG_ID, TOKEN)
+        remove_mock.assert_called_once_with(
+            [
+                f"{ORG_ID}/{USER_ID}/{DOC_ID}.csv",
+                f"{ORG_ID}/{OTHER_USER_ID}/{second_id}.xlsx",
+            ],
+            TOKEN,
+        )
+        delete_mock.assert_called_once_with(
+            [DOC_ID, second_id],
+            ORG_ID,
+            TOKEN,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

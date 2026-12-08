@@ -185,6 +185,9 @@ export default function SpreadsheetImport() {
 
       const response = await fetch("/api/kael/spreadsheets/import", {
         method: "POST",
+        headers: {
+          "X-KAEL-Upload-Intent": "kael-ui-v1",
+        },
         body: form,
       });
 
@@ -223,6 +226,9 @@ export default function SpreadsheetImport() {
 
       const response = await fetch("/api/kael/spreadsheets/analyze", {
         method: "POST",
+        headers: {
+          "X-KAEL-Upload-Intent": "kael-ui-v1",
+        },
         body: form,
       });
 

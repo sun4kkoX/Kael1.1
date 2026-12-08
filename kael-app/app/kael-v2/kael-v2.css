@@ -1673,3 +1673,301 @@ html[data-kael-theme="dark"] .kael-v2-root .metric:hover {
     background-attachment: scroll;
   }
 }
+
+
+/* KAEL ACCOUNT MENU — AUTHENTICATED ACCOUNT CONTROLS */
+.kael-v2-root .accountMenuRoot {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+.kael-v2-root .accountTrigger {
+  position: relative;
+  z-index: 32;
+  min-width: 42px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 7px 3px 3px;
+  border: 1px solid rgba(112,220,160,.28);
+  border-radius: 24px;
+  color: #d8f3df;
+  background: rgba(7,31,19,.72);
+  cursor: pointer;
+  box-shadow: inset 0 1px rgba(255,255,255,.12), 0 5px 18px rgba(0,0,0,.18);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.kael-v2-root .accountTrigger > span,
+.kael-v2-root .accountIdentityAvatar {
+  width: 29px;
+  height: 29px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(196,245,207,.35);
+  border-radius: 50%;
+  color: #eaffde;
+  background: linear-gradient(145deg,rgba(117,193,124,.62),rgba(28,88,53,.65));
+  font-size: 11px;
+  font-weight: 800;
+}
+.kael-v2-root .accountTrigger > svg {
+  color: #a9d7b5;
+}
+.kael-v2-root .accountTrigger:hover,
+.kael-v2-root .accountTrigger[aria-expanded="true"] {
+  border-color: rgba(150,240,177,.62);
+  box-shadow: 0 0 0 3px rgba(82,214,154,.09), 0 8px 23px rgba(0,0,0,.22);
+}
+.kael-v2-root .accountMenuBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  border: 0;
+  background: transparent;
+}
+.kael-v2-root .accountDropdown {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  z-index: 33;
+  width: min(310px, calc(100vw - 28px));
+  padding: 12px;
+  border: 1px solid rgba(112,220,160,.26);
+  border-radius: 17px;
+  color: #e7f5eb;
+  background: rgba(5,20,13,.96);
+  box-shadow: 0 22px 65px rgba(0,0,0,.48), inset 0 1px rgba(255,255,255,.09);
+  backdrop-filter: blur(25px);
+  -webkit-backdrop-filter: blur(25px);
+}
+.kael-v2-root .accountIdentity {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 7px 12px;
+}
+.kael-v2-root .accountIdentityAvatar {
+  width: 38px;
+  height: 38px;
+  font-size: 13px;
+}
+.kael-v2-root .accountIdentity > div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.kael-v2-root .accountIdentity strong {
+  overflow: hidden;
+  color: #f0fbf2;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kael-v2-root .accountIdentity small {
+  overflow: hidden;
+  color: #a8c3b0;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kael-v2-root .accountMenuDivider {
+  height: 1px;
+  margin: 4px 2px;
+  background: rgba(134,202,153,.16);
+}
+.kael-v2-root .accountMenuItem {
+  width: 100%;
+  min-height: 53px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: 10px;
+  color: #bce4c7;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease;
+}
+.kael-v2-root .accountMenuItem:hover:not(:disabled) {
+  color: #effff1;
+  background: rgba(71,157,97,.18);
+}
+.kael-v2-root .accountMenuItem:disabled {
+  opacity: .5;
+  cursor: wait;
+}
+.kael-v2-root .accountMenuItem > svg {
+  flex: 0 0 auto;
+  color: #8bd6a0;
+}
+.kael-v2-root .accountMenuItem > span {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.kael-v2-root .accountMenuItem strong {
+  color: #e7f5eb;
+  font-size: 11px;
+  font-weight: 650;
+}
+.kael-v2-root .accountMenuItem small {
+  color: #98b5a0;
+  font-size: 9px;
+}
+.kael-v2-root .accountMenuExit > svg {
+  color: #e3a2a2;
+}
+.kael-v2-root .accountMenuExit strong {
+  color: #f0d4d4;
+}
+.kael-v2-root .accountMenuFeedback {
+  margin: 9px 7px 3px;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.kael-v2-root .accountMenuError {
+  color: #ffb4b4;
+}
+.kael-v2-root .accountSuccess {
+  color: #9ce9b3;
+}
+.kael-v2-root .accountDialogBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(1,8,5,.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.kael-v2-root .accountPasswordDialog {
+  width: min(100%, 420px);
+  padding: 22px;
+  border: 1px solid rgba(112,220,160,.3);
+  border-radius: 20px;
+  color: #edf8f0;
+  background: linear-gradient(145deg,rgba(12,35,23,.98),rgba(4,17,11,.98));
+  box-shadow: 0 28px 90px rgba(0,0,0,.55), inset 0 1px rgba(255,255,255,.10);
+}
+.kael-v2-root .accountPasswordDialog > header,
+.kael-v2-root .accountPasswordDialog > header > div {
+  display: flex;
+  align-items: center;
+}
+.kael-v2-root .accountPasswordDialog > header {
+  justify-content: space-between;
+  gap: 12px;
+}
+.kael-v2-root .accountPasswordDialog > header > div {
+  gap: 11px;
+}
+.kael-v2-root .accountDialogIcon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(112,220,160,.2);
+  border-radius: 12px;
+  color: #a8efbd;
+  background: rgba(54,137,79,.2);
+}
+.kael-v2-root .accountPasswordDialog header small {
+  color: #8eaf98;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .14em;
+}
+.kael-v2-root .accountPasswordDialog h2 {
+  margin: 4px 0 0;
+  color: #f0fbf2;
+  font-size: 17px;
+  font-weight: 650;
+}
+.kael-v2-root .accountPasswordDialog > header > button {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(112,220,160,.16);
+  border-radius: 10px;
+  color: #bad7c2;
+  background: rgba(255,255,255,.04);
+  cursor: pointer;
+}
+.kael-v2-root .accountDialogDescription {
+  margin: 16px 0 18px;
+  color: #b0c6b6;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.kael-v2-root .accountPasswordDialog form {
+  display: grid;
+  gap: 14px;
+}
+.kael-v2-root .accountPasswordDialog label {
+  display: grid;
+  gap: 7px;
+  color: #c9e2d0;
+  font-size: 10px;
+  font-weight: 650;
+}
+.kael-v2-root .accountPasswordDialog input {
+  width: 100%;
+  min-height: 43px;
+  padding: 0 12px;
+  border: 1px solid rgba(112,220,160,.22);
+  border-radius: 10px;
+  outline: none;
+  color: #effaf1;
+  background: rgba(0,0,0,.22);
+  font: inherit;
+  font-size: 12px;
+}
+.kael-v2-root .accountPasswordDialog input:focus {
+  border-color: rgba(133,232,162,.72);
+  box-shadow: 0 0 0 3px rgba(82,214,154,.10);
+}
+.kael-v2-root .accountPasswordDialog input::placeholder {
+  color: #779483;
+}
+.kael-v2-root .accountSavePassword {
+  min-height: 44px;
+  margin-top: 3px;
+  border: 1px solid rgba(168,239,189,.44);
+  border-radius: 11px;
+  color: #082012;
+  background: linear-gradient(100deg,#b6e9a1,#8bd7a7);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: filter .2s ease, transform .2s ease;
+}
+.kael-v2-root .accountSavePassword:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+.kael-v2-root .accountSavePassword:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+@media (max-width: 700px) {
+  .kael-v2-root .accountDropdown {
+    right: -3px;
+    width: min(305px, calc(100vw - 24px));
+  }
+  .kael-v2-root .accountPasswordDialog {
+    padding: 18px;
+    border-radius: 17px;
+  }
+}
