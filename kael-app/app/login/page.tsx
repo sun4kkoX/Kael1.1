@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,21 +22,16 @@ type Mode = "login" | "register" | "recover";
 const LEGAL_TERMS_VERSION = "0.2-draft-2026-12-06";
 const LEGAL_PRIVACY_VERSION = "0.2-draft-2026-12-06";
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>("login");
+  const searchParams = useSearchParams();
+  const [mode, setMode] = useState<Mode>(searchParams.get("mode") === "register" ? "register" : "login");
   const [showPassword, setShowPassword] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [acknowledgedTerms, setAcknowledgedTerms] = useState(false);
   const [acknowledgedPrivacy, setAcknowledgedPrivacy] = useState(false);
 
-  useEffect(() => {
-    const requestedMode = new URLSearchParams(window.location.search).get("mode");
-    if (requestedMode === "register") {
-      setMode("register");
-    }
-  }, []);
 
   function changeMode(nextMode: Mode) {
     setMode(nextMode);
@@ -465,5 +460,14 @@ async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         </span>
       </footer>
     </main>
+  );
+}
+
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<main className={styles.page} aria-busy="true" />}>
+      <LoginForm />
+    </Suspense>
   );
 }
