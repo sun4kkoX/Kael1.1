@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Activity,
   ArrowRight,
+  ArrowUpRight,
   Bell,
   CalendarDays,
   Check,
@@ -993,6 +994,13 @@ export default function KaelWorkspace() {
                 aria-current={activeModule === id ? "page" : undefined}
                 title={label}
               >
+                {activeModule === id && (
+                  <motion.span
+                    layoutId="kw-nav-active-indicator"
+                    className="kw-nav-active-indicator"
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  />
+                )}
                 <span className="kw-nav-icon"><Icon size={19} strokeWidth={1.8} /></span>
                 <span className="kw-nav-label">{label}</span>
                 {id === "notifications" && reminders.length > 0 && <i className="kw-nav-count">{reminders.length}</i>}
