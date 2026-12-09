@@ -1101,3 +1101,100 @@
     transition: none !important;
   }
 }
+
+
+/* Atmosfera visual — profundidade natural, sem imagem pesada */
+.kw-root { transition: background .55s ease; }
+.kw-root.kw-theme-forest {
+  background:
+    radial-gradient(ellipse at 14% 12%, rgba(38, 121, 71, .34), transparent 42%),
+    radial-gradient(ellipse at 88% 72%, rgba(28, 112, 83, .31), transparent 39%),
+    radial-gradient(ellipse at 52% 0%, rgba(89, 162, 105, .12), transparent 44%),
+    linear-gradient(135deg, #03140c 0%, #09291a 48%, #0a3524 100%);
+}
+.kw-root.kw-theme-mist {
+  background:
+    radial-gradient(ellipse at 12% 10%, rgba(92, 151, 103, .31), transparent 42%),
+    radial-gradient(ellipse at 88% 76%, rgba(47, 125, 97, .27), transparent 40%),
+    radial-gradient(ellipse at 53% 4%, rgba(164, 190, 133, .12), transparent 43%),
+    linear-gradient(135deg, #081a12 0%, #153526 49%, #17402f 100%);
+}
+.kw-root.kw-theme-night {
+  background:
+    radial-gradient(ellipse at 20% 9%, rgba(25, 94, 67, .25), transparent 40%),
+    radial-gradient(ellipse at 90% 82%, rgba(8, 69, 67, .25), transparent 40%),
+    linear-gradient(140deg, #020d0b 0%, #071d19 52%, #092820 100%);
+}
+.kw-background-glow {
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(66, 151, 91, .3), transparent 34%),
+    radial-gradient(ellipse at 8% 80%, rgba(11, 75, 46, .55), transparent 32%),
+    radial-gradient(ellipse at 88% 18%, rgba(131, 181, 118, .1), transparent 28%);
+  animation: kw-atmosphere-pulse 18s ease-in-out infinite alternate;
+}
+.kw-backdrop-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 35%, rgba(0, 8, 5, .34) 100%);
+  opacity: .8;
+}
+.kw-backdrop-grain {
+  position: absolute;
+  inset: 0;
+  opacity: .12;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(237,255,240,.025) 0, rgba(237,255,240,.025) 1px, transparent 1px, transparent 3px),
+    repeating-linear-gradient(90deg, rgba(237,255,240,.018) 0, rgba(237,255,240,.018) 1px, transparent 1px, transparent 4px);
+  mix-blend-mode: soft-light;
+}
+.kw-leaf { opacity: .44; filter: blur(16px); }
+.kw-leaf-one { opacity: .5; }
+.kw-leaf-two { opacity: .38; }
+.kw-leaf-three { opacity: .42; }
+.kw-ambient-paused .kw-leaf,
+.kw-ambient-paused .kw-background-glow { animation: none !important; }
+.kw-ambient-paused .kw-leaf { transform: none; opacity: .28; }
+.kw-ambient-paused .kw-background-glow { opacity: .65; }
+@keyframes kw-atmosphere-pulse {
+  from { transform: scale(1) translate3d(-.5%,0,0); opacity: .74; }
+  to { transform: scale(1.06) translate3d(.5%,1%,0); opacity: 1; }
+}
+
+/* Preferências visuais */
+.kw-settings-group { margin-top: 15px; padding: 13px; border: 1px solid rgba(185,220,185,.12); border-radius: 14px; background: rgba(255,255,255,.022); }
+.kw-settings-group-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; color:#9fe4c0; }
+.kw-settings-group-heading strong { display:block; color:#dff1e4; font-size:9px; }
+.kw-settings-group-heading small { display:block; margin-top:4px; color:#809a8b; font-size:8px; line-height:1.5; }
+.kw-theme-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin-top:12px; }
+.kw-theme-options button { display:flex; align-items:center; gap:7px; min-width:0; padding:8px 7px; border:1px solid rgba(181,220,184,.13); border-radius:11px; color:#9bb3a4; background:rgba(0,0,0,.12); text-align:left; cursor:pointer; transition:border-color .2s ease,background .2s ease,transform .2s ease; }
+.kw-theme-options button:hover { border-color:rgba(143,227,200,.32); transform:translateY(-1px); }
+.kw-theme-options button.is-active { border-color:rgba(143,227,200,.49); color:#e8f7ec; background:rgba(143,227,200,.085); box-shadow:inset 0 0 16px rgba(143,227,200,.035); }
+.kw-theme-options button > span { display:flex; min-width:0; flex:1; flex-direction:column; }
+.kw-theme-options button strong { color:#dcefe2; font-size:8px; font-weight:600; }
+.kw-theme-options button small { margin-top:3px; color:#819a8b; font-size:7px; }
+.kw-theme-options button > svg { flex:0 0 auto; color:#9de4bf; }
+.kw-theme-swatch { display:block; flex:0 0 20px; width:20px; height:27px; border:1px solid rgba(220,255,232,.3); border-radius:7px; box-shadow:inset 0 1px rgba(255,255,255,.17); }
+.kw-theme-swatch.swatch-forest { background:linear-gradient(145deg,#1d7650,#061c13); }
+.kw-theme-swatch.swatch-mist { background:linear-gradient(145deg,#6b9873,#183629); }
+.kw-theme-swatch.swatch-night { background:linear-gradient(145deg,#164c48,#030d0d); }
+.kw-settings-toggle-row { display:flex; align-items:center; gap:10px; margin-top:11px; padding:11px 1px; border-bottom:1px solid rgba(185,220,185,.1); }
+.kw-settings-toggle-row > div { flex:1; min-width:0; }
+.kw-settings-toggle-row strong { display:block; color:#dcefe2; font-size:9px; }
+.kw-settings-toggle-row small { display:block; margin-top:4px; color:#829b8c; font-size:8px; line-height:1.45; }
+.kw-switch { display:flex; align-items:center; flex:0 0 38px; width:38px; height:22px; padding:3px; border:1px solid rgba(175,213,182,.24); border-radius:99px; background:rgba(255,255,255,.07); cursor:pointer; transition:background .2s ease,border-color .2s ease; }
+.kw-switch > span { width:14px; height:14px; border-radius:50%; background:#8ba696; transition:transform .2s ease,background .2s ease; }
+.kw-switch.is-on { border-color:rgba(143,227,200,.48); background:rgba(72,178,128,.28); }
+.kw-switch.is-on > span { transform:translateX(15px); background:#a7f0ca; box-shadow:0 0 10px rgba(143,227,200,.32); }
+.kw-settings-local-note { margin:11px 0 0; color:#738f7f; font-size:8px; line-height:1.5; }
+@media (max-width: 760px) {
+  .kw-settings-group { padding:11px; }
+  .kw-theme-options { gap:5px; }
+  .kw-theme-options button { flex-direction:column; align-items:flex-start; min-height:74px; padding:8px 6px; }
+  .kw-theme-options button > svg { position:absolute; align-self:flex-end; }
+  .kw-theme-options button strong { font-size:7.5px; }
+  .kw-theme-options button small { font-size:6.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kw-background-glow { animation:none !important; }
+  .kw-settings-group *, .kw-switch { transition:none !important; }
+}
