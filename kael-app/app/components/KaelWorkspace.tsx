@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Activity,
@@ -25,7 +25,6 @@ import {
   LayoutDashboard,
   Library,
   Menu,
-  MessageCircle,
   Plus,
   ShieldCheck,
   Trash2,
@@ -50,6 +49,42 @@ type ModuleId =
 type AmbientStyle = "forest" | "mist" | "night";
 
 const preferencesStorageKey = "kael-workspace-preferences-v1";
+
+const defaultWorkspacePreferences = JSON.stringify({ ambientStyle: "forest", ambientMotion: true });
+type WorkspacePreferences = { ambientStyle: AmbientStyle; ambientMotion: boolean };
+
+function parseWorkspacePreferences(snapshot: string): WorkspacePreferences {
+  try {
+    const parsed: unknown = JSON.parse(snapshot);
+    if (parsed && typeof parsed === "object") {
+      const value = parsed as { ambientStyle?: unknown; ambientMotion?: unknown };
+      return {
+        ambientStyle: value.ambientStyle === "mist" || value.ambientStyle === "night" || value.ambientStyle === "forest" ? value.ambientStyle : "forest",
+        ambientMotion: typeof value.ambientMotion === "boolean" ? value.ambientMotion : true,
+      };
+    }
+  } catch { /* Keep the default appearance. */ }
+  return { ambientStyle: "forest", ambientMotion: true };
+}
+function subscribeToWorkspacePreferences(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener("kael-workspace-preferences-change", onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener("kael-workspace-preferences-change", onStoreChange);
+  };
+}
+function getWorkspacePreferencesSnapshot() {
+  try { return window.localStorage.getItem(preferencesStorageKey) ?? defaultWorkspacePreferences; }
+  catch { return defaultWorkspacePreferences; }
+}
+function getWorkspacePreferencesServerSnapshot() { return defaultWorkspacePreferences; }
+function saveWorkspacePreferences(preferences: WorkspacePreferences) {
+  try {
+    window.localStorage.setItem(preferencesStorageKey, JSON.stringify(preferences));
+    window.dispatchEvent(new Event("kael-workspace-preferences-change"));
+  } catch { /* Visual settings still work for the current render. */ }
+}
 
 type Reminder = {
   id: string;
@@ -253,246 +288,125 @@ function ModuleHeading({
 }
 
 function DashboardModule({
-  reminders,
-  today,
-  week,
-  onNavigate,
-  onSelectDate,
+  reminders, today, week, onNavigate, onSelectDate, onCreateReminder,
 }: {
   reminders: Reminder[];
   today: string;
   week: Date[];
   onNavigate: (module: ModuleId) => void;
   onSelectDate: (date: string) => void;
+  onCreateReminder: () => void;
 }) {
-  const upcoming = sortReminders(reminders).slice(0, 3);
-  const [statisticsRange, setStatisticsRange] = useState<"week" | "month">("week");
-  const [notificationTab, setNotificationTab] = useState<"overview" | "shared" | "comments">("overview");
-  const todayLabel = today
-    ? formatDate(today, { weekday: "long", day: "numeric", month: "long" })
-    : "Carregando data";
+  const upcoming = sortReminders(reminders).filter((reminder) => !today || reminder.date >= today).slice(0, 3);
+  const todayLabel = today ? formatDate(today, { weekday: "long", day: "numeric", month: "long" }) : "Carregando data";
+  const quickActions = [
+    { label: "Importar planilha", description: "Conecte uma base que sua empresa já utiliza.", action: "Abrir planilhas", icon: FileSpreadsheet, target: "sheets" as const },
+    { label: "Criar documento", description: "Prepare Excel, PDF ou uma apresentação.", action: "Abrir criador", icon: FileText, target: "sheets" as const },
+    { label: "Analisar resultados", description: "Consulte indicadores após validar os dados.", action: "Ver resultados", icon: BarChart3, target: "results" as const },
+  ];
 
   return (
-    <div className="kw-module">
+    <div className="kw-module kw-dashboard-module">
       <ModuleHeading
         eyebrow="INTELIGÊNCIA OPERACIONAL"
         title={<>Seu negócio, em <em>perspectiva.</em></>}
-        description="Uma visão organizada das informações, tarefas e decisões da sua operação."
-        action={
-          <button className="kw-button kw-button-outline" type="button" onClick={() => onNavigate("calendar")}>
-            <CalendarDays size={16} /> Abrir calendário
-          </button>
-        }
+        description="Informações, compromissos e ferramentas essenciais reunidos em um só espaço."
+        action={<div className="kw-dashboard-heading-actions">
+          <button className="kw-button kw-button-outline" type="button" onClick={() => onNavigate("calendar")}><CalendarDays size={16} /> Calendário</button>
+          <button className="kw-button kw-button-accent" type="button" onClick={onCreateReminder}><Plus size={16} /> Novo lembrete</button>
+        </div>}
       />
 
       <div className="kw-dashboard-top">
-        <motion.section
-          className="kw-welcome glass-card"
+        <motion.section className="kw-welcome glass-card"
           initial={{ opacity: 0, y: 18, filter: "blur(8px)" }}
           animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-        >
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
           <div className="kw-welcome-copy">
             <div className="kw-eyebrow kw-eyebrow-light"><span /> KAEL WORKSPACE</div>
             <h2>Informação organizada.<br /><em>Decisões mais claras.</em></h2>
             <p>Conecte planilhas e documentos para começar a construir uma visão confiável da operação.</p>
-            <button className="kw-button kw-button-accent" type="button" onClick={() => onNavigate("sheets")}>
-              Abrir planilhas <ArrowRight size={16} />
-            </button>
+            <button className="kw-button kw-button-accent" type="button" onClick={() => onNavigate("sheets")}>Explorar ferramentas <ArrowRight size={16} /></button>
           </div>
           <div className="kw-welcome-orbit" aria-hidden="true">
-            <div className="kw-orbit-ring ring-a" />
-            <div className="kw-orbit-ring ring-b" />
-            <div className="kw-orbit-ring ring-c" />
-            <div className="kw-orbit-core">K</div>
-            <span className="kw-orbit-caption">DATA INTELLIGENCE</span>
+            <div className="kw-orbit-ring ring-a" /><div className="kw-orbit-ring ring-b" /><div className="kw-orbit-ring ring-c" />
+            <div className="kw-orbit-core">K</div><span className="kw-orbit-caption">DATA INTELLIGENCE</span>
           </div>
           <div className="kw-welcome-foot"><span><i /> ESPAÇO DE TRABALHO</span><span>KAEL 1.1</span></div>
         </motion.section>
 
-        <motion.section
-          className="glass-card kw-panel kw-mini-calendar kw-top-calendar"
-          initial={{ opacity: 0, y: 18, filter: "blur(8px)" }}
-          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-          transition={{ delay: 0.12, duration: 0.5 }}
-          whileHover={{ y: -4, transition: { duration: 0.2 } }}
-        >
+        <motion.section className="glass-card kw-panel kw-mini-calendar kw-top-calendar"
+          initial={{ opacity: 0, y: 18, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          transition={{ delay: 0.12, duration: 0.5 }} whileHover={{ y: -4, transition: { duration: 0.2 } }}>
           <div className="kw-panel-heading">
-            <div>
-              <span className="kw-kicker">AGENDA</span>
-              <h2>Esta semana</h2>
-              <p>{todayLabel}</p>
-            </div>
-            <button className="kw-icon-button" type="button" onClick={() => onNavigate("calendar")} aria-label="Abrir calendário">
-              <ArrowRight size={17} />
-            </button>
+            <div><span className="kw-kicker">AGENDA</span><h2>Esta semana</h2><p>{todayLabel}</p></div>
+            <button className="kw-icon-button" type="button" onClick={() => onNavigate("calendar")} aria-label="Abrir calendário"><ArrowRight size={17} /></button>
           </div>
           <div className="kw-week-strip">
             {week.map((date) => {
-              const iso = toIsoDate(date);
-              const hasReminder = reminders.some((reminder) => reminder.date === iso);
-              return (
-                <button
-                  key={iso}
-                  type="button"
-                  className={"kw-week-day" + (iso === today ? " is-today" : "")}
-                  onClick={() => {
-                    onSelectDate(iso);
-                    onNavigate("calendar");
-                  }}
-                >
-                  <small>{weekdayLabels[(date.getDay() + 6) % 7]}</small>
-                  <strong>{date.getDate()}</strong>
-                  <i className={hasReminder ? "has-reminder" : ""} />
-                </button>
-              );
+              const iso = toIsoDate(date), hasReminder = reminders.some((reminder) => reminder.date === iso);
+              return <button key={iso} type="button" className={"kw-week-day" + (iso === today ? " is-today" : "")}
+                onClick={() => { onSelectDate(iso); onNavigate("calendar"); }}
+                aria-label={"Ver " + date.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}>
+                <small>{weekdayLabels[(date.getDay() + 6) % 7]}</small><strong>{date.getDate()}</strong><i className={hasReminder ? "has-reminder" : ""} />
+              </button>;
             })}
           </div>
-          <div className="kw-mini-calendar-foot">
-            <span><i /> Hoje</span>
-            <span><i className="is-event" /> Com lembrete</span>
-          </div>
-          <button className="kw-text-link" type="button" onClick={() => onNavigate("calendar")}>
-            Abrir calendário completo <ChevronRight size={14} />
-          </button>
+          <div className="kw-mini-calendar-foot"><span><i /> Hoje</span><span><i className="is-event" /> Com lembrete</span></div>
+          <button className="kw-text-link" type="button" onClick={() => onNavigate("calendar")}>Abrir calendário completo <ChevronRight size={14} /></button>
         </motion.section>
       </div>
 
       <section className="kw-stat-grid" aria-label="Indicadores da operação">
         {[
-          { label: "Fontes conectadas", value: "—", note: "Nenhuma fonte vinculada", icon: FileSpreadsheet },
-          { label: "Análises realizadas", value: "—", note: "Aguardando os primeiros dados", icon: Activity },
-          { label: "Avisos cadastrados", value: String(reminders.length), note: "Lembretes neste navegador", icon: Bell },
+          { label: "Fontes conectadas", value: "—", note: "Aguardando uma fonte válida", icon: Database },
+          { label: "Análises realizadas", value: "—", note: "Ainda não há análises", icon: Activity },
+          { label: "Lembretes salvos", value: String(reminders.length), note: "Neste navegador", icon: Bell },
         ].map((item, index) => {
           const Icon = item.icon;
-          return (
-            <motion.article
-              className="kw-stat glass-card"
-              key={item.label}
-              initial={{ opacity: 0, y: 18, filter: "blur(7px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              transition={{ delay: 0.2 + 0.08 * index, duration: 0.45 }}
-              whileHover={{ y: -5, transition: { duration: 0.2 } }}
-            >
-              <div className="kw-stat-top">
-                <span>{item.label}</span>
-                <i><Icon size={17} /></i>
-              </div>
-              <strong>{item.value}</strong>
-              <small>{item.note}</small>
-            </motion.article>
-          );
+          return <motion.article className="kw-stat glass-card" key={item.label}
+            initial={{ opacity: 0, y: 18, filter: "blur(7px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            transition={{ delay: 0.2 + 0.08 * index, duration: 0.45 }} whileHover={{ y: -5, transition: { duration: 0.2 } }}>
+            <div className="kw-stat-top"><span>{item.label}</span><i><Icon size={17} /></i></div>
+            <strong>{item.value}</strong><small>{item.note}</small>
+          </motion.article>;
         })}
       </section>
 
-      <div className="kw-dashboard-grid kw-dashboard-summary">
-        <motion.section className="glass-card kw-panel kw-members-panel" initial={{ opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.42, duration: 0.45 }} whileHover={{ y: -5 }}>
-          <div className="kw-panel-heading">
-            <div><span className="kw-kicker">EQUIPE</span><h2>Pessoas no workspace</h2><p>Membros e colaboração</p></div>
-            <span className="kw-panel-icon"><Users size={18} /></span>
-          </div>
-          <EmptyState icon={Users} title="Equipe ainda não configurada" description="Quando os membros forem cadastrados, seus perfis e atividades aparecerão aqui." action="Ver equipe" onAction={() => onNavigate("team")} />
-        </motion.section>
-
-        <motion.section className="glass-card kw-panel kw-data-panel" initial={{ opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.49, duration: 0.45 }} whileHover={{ y: -5 }}>
-          <div className="kw-panel-heading">
-            <div><span className="kw-kicker">DADOS</span><h2>Fontes da operação</h2><p>Planilhas e documentos conectados</p></div>
-            <span className="kw-panel-icon"><Database size={18} /></span>
-          </div>
-          <div className="kw-data-empty">
-            <strong>—</strong>
-            <span>Nenhum conjunto de dados carregado</span>
-          </div>
-          <button className="kw-text-link" type="button" onClick={() => onNavigate("sheets")}>Conectar uma planilha <ChevronRight size={14} /></button>
-        </motion.section>
-
-        <motion.section className="glass-card kw-panel kw-impact-panel" initial={{ opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.56, duration: 0.45 }} whileHover={{ y: -5 }}>
-          <div className="kw-panel-heading">
-            <div><span className="kw-kicker">IMPACTO</span><h2>Visão de desempenho</h2><p>Indicadores calculados com dados reais</p></div>
-            <span className="kw-panel-icon"><Activity size={18} /></span>
-          </div>
-          <EmptyState icon={BarChart3} title="Sem dados para medir impacto" description="Os indicadores serão apresentados quando houver uma fonte válida." action="Ver resultados" onAction={() => onNavigate("results")} />
-        </motion.section>
-
-        <motion.section className="glass-card kw-panel kw-recent-panel" initial={{ opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.63, duration: 0.45 }} whileHover={{ y: -5 }}>
-          <div className="kw-panel-heading">
-            <div><span className="kw-kicker">BIBLIOTECA</span><h2>Arquivos recentes</h2><p>Documentos e relatórios</p></div>
-            <button className="kw-icon-button" type="button" aria-label="Abrir biblioteca" onClick={() => onNavigate("library")}><ArrowRight size={17} /></button>
-          </div>
-          <EmptyState icon={FolderOpen} title="Nenhum arquivo recente" description="Os arquivos gerados e salvos serão organizados nesta área." action="Abrir biblioteca" onAction={() => onNavigate("library")} />
-        </motion.section>
-      </div>
-
       <div className="kw-dashboard-lower">
-        <motion.section className="glass-card kw-panel kw-statistics-panel" initial={{ opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.68, duration: 0.45 }} whileHover={{ y: -4 }}>
+        <section className="kw-dashboard-actions-panel glass-card">
           <div className="kw-panel-heading">
-            <div><span className="kw-kicker">ESTATÍSTICAS</span><h2>Atividade registrada</h2><p>Resumo semanal ou mensal</p></div>
-            <div className="kw-segmented" role="group" aria-label="Período das estatísticas">
-              <button type="button" className={statisticsRange === "week" ? "is-active" : ""} onClick={() => setStatisticsRange("week")}>Semana</button>
-              <button type="button" className={statisticsRange === "month" ? "is-active" : ""} onClick={() => setStatisticsRange("month")}>Mês</button>
-            </div>
+            <div><span className="kw-kicker">CENTRAL DE AÇÕES</span><h2>O que deseja fazer agora?</h2><p>Atalhos para começar a trabalhar com seus dados.</p></div>
+            <span className="kw-panel-icon"><Sparkles size={18} /></span>
           </div>
-          <div className="kw-statistics-empty">
-            <span>{statisticsRange === "week" ? "VISÃO SEMANAL" : "VISÃO MENSAL"}</span>
-            <strong>—</strong>
-            <p>A atividade aparecerá aqui quando houver registros processados pela KAEL.</p>
-          </div>
-          <div className="kw-statistics-legend"><span><i /> Registros confirmados</span><span><i className="is-muted" /> Sem dados conectados</span></div>
-        </motion.section>
-
-        <motion.section className="glass-card kw-panel kw-focus-panel" initial={{ opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.75, duration: 0.45 }} whileHover={{ y: -4 }}>
-          <div className="kw-panel-heading">
-            <div><span className="kw-kicker">FOCO DA SEMANA</span><h2>Próximo compromisso</h2><p>Organização pessoal e prazos</p></div>
-            <span className="kw-panel-icon"><Clock3 size={18} /></span>
-          </div>
-          {upcoming[0] ? (
-            <div className="kw-next-reminder">
-              <span className="kw-reminder-dot" />
-              <div><strong>{upcoming[0].title}</strong><small>{formatDate(upcoming[0].date)} · {upcoming[0].time}</small></div>
-            </div>
-          ) : (
-            <EmptyState icon={CalendarDays} title="Nenhum compromisso próximo" description="Adicione um lembrete para acompanhar sua próxima atividade." action="Criar lembrete" onAction={() => onNavigate("calendar")} />
-          )}
-          <button className="kw-text-link" type="button" onClick={() => onNavigate("calendar")}>Ver agenda completa <ChevronRight size={14} /></button>
-        </motion.section>
-
-        <motion.section className="glass-card kw-panel kw-notification-preview" initial={{ opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.82, duration: 0.45 }} whileHover={{ y: -4 }}>
-          <div className="kw-panel-heading">
-            <div><span className="kw-kicker">CENTRAL DE AVISOS</span><h2>Notificações</h2></div>
-            <button className="kw-icon-button" type="button" aria-label="Abrir todas as notificações" onClick={() => onNavigate("notifications")}><ArrowRight size={17} /></button>
-          </div>
-          <div className="kw-notification-tabs" role="tablist" aria-label="Categorias de notificações">
-            {([
-              ["overview", "Visão geral"],
-              ["shared", "Compartilhadas"],
-              ["comments", "Comentários"],
-            ] as const).map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={notificationTab === id} className={notificationTab === id ? "is-active" : ""} onClick={() => setNotificationTab(id)}>{label}</button>
+          <div className="kw-dashboard-quick-grid">
+            {quickActions.map(({ label, description, action, icon: Icon, target }, index) => (
+              <motion.article className="kw-dashboard-quick-card" key={label}
+                initial={{ opacity: 0, y: 13 }} animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1 + index * 0.07, duration: 0.32 }} whileHover={{ y: -4 }}>
+                <span className="kw-dashboard-quick-icon"><Icon size={18} /></span>
+                <strong>{label}</strong><p>{description}</p>
+                <button className="kw-text-link" type="button" onClick={() => onNavigate(target)}>{action} <ChevronRight size={14} /></button>
+              </motion.article>
             ))}
           </div>
-          {notificationTab === "overview" ? (
-            upcoming.length ? (
-              <div className="kw-reminder-list kw-notification-compact">
-                {upcoming.map((reminder) => (
-                  <div className="kw-reminder-row" key={reminder.id}>
-                    <span className="kw-reminder-dot" />
-                    <div><strong>{reminder.title}</strong><small>{formatDate(reminder.date, { day: "2-digit", month: "short" })} · {reminder.time}</small></div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState icon={Bell} title="Nenhum aviso por enquanto" description="Seus lembretes aparecerão nesta aba." action="Criar lembrete" onAction={() => onNavigate("calendar")} />
-            )
-          ) : (
-            <EmptyState
-              icon={notificationTab === "shared" ? Users : MessageCircle}
-              title={notificationTab === "shared" ? "Sem avisos compartilhados" : "Sem comentários"}
-              description="Esta categoria ficará disponível quando a colaboração da equipe estiver conectada."
-            />
-          )}
-        </motion.section>
-      </div>
+          <div className="kw-dashboard-precision-note"><ShieldCheck size={14} /> A KAEL só apresenta análises depois de validar os dados de origem.</div>
+        </section>
 
+        <section className="kw-dashboard-agenda-panel glass-card">
+          <div className="kw-panel-heading">
+            <div><span className="kw-kicker">SUA ROTINA</span><h2>Próximos compromissos</h2><p>Lembretes a partir de hoje.</p></div>
+            <button className="kw-icon-button" type="button" onClick={() => onNavigate("calendar")} aria-label="Abrir agenda"><ArrowRight size={17} /></button>
+          </div>
+          {upcoming.length ? <div className="kw-dashboard-upcoming-list">
+            {upcoming.map((reminder) => <div className="kw-dashboard-upcoming-row" key={reminder.id}>
+              <span className="kw-dashboard-upcoming-date"><strong>{fromIsoDate(reminder.date).getDate()}</strong><small>{fromIsoDate(reminder.date).toLocaleDateString("pt-BR", { month: "short" })}</small></span>
+              <div><strong>{reminder.title}</strong><small><Clock3 size={12} /> {reminder.time}</small></div>
+            </div>)}
+          </div> : <EmptyState icon={CalendarDays} title="Agenda livre" description="Seus próximos lembretes aparecerão aqui assim que forem cadastrados." action="Criar lembrete" onAction={onCreateReminder} />}
+          <button className="kw-text-link" type="button" onClick={() => onNavigate("calendar")}>Ver agenda completa <ChevronRight size={14} /></button>
+        </section>
+      </div>
       <div className="kw-data-note"><ShieldCheck size={14} /> Nenhum indicador é inventado. Os dados aparecem somente quando houver uma fonte real.</div>
     </div>
   );
@@ -939,9 +853,10 @@ function ReminderModal({
 
 export default function KaelWorkspace() {
   const reduceMotion = useReducedMotion() ?? false;
-  const [ambientStyle, setAmbientStyle] = useState<AmbientStyle>("forest");
-  const [ambientMotion, setAmbientMotion] = useState(true);
-  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
+  const preferencesSnapshot = useSyncExternalStore(subscribeToWorkspacePreferences, getWorkspacePreferencesSnapshot, getWorkspacePreferencesServerSnapshot);
+  const preferences = useMemo(() => parseWorkspacePreferences(preferencesSnapshot), [preferencesSnapshot]);
+  const ambientStyle = preferences.ambientStyle;
+  const ambientMotion = preferences.ambientMotion;
   const [activeModule, setActiveModule] = useState<ModuleId>("dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const today = useSyncExternalStore(
@@ -962,36 +877,12 @@ export default function KaelWorkspace() {
   );
   const [modalOpen, setModalOpen] = useState(false);
 
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(preferencesStorageKey);
-      if (saved) {
-        const parsed: unknown = JSON.parse(saved);
-        if (parsed && typeof parsed === "object") {
-          const preferences = parsed as { ambientStyle?: unknown; ambientMotion?: unknown };
-          if (preferences.ambientStyle === "forest" || preferences.ambientStyle === "mist" || preferences.ambientStyle === "night") {
-            setAmbientStyle(preferences.ambientStyle);
-          }
-          if (typeof preferences.ambientMotion === "boolean") {
-            setAmbientMotion(preferences.ambientMotion);
-          }
-        }
-      }
-    } catch {
-      // Preferências padrão permanecem disponíveis se o armazenamento estiver bloqueado.
-    } finally {
-      setPreferencesLoaded(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!preferencesLoaded) return;
-    try {
-      window.localStorage.setItem(preferencesStorageKey, JSON.stringify({ ambientStyle, ambientMotion }));
-    } catch {
-      // A interface continua funcional mesmo sem persistência local.
-    }
-  }, [ambientStyle, ambientMotion, preferencesLoaded]);
+  function updateAmbientStyle(style: AmbientStyle) {
+    saveWorkspacePreferences({ ...preferences, ambientStyle: style });
+  }
+  function updateAmbientMotion(enabled: boolean) {
+    saveWorkspacePreferences({ ...preferences, ambientMotion: enabled });
+  }
 
   const focusDate = selectedDate || today;
   const visibleMonth = month ?? (
@@ -1112,6 +1003,7 @@ export default function KaelWorkspace() {
                     week={week}
                     onNavigate={navigate}
                     onSelectDate={setSelectedDate}
+                    onCreateReminder={() => setModalOpen(true)}
                   />
                 )}
                 {activeModule === "sheets" && <SheetsModule />}
@@ -1131,7 +1023,7 @@ export default function KaelWorkspace() {
                 )}
                 {activeModule === "results" && <ResultsModule onNavigate={navigate} />}
                 {activeModule === "library" && <LibraryModule onNavigate={navigate} />}
-                {activeModule === "team" && <TeamModule onNavigate={navigate} ambientStyle={ambientStyle} setAmbientStyle={setAmbientStyle} ambientMotion={ambientMotion} setAmbientMotion={setAmbientMotion} />}
+                {activeModule === "team" && <TeamModule onNavigate={navigate} ambientStyle={ambientStyle} setAmbientStyle={updateAmbientStyle} ambientMotion={ambientMotion} setAmbientMotion={updateAmbientMotion} />}
               </PageMotion>
             </AnimatePresence>
             <footer className="kw-footer">
