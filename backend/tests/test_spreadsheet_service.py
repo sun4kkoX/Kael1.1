@@ -97,6 +97,24 @@ class SpreadsheetServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "limite de 100 colunas"):
             read_spreadsheet("amplo.csv", content)
 
+    def test_csv_rejects_xlsx_content_with_csv_extension(self):
+        with self.assertRaisesRegex(ValueError, "não corresponde a um CSV"):
+            read_spreadsheet("arquivo.csv", make_xlsx())
+
+    def test_csv_rejects_embedded_null_bytes(self):
+        content = b"Empresa,Vendas\\nLoja A,10\\x00\\n"
+
+        with self.assertRaisesRegex(ValueError, "bytes nulos"):
+            read_spreadsheet("arquivo.csv", content)
+
+    def test_csv_rejects_html_document_with_csv_extension(self):
+        content = (
+            b"<!DOCTYPE html><html><body>Relatorio</body></html>"
+        )
+
+        with self.assertRaisesRegex(ValueError, "HTML, XML"):
+            read_spreadsheet("arquivo.csv", content)
+
     def test_unsupported_format_is_rejected(self):
         with self.assertRaises(ValueError):
             read_spreadsheet("arquivo.txt", b"conteudo")

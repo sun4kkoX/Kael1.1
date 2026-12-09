@@ -22,6 +22,27 @@ MAX_XLSX_UNCOMPRESSED_SIZE = 64 * 1024 * 1024
 MAX_XLSX_COMPRESSION_RATIO = 200
 MAX_CSV_FIELD_SIZE = 1 * 1024 * 1024
 
+NON_CSV_BINARY_SIGNATURES = (
+    b"PK\\x03\\x04",
+    b"%PDF-",
+    b"\\x7fELF",
+    b"MZ",
+    b"\\x89PNG\\r\\n\\x1a\\n",
+    b"\\xff\\xd8\\xff",
+    b"GIF87a",
+    b"GIF89a",
+    b"\\x1f\\x8b",
+    b"Rar!\\x1a\\x07",
+    b"7z\\xbc\\xaf\\x27\\x1c",
+)
+
+NON_CSV_TEXT_PREFIXES = (
+    "<!doctype html",
+    "<html",
+    "<?xml",
+    "<svg",
+)
+
 FORBIDDEN_XLSX_PATHS = (
     "xl/externallinks/",
     "xl/embeddings/",
@@ -74,7 +95,17 @@ def _validate_frame(name, frame):
 
 
 def _validate_csv_header(content: bytes) -> None:
-    """Reject pathological CSV headers before pandas allocates a DataFrame."""
+    """Validate that a .csv upload is text before parsing its header."""
+    if any(content.startswith(signature) for signature in NON_CSV_BINARY_SIGNATURES):
+        raise ValueError(
+            "O conteúdo do arquivo não corresponde a um CSV de texto."
+        )
+
+    if b"\\x00" in content:
+        raise ValueError(
+            "O arquivo contém bytes nulos e não pode ser interpretado como CSV."
+        )
+
     decoded = None
     for encoding in ("utf-8-sig", "cp1252"):
         try:
@@ -86,7 +117,23 @@ def _validate_csv_header(content: bytes) -> None:
     if decoded is None:
         raise ValueError("Não foi possível decodificar o CSV.")
 
+    normalized_prefix = decoded.lstrip("\\ufeff \\t\\r\\n").casefold()
+    if normalized_prefix.startswith(NON_CSV_TEXT_PREFIXES):
+        raise ValueError(
+            "O conteúdo parece ser HTML, XML ou outro documento, não um CSV."
+        )
+
     sample = decoded[:8192]
+    control_characters = sum(
+        (ord(character) < 32 and character not in "\\r\\n\\t")
+        or 127 <= ord(character) <= 159
+        for character in sample
+    )
+    if control_characters > max(2, len(sample) // 100):
+        raise ValueError(
+            "O arquivo contém caracteres de controle incompatíveis com CSV."
+        )
+
     try:
         dialect = csv.Sniffer().sniff(sample, delimiters=",;|\t")
         delimiter = dialect.delimiter
