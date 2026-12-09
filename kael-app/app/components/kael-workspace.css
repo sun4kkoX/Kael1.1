@@ -901,7 +901,7 @@
   -webkit-backdrop-filter: blur(24px) saturate(125%);
   backdrop-filter: blur(24px) saturate(125%);
 }
-.kw-nav-item { overflow: hidden; }
+.kw-nav-item { overflow: visible; }
 .kw-nav-item.is-active {
   z-index: 1;
   color: #f2fff7;
