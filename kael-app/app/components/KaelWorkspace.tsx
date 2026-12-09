@@ -288,9 +288,10 @@ function ModuleHeading({
 }
 
 function DashboardModule({
-  reminders, today, week, onNavigate, onSelectDate, onCreateReminder,
+  reminders, today, week, onNavigate, onSelectDate, onCreateReminder, reduceMotion,
 }: {
   reminders: Reminder[];
+  reduceMotion: boolean;
   today: string;
   week: Date[];
   onNavigate: (module: ModuleId) => void;
@@ -337,7 +338,7 @@ function DashboardModule({
 
         <motion.section className="glass-card kw-panel kw-mini-calendar kw-top-calendar"
           initial={{ opacity: 0, y: 18, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-          transition={{ delay: 0.12, duration: 0.5 }} whileHover={{ y: -4, transition: { duration: 0.2 } }}>
+          transition={{ delay: 0.12, duration: 0.5 }} whileHover={reduceMotion ? undefined : { y: -4, transition: { duration: 0.2 } }} whileTap={reduceMotion ? undefined : { scale: 0.985, transition: { duration: 0.12 } }}>
           <div className="kw-panel-heading">
             <div><span className="kw-kicker">AGENDA</span><h2>Esta semana</h2><p>{todayLabel}</p></div>
             <button className="kw-icon-button" type="button" onClick={() => onNavigate("calendar")} aria-label="Abrir calendário"><ArrowRight size={17} /></button>
@@ -366,7 +367,7 @@ function DashboardModule({
           const Icon = item.icon;
           return <motion.article className="kw-stat glass-card" key={item.label}
             initial={{ opacity: 0, y: 18, filter: "blur(7px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            transition={{ delay: 0.2 + 0.08 * index, duration: 0.45 }} whileHover={{ y: -5, transition: { duration: 0.2 } }}>
+            transition={{ delay: 0.2 + 0.08 * index, duration: 0.45 }} whileHover={reduceMotion ? undefined : { y: -5, transition: { duration: 0.2 } }} whileTap={reduceMotion ? undefined : { scale: 0.985, transition: { duration: 0.12 } }}>
             <div className="kw-stat-top"><span>{item.label}</span><i><Icon size={17} /></i></div>
             <strong>{item.value}</strong><small>{item.note}</small>
           </motion.article>;
@@ -383,7 +384,7 @@ function DashboardModule({
             {quickActions.map(({ label, description, action, icon: Icon, target }, index) => (
               <motion.article className="kw-dashboard-quick-card" key={label}
                 initial={{ opacity: 0, y: 13 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 + index * 0.07, duration: 0.32 }} whileHover={{ y: -4 }}>
+                transition={{ delay: 0.1 + index * 0.07, duration: 0.32 }} whileHover={reduceMotion ? undefined : { y: -4 }} whileTap={reduceMotion ? undefined : { scale: 0.985, transition: { duration: 0.12 } }}>
                 <span className="kw-dashboard-quick-icon"><Icon size={18} /></span>
                 <strong>{label}</strong><p>{description}</p>
                 <button className="kw-text-link" type="button" onClick={() => onNavigate(target)}>{action} <ChevronRight size={14} /></button>
@@ -1001,6 +1002,7 @@ export default function KaelWorkspace() {
                     reminders={reminders}
                     today={today}
                     week={week}
+                    reduceMotion={reduceMotion}
                     onNavigate={navigate}
                     onSelectDate={setSelectedDate}
                     onCreateReminder={() => setModalOpen(true)}
