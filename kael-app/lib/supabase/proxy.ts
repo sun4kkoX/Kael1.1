@@ -5,16 +5,26 @@ const PUBLIC_PATHS = new Set([
   "/",
   "/login",
   "/update-password",
+  "/api/auth/login",
 ]);
 
 function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.has(pathname);
+  return (
+    PUBLIC_PATHS.has(pathname) ||
+    pathname.startsWith("/auth/callback/")
+  );
 }
 
 export async function updateSession(request: NextRequest) {
-  // The temporary home is static and public. It does not access tenant data.
-  // Skip Supabase initialization here so a login-provider outage cannot hide it.
-  if (request.nextUrl.pathname === "/") {
+  const pathname = request.nextUrl.pathname;
+  const isApiRoute = pathname.startsWith("/api/");
+  const isAdminPage =
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/");
+
+  // Visual workspace pages are available in preview mode without a login screen.
+  // APIs and administrator pages keep their own authentication and authorization gates.
+  if (!isApiRoute && !isAdminPage) {
     return NextResponse.next({ request });
   }
 
@@ -47,11 +57,9 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  // Verify the JWT signature/claims before allowing access to app routes.
-  // Sensitive APIs also re-check authorization next to the data source.
+  // Validate the JWT before an API or administrator page can proceed.
   const { data, error } = await supabase.auth.getClaims();
   const isAuthenticated = !error && Boolean(data?.claims?.sub);
-  const pathname = request.nextUrl.pathname;
   const isAdminPath =
     pathname === "/admin" ||
     pathname.startsWith("/admin/") ||
@@ -59,23 +67,15 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/api/admin/");
 
   if (!isAuthenticated && !isPublicPath(pathname)) {
-    if (pathname.startsWith("/api/")) {
-      return NextResponse.json(
-        { detail: "Autenticação necessária." },
-        {
-          status: 401,
-          headers: {
-            "Cache-Control": "no-store, max-age=0",
-          },
-        }
-      );
-    }
-
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/";
-    loginUrl.search = "";
-
-    return NextResponse.redirect(loginUrl);
+    return NextResponse.json(
+      { detail: "Autenticação necessária." },
+      {
+        status: 401,
+        headers: {
+          "Cache-Control": "no-store, max-age=0",
+        },
+      }
+    );
   }
 
   if (isAuthenticated && isAdminPath) {
@@ -85,7 +85,7 @@ export async function updateSession(request: NextRequest) {
       await supabase.rpc("is_platform_admin");
 
     if (adminCheckError || isPlatformAdmin !== true) {
-      if (pathname.startsWith("/api/")) {
+      if (isApiRoute) {
         return NextResponse.json(
           { detail: "Acesso restrito." },
           {
