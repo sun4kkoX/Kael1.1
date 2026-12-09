@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Activity,
@@ -100,6 +100,74 @@ function sortReminders(reminders: Reminder[]) {
   return [...reminders].sort((a, b) =>
     (a.date + "T" + a.time).localeCompare(b.date + "T" + b.time)
   );
+}
+
+function parseReminderSnapshot(snapshot: string): Reminder[] {
+  try {
+    const parsed: unknown = JSON.parse(snapshot);
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.filter((item): item is Reminder =>
+      Boolean(item) &&
+      typeof item.id === "string" &&
+      typeof item.title === "string" &&
+      typeof item.date === "string" &&
+      typeof item.time === "string"
+    );
+  } catch {
+    return [];
+  }
+}
+
+function subscribeToReminders(onStoreChange: () => void) {
+  const handleChange = () => onStoreChange();
+  window.addEventListener("storage", handleChange);
+  window.addEventListener("kael-reminders-change", handleChange);
+
+  return () => {
+    window.removeEventListener("storage", handleChange);
+    window.removeEventListener("kael-reminders-change", handleChange);
+  };
+}
+
+function getRemindersSnapshot() {
+  try {
+    return window.localStorage.getItem(storageKey) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+
+function getRemindersServerSnapshot() {
+  return "[]";
+}
+
+function saveRemindersToStorage(reminders: Reminder[]) {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(reminders));
+    window.dispatchEvent(new Event("kael-reminders-change"));
+  } catch {
+    // The preview remains usable when browser storage is unavailable.
+  }
+}
+
+function subscribeToLocalDate(onStoreChange: () => void) {
+  const handleChange = () => onStoreChange();
+  window.addEventListener("focus", handleChange);
+  document.addEventListener("visibilitychange", handleChange);
+
+  return () => {
+    window.removeEventListener("focus", handleChange);
+    document.removeEventListener("visibilitychange", handleChange);
+  };
+}
+
+function getLocalDateSnapshot() {
+  return toIsoDate(new Date());
+}
+
+function getLocalDateServerSnapshot() {
+  return "";
 }
 
 function PageMotion({
@@ -671,13 +739,6 @@ function ReminderModal({
   const [time, setTime] = useState("09:00");
   const [reminderDate, setReminderDate] = useState(date);
 
-  useEffect(() => {
-    if (open) {
-      setTitle("");
-      setTime("09:00");
-      setReminderDate(date);
-    }
-  }, [open, date]);
 
   return (
     <AnimatePresence>
@@ -727,49 +788,29 @@ export default function KaelWorkspace() {
   const reduceMotion = useReducedMotion() ?? false;
   const [activeModule, setActiveModule] = useState<ModuleId>("dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [today, setToday] = useState("");
+  const today = useSyncExternalStore(
+    subscribeToLocalDate,
+    getLocalDateSnapshot,
+    getLocalDateServerSnapshot
+  );
   const [selectedDate, setSelectedDate] = useState("");
-  const [month, setMonth] = useState(new Date(2000, 0, 1));
-  const [reminders, setReminders] = useState<Reminder[]>([]);
-  const [storageReady, setStorageReady] = useState(false);
+  const [month, setMonth] = useState<Date | null>(null);
+  const reminderSnapshot = useSyncExternalStore(
+    subscribeToReminders,
+    getRemindersSnapshot,
+    getRemindersServerSnapshot
+  );
+  const reminders = useMemo(
+    () => parseReminderSnapshot(reminderSnapshot),
+    [reminderSnapshot]
+  );
   const [modalOpen, setModalOpen] = useState(false);
-
-  useEffect(() => {
-    const now = new Date();
-    const iso = toIsoDate(now);
-    setToday(iso);
-    setSelectedDate(iso);
-    setMonth(new Date(now.getFullYear(), now.getMonth(), 1));
-
-    try {
-      const saved = window.localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed: unknown = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const valid = parsed.filter((item): item is Reminder =>
-            Boolean(item) &&
-            typeof item.id === "string" &&
-            typeof item.title === "string" &&
-            typeof item.date === "string" &&
-            typeof item.time === "string"
-          );
-          setReminders(valid);
-        }
-      }
-    } catch {
-      setReminders([]);
-    }
-    setStorageReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!storageReady) return;
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify(reminders));
-    } catch {
-      // The calendar remains usable for the current session if storage is unavailable.
-    }
-  }, [reminders, storageReady]);
+  const focusDate = selectedDate || today;
+  const visibleMonth = month ?? (
+    focusDate
+      ? new Date(fromIsoDate(focusDate).getFullYear(), fromIsoDate(focusDate).getMonth(), 1)
+      : new Date(2000, 0, 1)
+  );
 
   const activeNav = navItems.find((item) => item.id === activeModule) ?? navItems[0];
   const week = useMemo(() => {
@@ -791,8 +832,8 @@ export default function KaelWorkspace() {
   }
 
   function saveReminder(title: string, date: string, time: string) {
-    setReminders((current) => [
-      ...current,
+    saveRemindersToStorage([
+      ...reminders,
       { id: String(Date.now()), title, date, time },
     ]);
     setSelectedDate(date);
@@ -802,7 +843,7 @@ export default function KaelWorkspace() {
   }
 
   function removeReminder(id: string) {
-    setReminders((current) => current.filter((item) => item.id !== id));
+    saveRemindersToStorage(reminders.filter((item) => item.id !== id));
   }
 
   return (
@@ -882,7 +923,7 @@ export default function KaelWorkspace() {
                     today={today}
                     month={month}
                     setMonth={setMonth}
-                    selectedDate={selectedDate}
+                    selectedDate={focusDate}
                     setSelectedDate={setSelectedDate}
                     reminders={reminders}
                     onCreate={() => setModalOpen(true)}
@@ -915,6 +956,7 @@ export default function KaelWorkspace() {
       </nav>
 
       <ReminderModal
+        key={String(modalOpen) + ":" + focusDate}
         open={modalOpen}
         date={selectedDate || today}
         onClose={() => setModalOpen(false)}
