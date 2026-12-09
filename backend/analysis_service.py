@@ -9,6 +9,7 @@ from typing import Any, Sequence
 
 MAX_ROWS = 5000
 MAX_COLUMNS = 100
+MIN_OUTLIER_SAMPLE_SIZE = 4
 
 IDENTIFIER_WORDS = {
     "id", "codigo", "cpf", "cnpj", "cep",
@@ -111,6 +112,59 @@ def json_number(value: Decimal):
     return float(value)
 
 
+def _linear_percentile(sorted_values: Sequence[Decimal], fraction: Decimal) -> Decimal:
+    """Return an inclusive, linearly interpolated percentile."""
+    if not sorted_values:
+        raise ValueError("Não há valores para calcular o percentil.")
+
+    position = fraction * Decimal(len(sorted_values) - 1)
+    lower_index = int(position)
+    upper_index = min(lower_index + 1, len(sorted_values) - 1)
+    weight = position - Decimal(lower_index)
+    lower_value = sorted_values[lower_index]
+    upper_value = sorted_values[upper_index]
+    return lower_value + (upper_value - lower_value) * weight
+
+
+def _build_outlier_summary(
+    column_name: str,
+    values_with_records: Sequence[tuple[int, Decimal]],
+    unit: str,
+) -> dict | None:
+    """Flag possible outliers using Tukey's 1.5×IQR fences."""
+    if len(values_with_records) < MIN_OUTLIER_SAMPLE_SIZE:
+        return None
+
+    ordered = sorted(value for _, value in values_with_records)
+    q1 = _linear_percentile(ordered, Decimal("0.25"))
+    q3 = _linear_percentile(ordered, Decimal("0.75"))
+    interquartile_range = q3 - q1
+    lower_fence = q1 - Decimal("1.5") * interquartile_range
+    upper_fence = q3 + Decimal("1.5") * interquartile_range
+
+    outliers = [
+        {
+            "record_index": record_index,
+            "value": json_number(value),
+        }
+        for record_index, value in values_with_records
+        if value < lower_fence or value > upper_fence
+    ]
+
+    return {
+        "column": column_name,
+        "unit": unit,
+        "method": "iqr_1_5",
+        "sample_size": len(values_with_records),
+        "q1": json_number(q1),
+        "q3": json_number(q3),
+        "lower_fence": json_number(lower_fence),
+        "upper_fence": json_number(upper_fence),
+        "count": len(outliers),
+        "outliers": outliers,
+    }
+
+
 def duplicate_key(value: Any):
     if is_missing(value):
         return ("missing",)
@@ -166,13 +220,16 @@ def analyze_table(
     missing_by_column = []
     column_analysis = []
     numeric_summaries = []
+    outlier_analysis = []
 
     for index, name in enumerate(names):
         values = [row[index] for row in normalized_rows]
-        filled_values = [
-            value for value in values
-            if not is_missing(value)
+        filled_with_records = [
+            (record_index, row[index])
+            for record_index, row in enumerate(normalized_rows, start=1)
+            if not is_missing(row[index])
         ]
+        filled_values = [value for _, value in filled_with_records]
 
         missing_count = row_count - len(filled_values)
 
@@ -236,6 +293,18 @@ def analyze_table(
                 numeric_summaries.append(summary)
                 column_result["type"] = "numeric"
                 column_result["summary"] = summary
+
+                outlier_summary = _build_outlier_summary(
+                    name,
+                    [
+                        (record_index, parsed_value[0])
+                        for (record_index, _), parsed_value
+                        in zip(filled_with_records, parsed)
+                    ],
+                    unit,
+                )
+                if outlier_summary is not None:
+                    outlier_analysis.append(outlier_summary)
             else:
                 column_result["type"] = "mixed"
         else:
@@ -273,4 +342,5 @@ def analyze_table(
         "columns": column_analysis,
         "missing_by_column": missing_by_column,
         "numeric_summaries": numeric_summaries,
+        "outlier_analysis": outlier_analysis,
     }
