@@ -20,10 +20,17 @@ SUPABASE_PUBLISHABLE_KEY = os.getenv(
     "SUPABASE_PUBLISHABLE_KEY", ""
 ).strip()
 
-
-# Server-only key used exclusively for trusted archive metadata/snapshot inserts.
-# Never expose this value in a NEXT_PUBLIC_* variable or browser bundle.
+# Server-only key used exclusively for trusted archive metadata/snapshot inserts
+# and tightly scoped internal provisioning RPCs. Never expose to the browser.
 SUPABASE_SECRET_KEY = (
     os.getenv("SUPABASE_SECRET_KEY", "").strip()
     or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+)
+
+# Internal free development workspace is off unless explicitly enabled.
+KAEL_ENABLE_FREE_DEVELOPMENT_ORG = (
+    os.getenv("KAEL_ENABLE_FREE_DEVELOPMENT_ORG", "false")
+    .strip()
+    .lower()
+    in {"1", "true", "yes", "on"}
 )
