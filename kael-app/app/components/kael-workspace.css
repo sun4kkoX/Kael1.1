@@ -1258,3 +1258,29 @@
 @media (prefers-reduced-motion: reduce) {
   .kw-dashboard-quick-card, .kw-dashboard-upcoming-row { transition:none !important; }
 }
+
+
+/* Mobile performance — mantém o vidro com menos trabalho de GPU */
+@media (max-width: 760px) {
+  .kw-backdrop { filter: none; }
+  .kw-leaf {
+    animation: none !important;
+    filter: blur(8px);
+    opacity: .16;
+  }
+  .kw-leaf-three, .kw-leaf-four, .kw-leaf-five { display: none; }
+  .kw-background-glow { animation: none !important; filter: blur(26px); }
+  .kw-app-frame, .kw-sidebar, .kw-topbar, .glass-card, .kw-mobile-nav {
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  .kw-mobile-scrim { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .kw-week-day:active, .kw-month-day:active,
+  .kw-mobile-nav button:active, .kw-theme-options button:active {
+    transform: scale(.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kw-leaf, .kw-background-glow { animation: none !important; }
+}
