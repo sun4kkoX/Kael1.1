@@ -921,7 +921,7 @@ export default function KaelWorkspace() {
                 {activeModule === "calendar" && (
                   <CalendarModule
                     today={today}
-                    month={month}
+                    month={visibleMonth}
                     setMonth={setMonth}
                     selectedDate={focusDate}
                     setSelectedDate={setSelectedDate}
