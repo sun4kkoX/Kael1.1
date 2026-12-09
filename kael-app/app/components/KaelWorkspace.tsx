@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Activity,
@@ -46,6 +46,10 @@ type ModuleId =
   | "results"
   | "library"
   | "team";
+
+type AmbientStyle = "forest" | "mist" | "night";
+
+const preferencesStorageKey = "kael-workspace-preferences-v1";
 
 type Reminder = {
   id: string;
@@ -790,7 +794,19 @@ function LibraryModule({ onNavigate }: { onNavigate: (module: ModuleId) => void 
   );
 }
 
-function TeamModule({ onNavigate }: { onNavigate: (module: ModuleId) => void }) {
+function TeamModule({
+  onNavigate,
+  ambientStyle,
+  setAmbientStyle,
+  ambientMotion,
+  setAmbientMotion,
+}: {
+  onNavigate: (module: ModuleId) => void;
+  ambientStyle: AmbientStyle;
+  setAmbientStyle: (style: AmbientStyle) => void;
+  ambientMotion: boolean;
+  setAmbientMotion: (enabled: boolean) => void;
+}) {
   return (
     <div className="kw-module">
       <ModuleHeading
@@ -832,9 +848,28 @@ function TeamModule({ onNavigate }: { onNavigate: (module: ModuleId) => void }) 
         </section>
         <section className="kw-team-panel glass-card">
           <div className="kw-panel-heading"><div><span className="kw-kicker">PREFERÊNCIAS</span><h2>Ambiente de trabalho</h2><p>Configuração visual desta prévia.</p></div><span className="kw-panel-icon"><SlidersHorizontal size={18} /></span></div>
+          <div className="kw-settings-group">
+            <div className="kw-settings-group-heading"><div><strong>Atmosfera do workspace</strong><small>Escolha a variação do fundo. A identidade esmeralda permanece.</small></div><Sparkles size={16} /></div>
+            <div className="kw-theme-options" role="group" aria-label="Estilo do fundo">
+              <button type="button" className={ambientStyle === "forest" ? "is-active" : ""} aria-pressed={ambientStyle === "forest"} onClick={() => setAmbientStyle("forest")}>
+                <i className="kw-theme-swatch swatch-forest" /><span><strong>Floresta</strong><small>Verde orgânico</small></span>{ambientStyle === "forest" && <Check size={14} />}
+              </button>
+              <button type="button" className={ambientStyle === "mist" ? "is-active" : ""} aria-pressed={ambientStyle === "mist"} onClick={() => setAmbientStyle("mist")}>
+                <i className="kw-theme-swatch swatch-mist" /><span><strong>Neblina</strong><small>Musgo suave</small></span>{ambientStyle === "mist" && <Check size={14} />}
+              </button>
+              <button type="button" className={ambientStyle === "night" ? "is-active" : ""} aria-pressed={ambientStyle === "night"} onClick={() => setAmbientStyle("night")}>
+                <i className="kw-theme-swatch swatch-night" /><span><strong>Noturno</strong><small>Profundo e discreto</small></span>{ambientStyle === "night" && <Check size={14} />}
+              </button>
+            </div>
+          </div>
+          <div className="kw-settings-toggle-row">
+            <span className="kw-preference-icon"><Activity size={16} /></span>
+            <div><strong>Movimento ambiental</strong><small>Movimento suave das luzes e formas do fundo.</small></div>
+            <button type="button" role="switch" aria-checked={ambientMotion} aria-label="Ativar movimento ambiental" className={"kw-switch" + (ambientMotion ? " is-on" : "")} onClick={() => setAmbientMotion(!ambientMotion)}><span /></button>
+          </div>
           <div className="kw-preference-row"><span className="kw-preference-icon"><Sparkles size={16} /></span><div><strong>Idioma da interface</strong><small>Português do Brasil</small></div><Check size={16} /></div>
-          <div className="kw-preference-row"><span className="kw-preference-icon"><FolderOpen size={16} /></span><div><strong>Identidade visual</strong><small>Verde esmeralda · glassmorphism</small></div><Check size={16} /></div>
           <div className="kw-preference-row"><span className="kw-preference-icon"><ShieldCheck size={16} /></span><div><strong>Dados demonstrativos</strong><small>Desativados por padrão</small></div><Check size={16} /></div>
+          <p className="kw-settings-local-note">Estas preferências ficam salvas neste navegador nesta versão de prévia.</p>
         </section>
       </div>
       <p className="kw-data-note"><ShieldCheck size={14} /> Nenhum nome, e-mail ou membro fictício é exibido nesta área.</p>
@@ -904,6 +939,9 @@ function ReminderModal({
 
 export default function KaelWorkspace() {
   const reduceMotion = useReducedMotion() ?? false;
+  const [ambientStyle, setAmbientStyle] = useState<AmbientStyle>("forest");
+  const [ambientMotion, setAmbientMotion] = useState(true);
+  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [activeModule, setActiveModule] = useState<ModuleId>("dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const today = useSyncExternalStore(
@@ -923,6 +961,38 @@ export default function KaelWorkspace() {
     [reminderSnapshot]
   );
   const [modalOpen, setModalOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(preferencesStorageKey);
+      if (saved) {
+        const parsed: unknown = JSON.parse(saved);
+        if (parsed && typeof parsed === "object") {
+          const preferences = parsed as { ambientStyle?: unknown; ambientMotion?: unknown };
+          if (preferences.ambientStyle === "forest" || preferences.ambientStyle === "mist" || preferences.ambientStyle === "night") {
+            setAmbientStyle(preferences.ambientStyle);
+          }
+          if (typeof preferences.ambientMotion === "boolean") {
+            setAmbientMotion(preferences.ambientMotion);
+          }
+        }
+      }
+    } catch {
+      // Preferências padrão permanecem disponíveis se o armazenamento estiver bloqueado.
+    } finally {
+      setPreferencesLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!preferencesLoaded) return;
+    try {
+      window.localStorage.setItem(preferencesStorageKey, JSON.stringify({ ambientStyle, ambientMotion }));
+    } catch {
+      // A interface continua funcional mesmo sem persistência local.
+    }
+  }, [ambientStyle, ambientMotion, preferencesLoaded]);
+
   const focusDate = selectedDate || today;
   const visibleMonth = month ?? (
     focusDate
@@ -965,7 +1035,7 @@ export default function KaelWorkspace() {
   }
 
   return (
-    <main className="kw-root">
+    <main className={"kw-root kw-theme-" + ambientStyle + (ambientMotion ? "" : " kw-ambient-paused")}>
       <div className="kw-backdrop" aria-hidden="true">
         <span className="kw-leaf kw-leaf-one" />
         <span className="kw-leaf kw-leaf-two" />
@@ -973,6 +1043,8 @@ export default function KaelWorkspace() {
         <span className="kw-leaf kw-leaf-four" />
         <span className="kw-leaf kw-leaf-five" />
         <span className="kw-background-glow" />
+        <span className="kw-backdrop-vignette" />
+        <span className="kw-backdrop-grain" />
       </div>
 
       <div className="kw-app-frame">
@@ -1059,7 +1131,7 @@ export default function KaelWorkspace() {
                 )}
                 {activeModule === "results" && <ResultsModule onNavigate={navigate} />}
                 {activeModule === "library" && <LibraryModule onNavigate={navigate} />}
-                {activeModule === "team" && <TeamModule onNavigate={navigate} />}
+                {activeModule === "team" && <TeamModule onNavigate={navigate} ambientStyle={ambientStyle} setAmbientStyle={setAmbientStyle} ambientMotion={ambientMotion} setAmbientMotion={setAmbientMotion} />}
               </PageMotion>
             </AnimatePresence>
             <footer className="kw-footer">
