@@ -157,7 +157,7 @@ function ModuleHeading({
   action,
 }: {
   eyebrow: string;
-  title: string;
+  title: React.ReactNode;
   description: string;
   action?: React.ReactNode;
 }) {
