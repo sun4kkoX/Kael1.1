@@ -13,7 +13,14 @@ import {
   Clock3,
   Database,
   FileSpreadsheet,
+  Folder,
   FolderOpen,
+  FileText,
+  Presentation,
+  LockKeyhole,
+  Sparkles,
+  SlidersHorizontal,
+  UserRound,
   LayoutDashboard,
   Library,
   Menu,
@@ -272,29 +279,6 @@ function DashboardModule({
           </button>
         }
       />
-
-      <motion.section
-        className="kw-welcome glass-card"
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.55, ease: "easeOut" }}
-      >
-        <div className="kw-welcome-copy">
-          <div className="kw-eyebrow kw-eyebrow-light"><span /> KAEL WORKSPACE</div>
-          <h2>Informação organizada.<br /><em>Decisões mais claras.</em></h2>
-          <p>Conecte suas planilhas e documentos para começar a construir uma visão confiável da operação.</p>
-          <button className="kw-button kw-button-accent" type="button" onClick={() => onNavigate("sheets")}>
-            Abrir planilhas <ArrowRight size={16} />
-          </button>
-        </div>
-        <div className="kw-welcome-orbit" aria-hidden="true">
-          <div className="kw-orbit-ring ring-a" />
-          <div className="kw-orbit-ring ring-b" />
-          <div className="kw-orbit-ring ring-c" />
-          <div className="kw-orbit-core">K</div>
-          <span className="kw-orbit-caption">DATA INTELLIGENCE</span>
-        </div>
-      </motion.section>
 
       <div className="kw-dashboard-top">
         <motion.section
@@ -664,62 +648,195 @@ function NotificationsModule({
 }
 
 function ResultsModule({ onNavigate }: { onNavigate: (module: ModuleId) => void }) {
+  const indicators = [
+    { label: "Fontes analisadas", icon: Database },
+    { label: "Relatórios gerados", icon: FileText },
+    { label: "Indicadores calculados", icon: BarChart3 },
+  ];
+
   return (
     <div className="kw-module">
       <ModuleHeading
         eyebrow="ANÁLISES E DESEMPENHO"
         title={<>Resultados com <em>contexto.</em></>}
-        description="Relatórios e indicadores calculados a partir das fontes conectadas à KAEL."
+        description="Transforme fontes verificadas em relatórios, tendências e indicadores que podem ser rastreados até sua origem."
+        action={<button className="kw-button kw-button-accent" type="button" onClick={() => onNavigate("sheets")}><Plus size={16} /> Adicionar dados</button>}
       />
-      <section className="glass-card kw-single-empty">
-        <EmptyState
-          icon={BarChart3}
-          title="Nenhuma análise disponível"
-          description="Quando houver planilhas ou fontes conectadas, os resultados aparecerão aqui com origem, período e critérios de cálculo."
-          action="Ir para planilhas"
-          onAction={() => onNavigate("sheets")}
-        />
-      </section>
+
+      <div className="kw-result-metrics">
+        {indicators.map(({ label, icon: Icon }, index) => (
+          <motion.article
+            className="kw-result-metric glass-card"
+            key={label}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: index * 0.07, duration: 0.35 }}
+            whileHover={{ y: -4 }}
+          >
+            <span className="kw-result-metric-icon"><Icon size={17} /></span>
+            <div><strong>—</strong><small>{label}</small></div>
+            <span className="kw-result-awaiting">Aguardando dados</span>
+          </motion.article>
+        ))}
+      </div>
+
+      <div className="kw-results-layout">
+        <section className="glass-card kw-results-chart">
+          <div className="kw-panel-heading">
+            <div><span className="kw-kicker">VISÃO ANALÍTICA</span><h2>Evolução da operação</h2><p>Visualização gerada somente após a validação das fontes.</p></div>
+            <span className="kw-result-status"><i /> Sem dados</span>
+          </div>
+          <div className="kw-chart-placeholder" aria-label="Área reservada para o gráfico de resultados">
+            <div className="kw-chart-y-labels"><span>—</span><span>—</span><span>—</span><span>—</span></div>
+            <div className="kw-chart-grid">
+              <i /><i /><i /><i />
+              <svg viewBox="0 0 720 220" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M0 170 C90 170 95 130 180 130 S270 165 360 105 S455 130 540 72 S640 90 720 36" />
+              </svg>
+              <div className="kw-chart-empty-message"><span><BarChart3 size={20} /></span><strong>Seu gráfico começa com dados confiáveis</strong><small>Não há pontos suficientes para montar uma visualização.</small></div>
+            </div>
+            <div className="kw-chart-x-labels"><span>Início do período</span><span>Fim do período</span></div>
+          </div>
+          <div className="kw-chart-foot"><span><i /> Dados verificados</span><span>Sem séries disponíveis</span></div>
+        </section>
+
+        <aside className="glass-card kw-results-next">
+          <span className="kw-kicker">PRÓXIMO PASSO</span>
+          <div className="kw-results-next-icon"><Sparkles size={21} /></div>
+          <h2>Comece por uma fonte.</h2>
+          <p>Importe uma planilha. A KAEL poderá identificar a estrutura, validar os campos e preparar análises sem completar lacunas por conta própria.</p>
+          <ol className="kw-result-steps">
+            <li><span>01</span><div><strong>Importar</strong><small>Selecione um arquivo existente.</small></div></li>
+            <li><span>02</span><div><strong>Validar</strong><small>Confira colunas e valores de origem.</small></div></li>
+            <li><span>03</span><div><strong>Analisar</strong><small>Gere resultados rastreáveis.</small></div></li>
+          </ol>
+          <button className="kw-button kw-button-accent" type="button" onClick={() => onNavigate("sheets")}>Ir para planilhas <ArrowRight size={15} /></button>
+        </aside>
+      </div>
+      <p className="kw-data-note"><ShieldCheck size={14} /> Os espaços vazios são intencionais: nenhum número, tendência ou resultado foi simulado.</p>
     </div>
   );
 }
 
 function LibraryModule({ onNavigate }: { onNavigate: (module: ModuleId) => void }) {
+  const collections = [
+    { title: "Planilhas e bases", description: "Arquivos de origem, tabelas e conjuntos de dados.", icon: FileSpreadsheet, action: "Abrir planilhas", target: "sheets" as const, tag: "DADOS" },
+    { title: "Relatórios", description: "Análises exportadas e documentos de acompanhamento.", icon: FileText, action: "Ver resultados", target: "results" as const, tag: "ANÁLISES" },
+    { title: "Apresentações", description: "Materiais preparados para compartilhar decisões.", icon: Presentation, action: "Criar apresentação", target: "sheets" as const, tag: "APRESENTAÇÕES" },
+    { title: "Documentos", description: "PDFs e outros materiais produzidos no workspace.", icon: Folder, action: "Criar documento", target: "sheets" as const, tag: "ARQUIVOS" },
+  ];
+
   return (
     <div className="kw-module">
       <ModuleHeading
         eyebrow="ARQUIVOS DA OPERAÇÃO"
         title={<>Biblioteca <em>inteligente.</em></>}
-        description="Um espaço separado para documentos, apresentações, relatórios e materiais salvos."
+        description="Um acervo organizado para encontrar rapidamente planilhas, documentos e materiais da sua operação."
+        action={<button className="kw-button kw-button-outline" type="button" onClick={() => onNavigate("sheets")}><Plus size={16} /> Criar arquivo</button>}
       />
-      <section className="glass-card kw-single-empty">
-        <EmptyState
-          icon={FolderOpen}
-          title="Sua biblioteca está pronta para receber arquivos"
-          description="Documentos e relatórios gerados pela KAEL serão organizados aqui. Nenhum arquivo foi adicionado ainda."
-          action="Começar pelas planilhas"
-          onAction={() => onNavigate("sheets")}
-        />
+
+      <section className="kw-library-hero glass-card">
+        <div className="kw-library-hero-copy">
+          <span className="kw-eyebrow"><span /> ACERVO DIGITAL</span>
+          <h2>Seus arquivos,<br /><em>em um só lugar.</em></h2>
+          <p>A biblioteca ainda não recebeu arquivos nesta prévia. Comece importando uma planilha ou criando um documento para preparar seu acervo.</p>
+          <button className="kw-button kw-button-accent" type="button" onClick={() => onNavigate("sheets")}>Adicionar primeiro arquivo <ArrowRight size={15} /></button>
+        </div>
+        <div className="kw-library-visual" aria-hidden="true">
+          <div className="kw-library-halo" />
+          <div className="kw-library-folder-back" />
+          <div className="kw-library-folder">
+            <div className="kw-library-folder-tab" />
+            <div className="kw-library-file"><FileSpreadsheet size={23} /><span /><i /></div>
+            <div className="kw-library-file file-second"><FileText size={22} /><span /><i /></div>
+            <div className="kw-library-file file-third"><Presentation size={22} /><span /><i /></div>
+          </div>
+          <span className="kw-library-visual-caption">KAEL LIBRARY</span>
+        </div>
+        <div className="kw-library-hero-foot"><span><i /> ORGANIZAÇÃO POR TIPO</span><span>ACERVO DA OPERAÇÃO</span></div>
+      </section>
+
+      <div className="kw-library-heading">
+        <div><span className="kw-kicker">COLEÇÕES</span><h2>Explore seu acervo</h2><p>Cada tipo de arquivo terá seu espaço e seus próprios filtros.</p></div>
+        <span className="kw-library-empty-count">Nenhum arquivo adicionado</span>
+      </div>
+
+      <div className="kw-library-grid">
+        {collections.map(({ title, description, icon: Icon, action, target, tag }, index) => (
+          <motion.article
+            className="kw-library-card glass-card"
+            key={title}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: index * 0.06, duration: 0.35 }}
+            whileHover={{ y: -5 }}
+          >
+            <div className="kw-library-card-top"><span className="kw-library-card-icon"><Icon size={19} /></span><span>{tag}</span></div>
+            <h3>{title}</h3>
+            <p>{description}</p>
+            <div className="kw-library-card-status"><i /> Aguardando arquivos</div>
+            <button className="kw-text-link" type="button" onClick={() => onNavigate(target)}>{action} <ChevronRight size={14} /></button>
+          </motion.article>
+        ))}
+      </div>
+
+      <section className="kw-library-bottom glass-card">
+        <span className="kw-library-bottom-icon"><LockKeyhole size={18} /></span>
+        <div><strong>Arquivos com contexto e origem</strong><p>Quando o acervo estiver conectado, cada item poderá apresentar formato, data, origem e histórico. Esta prévia não finge armazenar arquivos que ainda não foram salvos.</p></div>
+        <button className="kw-button kw-button-outline" type="button" onClick={() => onNavigate("sheets")}>Ir para ferramentas <ArrowUpRight size={15} /></button>
       </section>
     </div>
   );
 }
 
-function TeamModule() {
+function TeamModule({ onNavigate }: { onNavigate: (module: ModuleId) => void }) {
   return (
     <div className="kw-module">
       <ModuleHeading
         eyebrow="ESPAÇO DE TRABALHO"
         title={<>Perfil e <em>equipe.</em></>}
-        description="Informações de conta, organização e pessoas que participam do espaço de trabalho."
+        description="Um centro de identidade, preferências e colaboração para administrar seu workspace."
+        action={<button className="kw-button kw-button-outline" type="button" onClick={() => onNavigate("dashboard")}><LayoutDashboard size={15} /> Voltar ao dashboard</button>}
       />
-      <section className="glass-card kw-single-empty">
-        <EmptyState
-          icon={Users}
-          title="Perfil e equipe serão conectados nesta etapa"
-          description="Esta área não exibe nomes ou dados pessoais de demonstração. As informações reais serão adicionadas quando a gestão de contas estiver pronta."
-        />
-      </section>
+
+      <div className="kw-team-layout">
+        <section className="kw-profile-card glass-card">
+          <div className="kw-profile-cover"><span className="kw-profile-cover-orb orb-one" /><span className="kw-profile-cover-orb orb-two" /><span className="kw-profile-cover-label">KAEL WORKSPACE</span></div>
+          <div className="kw-profile-body">
+            <div className="kw-profile-avatar"><UserRound size={27} /></div>
+            <div className="kw-profile-title"><span className="kw-kicker">IDENTIDADE DA CONTA</span><h2>Seu espaço pessoal</h2><p>Os dados de identidade serão exibidos quando a conta autorizada estiver conectada a este módulo.</p></div>
+            <div className="kw-profile-fields">
+              <div><span>Nome de exibição</span><strong>Aguardando conexão</strong></div>
+              <div><span>E-mail da conta</span><strong>Aguardando conexão</strong></div>
+              <div><span>Organização</span><strong>Não configurada</strong></div>
+            </div>
+          </div>
+        </section>
+
+        <aside className="kw-access-card glass-card">
+          <div className="kw-access-icon"><ShieldCheck size={20} /></div>
+          <span className="kw-kicker">ACESSO E SEGURANÇA</span>
+          <h2>Permissões sob controle.</h2>
+          <p>Informações de acesso e níveis de permissão não são simulados nesta prévia. Esta área será preenchida a partir dos dados autorizados da conta.</p>
+          <div className="kw-access-status"><i /> Dados de acesso não carregados</div>
+          <div className="kw-access-divider" />
+          <div className="kw-access-detail"><LockKeyhole size={16} /><span><strong>Controle de acesso</strong><small>Visibilidade condicionada às permissões da conta.</small></span></div>
+        </aside>
+      </div>
+
+      <div className="kw-team-bottom-grid">
+        <section className="kw-team-panel glass-card">
+          <div className="kw-panel-heading"><div><span className="kw-kicker">COLABORAÇÃO</span><h2>Membros do workspace</h2><p>Perfis e participação na operação.</p></div><span className="kw-panel-icon"><Users size={18} /></span></div>
+          <EmptyState icon={Users} title="Nenhum membro carregado" description="A lista será apresentada quando a gestão de equipe estiver conectada e houver membros disponíveis." />
+        </section>
+        <section className="kw-team-panel glass-card">
+          <div className="kw-panel-heading"><div><span className="kw-kicker">PREFERÊNCIAS</span><h2>Ambiente de trabalho</h2><p>Configuração visual desta prévia.</p></div><span className="kw-panel-icon"><SlidersHorizontal size={18} /></span></div>
+          <div className="kw-preference-row"><span className="kw-preference-icon"><Sparkles size={16} /></span><div><strong>Idioma da interface</strong><small>Português do Brasil</small></div><Check size={16} /></div>
+          <div className="kw-preference-row"><span className="kw-preference-icon"><FolderOpen size={16} /></span><div><strong>Identidade visual</strong><small>Verde esmeralda · glassmorphism</small></div><Check size={16} /></div>
+          <div className="kw-preference-row"><span className="kw-preference-icon"><ShieldCheck size={16} /></span><div><strong>Dados demonstrativos</strong><small>Desativados por padrão</small></div><Check size={16} /></div>
+        </section>
+      </div>
+      <p className="kw-data-note"><ShieldCheck size={14} /> Nenhum nome, e-mail ou membro fictício é exibido nesta área.</p>
     </div>
   );
 }
@@ -934,7 +1051,7 @@ export default function KaelWorkspace() {
                 )}
                 {activeModule === "results" && <ResultsModule onNavigate={navigate} />}
                 {activeModule === "library" && <LibraryModule onNavigate={navigate} />}
-                {activeModule === "team" && <TeamModule />}
+                {activeModule === "team" && <TeamModule onNavigate={navigate} />}
               </PageMotion>
             </AnimatePresence>
             <footer className="kw-footer">
