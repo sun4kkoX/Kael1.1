@@ -63,6 +63,7 @@ def generate_insights(analysis: dict) -> dict:
 
     columns = analysis.get("columns", [])
     numeric_summaries = analysis.get("numeric_summaries", [])
+    outlier_analysis = analysis.get("outlier_analysis", [])
 
     mixed_columns = [
         column["name"]
@@ -139,6 +140,50 @@ def generate_insights(analysis: dict) -> dict:
                 },
             })
 
+        outlier_columns = []
+        for metric in outlier_analysis:
+            outlier_count = int(metric.get("count", 0))
+            if outlier_count <= 0:
+                continue
+
+            name = metric["column"]
+            unit = metric.get("unit", "number")
+            lower = format_value(metric.get("lower_fence"), unit)
+            upper = format_value(metric.get("upper_fence"), unit)
+            outlier_columns.append(name)
+
+            outliers = metric.get("outliers", [])
+            examples = outliers[:20]
+            example_text = ", ".join(
+                f"registro {item['record_index']} ({format_value(item['value'], unit)})"
+                for item in examples
+            )
+            if len(outliers) > len(examples):
+                example_text += f" e mais {len(outliers) - len(examples)} registro(s)"
+
+            findings.append({
+                "code": "possible_outliers",
+                "severity": "warning",
+                "title": f"Valores fora do intervalo IQR em {name}",
+                "description": (
+                    f"Foram sinalizados {outlier_count} valor(es) na coluna "
+                    f"'{name}' pelo critério IQR (1,5 × IQR). "
+                    f"Intervalo calculado: {lower} a {upper}. "
+                    f"Registros: {example_text}."
+                ),
+                "evidence": {
+                    "column": name,
+                    "unit": unit,
+                    "method": metric.get("method"),
+                    "sample_size": metric.get("sample_size"),
+                    "q1": metric.get("q1"),
+                    "q3": metric.get("q3"),
+                    "lower_fence": metric.get("lower_fence"),
+                    "upper_fence": metric.get("upper_fence"),
+                    "outliers": outliers,
+                },
+            })
+
         for metric in numeric_summaries:
             name = metric["column"]
             unit = metric.get("unit", "number")
@@ -178,6 +223,7 @@ def generate_insights(analysis: dict) -> dict:
             missing_cells > 0
             or duplicate_rows > 0
             or bool(mixed_columns)
+            or bool(outlier_columns)
         )
 
         if has_warnings:
@@ -202,11 +248,17 @@ def generate_insights(analysis: dict) -> dict:
             "completeness_percent": completeness,
             "duplicate_rows": duplicate_rows,
             "numeric_columns": len(numeric_summaries),
+            "possible_outliers": sum(
+                int(item.get("count", 0))
+                for item in outlier_analysis
+            ),
         },
         "findings": findings,
         "limitations": [
             "A análise é descritiva e não estabelece causalidade.",
             "Previsões e tendências temporais ainda não são calculadas.",
+            "Valores fora do intervalo IQR são sinalizações estatísticas, não necessariamente erros.",
+            "Os índices de registro contam as linhas de dados após o cabeçalho, na ordem importada.",
             "As conclusões dependem da qualidade dos dados recebidos.",
         ],
     }
