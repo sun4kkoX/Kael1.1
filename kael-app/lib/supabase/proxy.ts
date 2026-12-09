@@ -2,20 +2,22 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC_PATHS = new Set([
+  "/",
   "/login",
-  "/auth/callback",
   "/update-password",
-  "/api/auth/login",
 ]);
 
 function isPublicPath(pathname: string): boolean {
-  return (
-    PUBLIC_PATHS.has(pathname) ||
-    pathname.startsWith("/auth/callback/")
-  );
+  return PUBLIC_PATHS.has(pathname);
 }
 
 export async function updateSession(request: NextRequest) {
+  // The temporary home is static and public. It does not access tenant data.
+  // Skip Supabase initialization here so a login-provider outage cannot hide it.
+  if (request.nextUrl.pathname === "/") {
+    return NextResponse.next({ request });
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -46,8 +48,7 @@ export async function updateSession(request: NextRequest) {
   );
 
   // Verify the JWT signature/claims before allowing access to app routes.
-  // Proxy is an early gate only; sensitive APIs must re-check authorization
-  // next to the data source as well.
+  // Sensitive APIs also re-check authorization next to the data source.
   const { data, error } = await supabase.auth.getClaims();
   const isAuthenticated = !error && Boolean(data?.claims?.sub);
   const pathname = request.nextUrl.pathname;
@@ -71,12 +72,8 @@ export async function updateSession(request: NextRequest) {
     }
 
     const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
+    loginUrl.pathname = "/";
     loginUrl.search = "";
-    loginUrl.searchParams.set(
-      "next",
-      request.nextUrl.pathname + request.nextUrl.search
-    );
 
     return NextResponse.redirect(loginUrl);
   }
