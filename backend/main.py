@@ -164,10 +164,13 @@ def plan_spreadsheet(
     payload: PlanRequest,
     current_user: dict = Depends(require_authenticated_user),
 ):
-    if not settings.GEMINI_API_KEY or not settings.GEMINI_MODEL:
+    if (
+        settings.KAEL_AI_MODE == "gemini"
+        and (not settings.GEMINI_API_KEY or not settings.GEMINI_MODEL)
+    ):
         raise HTTPException(
             status_code=503,
-            detail="Integração Gemini ainda não configurada.",
+            detail="O modo Gemini exige chave e modelo configurados.",
         )
 
     try:

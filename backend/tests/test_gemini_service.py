@@ -1,6 +1,8 @@
 import unittest
+from unittest.mock import patch
 
 from gemini_service import (
+    create_spreadsheet_plan,
     ColumnDraft,
     SheetDraft,
     SpreadsheetPlan,
@@ -22,6 +24,65 @@ def plan(columns, rows=None, *, title="Documento KAEL", status="ready", question
         questions=questions or [],
         notes=notes or [],
     )
+
+
+class OfflinePlannerTests(unittest.TestCase):
+
+    @patch("gemini_service.get_client", side_effect=AssertionError("Gemini must not be called"))
+    @patch("gemini_service.KAEL_AI_MODE", "offline")
+    def test_offline_mode_builds_only_explicit_columns(self, client_mock):
+        result = create_spreadsheet_plan(
+            "Crie uma planilha com as colunas Empresa, Vendas e Data."
+        )
+
+        self.assertEqual(result.status, "ready")
+        self.assertEqual(
+            [column.name for column in result.sheets[0].columns],
+            ["Empresa", "Vendas", "Data"],
+        )
+        self.assertTrue(
+            all(column.data_type == "text" for column in result.sheets[0].columns)
+        )
+        self.assertEqual(result.sheets[0].rows, [])
+        self.assertIn("nenhuma IA externa", " ".join(result.notes))
+        client_mock.assert_not_called()
+
+    @patch("gemini_service.get_client", side_effect=AssertionError("Gemini must not be called"))
+    @patch("gemini_service.KAEL_AI_MODE", "offline")
+    def test_offline_mode_accepts_quoted_multiword_column_names(self, client_mock):
+        result = create_spreadsheet_plan(
+            'Crie uma planilha com as colunas "Nome do Cliente", "Valor Total" e Data.'
+        )
+
+        self.assertEqual(result.status, "ready")
+        self.assertEqual(
+            [column.name for column in result.sheets[0].columns],
+            ["Nome do Cliente", "Valor Total", "Data"],
+        )
+        client_mock.assert_not_called()
+
+    @patch("gemini_service.get_client", side_effect=AssertionError("Gemini must not be called"))
+    @patch("gemini_service.KAEL_AI_MODE", "offline")
+    def test_offline_mode_requests_clarification_for_open_requests(self, client_mock):
+        result = create_spreadsheet_plan(
+            "Crie uma planilha para acompanhar o faturamento."
+        )
+
+        self.assertEqual(result.status, "needs_clarification")
+        self.assertEqual(result.sheets, [])
+        client_mock.assert_not_called()
+
+    @patch("gemini_service.get_client", side_effect=AssertionError("Gemini must not be called"))
+    @patch("gemini_service.KAEL_AI_MODE", "offline")
+    def test_offline_mode_never_invents_values_or_formulas(self, client_mock):
+        result = create_spreadsheet_plan(
+            "Crie uma planilha com as colunas Empresa, Vendas e Data. "
+            "Preencha Empresa: ACME e Vendas: =B2*2."
+        )
+
+        self.assertEqual(result.status, "needs_clarification")
+        self.assertEqual(result.sheets, [])
+        client_mock.assert_not_called()
 
 
 class DeterministicPlanValidationTests(unittest.TestCase):

@@ -6,7 +6,7 @@ from typing import Literal
 from google import genai
 from pydantic import BaseModel, Field
 
-from settings import GEMINI_API_KEY, GEMINI_MODEL
+from settings import GEMINI_API_KEY, GEMINI_MODEL, KAEL_AI_MODE
 
 
 MAX_PLAN_SHEETS = 10
@@ -261,6 +261,89 @@ def validate_plan_against_instruction(
     )
 
 
+def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
+    """Build only an explicitly named column structure without external AI."""
+    if "=" in instruction:
+        return _needs_clarification(
+            "No modo gratuito local, informe primeiro os nomes das colunas. "
+            "Fórmulas precisam ser revisadas e adicionadas separadamente."
+        )
+
+    match = re.search(
+        r"\bcolunas?\s*:?\s*(.+?)(?:[.;\r\n]|$)",
+        instruction,
+        flags=re.IGNORECASE,
+    )
+    if match is None:
+        return _needs_clarification(
+            "O modo gratuito local não interpreta pedidos abertos. "
+            "Informe os títulos exatos, por exemplo: "
+            "'Crie uma planilha com as colunas Empresa, Vendas e Data.'"
+        )
+
+    raw_columns = match.group(1).strip()
+    trailing_text = instruction[match.end():].strip(" .;\t\r\n")
+    if trailing_text:
+        return _needs_clarification(
+            "O modo gratuito local cria apenas a estrutura explicitamente listada. "
+            "Envie os nomes das colunas sem instruções adicionais sobre valores ou linhas."
+        )
+
+    candidates = re.split(
+        r"\s*,\s*|\s*;\s*|\s+e\s+",
+        raw_columns,
+        flags=re.IGNORECASE,
+    )
+    names = [
+        item.strip().strip("[]").strip().strip(chr(34) + chr(39))
+        for item in candidates
+    ]
+
+    if (
+        not names
+        or any(not name or len(name) > MAX_PLAN_LABEL_LENGTH for name in names)
+        or len(names) > MAX_PLAN_COLUMNS
+        or len({name.casefold() for name in names}) != len(names)
+    ):
+        return _needs_clarification(
+            "Revise os nomes das colunas. Use títulos distintos, separados por vírgula."
+        )
+
+    if len(names) > 1 and re.search(
+        r"\b(?:preencha|inclua|adicione|insira|para acompanhar|com os dados|com valores)\b",
+        names[-1],
+        flags=re.IGNORECASE,
+    ):
+        return _needs_clarification(
+            "O pedido parece incluir dados ou ações além da estrutura. "
+            "No modo gratuito local, informe apenas os nomes das colunas; "
+            "os valores não serão inventados."
+        )
+
+    draft = SpreadsheetPlan(
+        status="ready",
+        title="Documento KAEL",
+        sheets=[
+            SheetDraft(
+                name="Planilha 1",
+                columns=[
+                    ColumnDraft(name=name, data_type="text")
+                    for name in names
+                ],
+                rows=[],
+            )
+        ],
+        notes=[],
+    )
+    validated = validate_plan_against_instruction(instruction, draft)
+    if validated.status == "ready":
+        validated.notes = [
+            "Modo gratuito local: nenhuma IA externa foi chamada.",
+            "Colunas sem tipo explícito foram criadas como texto; nenhum valor foi inventado.",
+        ]
+    return validated
+
+
 @lru_cache(maxsize=1)
 def get_client():
     if not GEMINI_API_KEY:
@@ -280,6 +363,12 @@ def create_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
 
     if len(instruction) > 5000:
         raise ValueError("A instrução ultrapassa 5000 caracteres.")
+
+    if KAEL_AI_MODE != "gemini":
+        return _create_offline_spreadsheet_plan(instruction)
+
+    if not GEMINI_API_KEY or not GEMINI_MODEL:
+        raise RuntimeError("O modo Gemini exige chave e modelo configurados.")
 
     interaction = get_client().interactions.create(
         model=GEMINI_MODEL,

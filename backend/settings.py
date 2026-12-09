@@ -9,6 +9,11 @@ load_dotenv(BASE_DIR / ".env")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip()
 
+# External AI is opt-in. Offline mode avoids unexpected provider charges.
+KAEL_AI_MODE = os.getenv("KAEL_AI_MODE", "offline").strip().lower()
+if KAEL_AI_MODE not in {"offline", "gemini"}:
+    KAEL_AI_MODE = "offline"
+
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_PUBLISHABLE_KEY = os.getenv(
