@@ -26,6 +26,18 @@ class DashboardServiceTests(unittest.TestCase):
         self.assertEqual(sales["sum"], 1000)
         self.assertEqual(sales["average"], 250)
 
+    def test_dashboard_reports_possible_outliers_and_record_provenance(self):
+        rows = [[10], [11], [12], [13], [1000]]
+        analysis = analyze_table(["Vendas"], rows)
+        dashboard = build_dashboard(analysis, rows)
+
+        self.assertEqual(dashboard["kpis"]["possible_outliers"], 1)
+        self.assertEqual(dashboard["data_quality"]["possible_outliers"], 1)
+        self.assertEqual(
+            dashboard["outlier_metrics"][0]["outliers"],
+            [{"record_index": 5, "value": 1000}],
+        )
+
     def test_category_chart_counts_all_records(self):
         columns = ["Categoria", "Vendas"]
         rows = [
