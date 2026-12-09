@@ -66,6 +66,67 @@ class AnalysisServiceTests(unittest.TestCase):
         self.assertIsNone(summary["sum"])
         self.assertEqual(summary["average"], 15)
 
+    def test_iqr_flags_extreme_value_with_imported_record_position(self):
+        result = analyze_table(
+            ["Vendas"],
+            [[10], [11], [12], [13], [1000]],
+        )
+
+        summary = result["outlier_analysis"][0]
+        self.assertEqual(summary["method"], "iqr_1_5")
+        self.assertEqual(summary["sample_size"], 5)
+        self.assertEqual(summary["q1"], 11)
+        self.assertEqual(summary["q3"], 13)
+        self.assertEqual(summary["lower_fence"], 8)
+        self.assertEqual(summary["upper_fence"], 16)
+        self.assertEqual(summary["count"], 1)
+        self.assertEqual(
+            summary["outliers"],
+            [{"record_index": 5, "value": 1000}],
+        )
+
+    def test_iqr_does_not_flag_values_inside_fences(self):
+        result = analyze_table(
+            ["Quantidade"],
+            [[10], [11], [12], [13], [14]],
+        )
+
+        self.assertEqual(result["outlier_analysis"][0]["count"], 0)
+
+    def test_iqr_skips_small_samples_and_identifier_columns(self):
+        small_sample = analyze_table(
+            ["Vendas"],
+            [[10], [11], [1000]],
+        )
+        identifiers = analyze_table(
+            ["CPF"],
+            [
+                ["12345678900"],
+                ["98765432100"],
+                ["11122233344"],
+                ["55566677788"],
+            ],
+        )
+
+        self.assertEqual(small_sample["outlier_analysis"], [])
+        self.assertEqual(identifiers["outlier_analysis"], [])
+
+    def test_iqr_keeps_currency_units_separate(self):
+        result = analyze_table(
+            ["Receita"],
+            [
+                ["R$ 10,00"],
+                ["R$ 11,00"],
+                ["R$ 12,00"],
+                ["R$ 13,00"],
+                ["R$ 1.000,00"],
+            ],
+        )
+
+        summary = result["outlier_analysis"][0]
+        self.assertEqual(summary["unit"], "BRL")
+        self.assertEqual(summary["outliers"][0]["value"], 1000)
+
     def test_duplicate_column_names_are_rejected(self):
         with self.assertRaises(ValueError):
             analyze_table(["Venda", "Venda"], [[10, 20]])
