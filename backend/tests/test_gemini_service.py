@@ -63,6 +63,20 @@ class OfflinePlannerTests(unittest.TestCase):
 
     @patch("gemini_service.get_client", side_effect=AssertionError("Gemini must not be called"))
     @patch("gemini_service.KAEL_AI_MODE", "offline")
+    def test_offline_mode_accepts_semicolon_separated_columns(self, client_mock):
+        result = create_spreadsheet_plan(
+            "Crie uma planilha com as colunas Empresa; Vendas; Data."
+        )
+
+        self.assertEqual(result.status, "ready")
+        self.assertEqual(
+            [column.name for column in result.sheets[0].columns],
+            ["Empresa", "Vendas", "Data"],
+        )
+        client_mock.assert_not_called()
+
+    @patch("gemini_service.get_client", side_effect=AssertionError("Gemini must not be called"))
+    @patch("gemini_service.KAEL_AI_MODE", "offline")
     def test_offline_mode_preserves_and_splits_quoted_conjunctions(self, client_mock):
         result = create_spreadsheet_plan(
             'Crie uma planilha com as colunas "Receita e Lucro", "Valor Total" e Data.'

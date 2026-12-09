@@ -318,7 +318,7 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
         )
 
     match = re.search(
-        r"\bcolunas?\s*:?\s*(.+?)(?:[.;\r\n]|$)",
+        r"\bcolunas?\s*:?\s*(.+?)(?:[.\r\n]|$)",
         instruction,
         flags=re.IGNORECASE,
     )
