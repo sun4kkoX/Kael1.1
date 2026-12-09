@@ -261,6 +261,54 @@ def validate_plan_against_instruction(
     )
 
 
+def _split_offline_column_list(raw_columns: str) -> list[str] | None:
+    """Split comma/semicolon/final-conjunction lists without splitting quoted labels."""
+    items: list[str] = []
+    current: list[str] = []
+    quote: str | None = None
+    index = 0
+
+    while index < len(raw_columns):
+        character = raw_columns[index]
+
+        if character in {"'", '"'}:
+            if quote is None:
+                quote = character
+            elif quote == character:
+                quote = None
+            current.append(character)
+            index += 1
+            continue
+
+        if quote is None and character in {",", ";"}:
+            item = "".join(current).strip()
+            if item:
+                items.append(item)
+            current = []
+            index += 1
+            continue
+
+        if quote is None and raw_columns[index:index + 3].casefold() == " e ":
+            item = "".join(current).strip()
+            if item:
+                items.append(item)
+            current = []
+            index += 3
+            continue
+
+        current.append(character)
+        index += 1
+
+    if quote is not None:
+        return None
+
+    final_item = "".join(current).strip()
+    if final_item:
+        items.append(final_item)
+
+    return items
+
+
 def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
     """Build only an explicitly named column structure without external AI."""
     if "=" in instruction:
@@ -283,21 +331,37 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
 
     raw_columns = match.group(1).strip()
     trailing_text = instruction[match.end():].strip(" .;\t\r\n")
-    if trailing_text:
+    if trailing_text or ":" in raw_columns:
         return _needs_clarification(
             "O modo gratuito local cria apenas a estrutura explicitamente listada. "
-            "Envie os nomes das colunas sem instruções adicionais sobre valores ou linhas."
+            "Envie somente os nomes das colunas; valores e instruções adicionais "
+            "precisam ser informados separadamente."
         )
 
-    candidates = re.split(
-        r"\s*,\s*|\s*;\s*|\s+e\s+",
-        raw_columns,
-        flags=re.IGNORECASE,
-    )
-    names = [
-        item.strip().strip("[]").strip().strip(chr(34) + chr(39))
-        for item in candidates
-    ]
+    candidates = _split_offline_column_list(raw_columns)
+    if not candidates:
+        return _needs_clarification(
+            "Separe os títulos por vírgulas ou ponto e vírgula. "
+            "Use aspas em nomes que contenham conjunções, como \"Receita e Lucro\"."
+        )
+
+    names = []
+    for item in candidates:
+        candidate = item.strip()
+        quoted = (
+            len(candidate) >= 2
+            and candidate[0] == candidate[-1]
+            and candidate[0] in {"'", '"'}
+        )
+        name = candidate[1:-1].strip() if quoted else candidate
+
+        if not quoted and len(name.split()) > 1:
+            return _needs_clarification(
+                "Para evitar confusão no modo gratuito local, coloque entre aspas "
+                "os títulos com mais de uma palavra."
+            )
+
+        names.append(name)
 
     if (
         not names
@@ -309,9 +373,9 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
             "Revise os nomes das colunas. Use títulos distintos, separados por vírgula."
         )
 
-    if len(names) > 1 and re.search(
-        r"\b(?:preencha|inclua|adicione|insira|para acompanhar|com os dados|com valores)\b",
-        names[-1],
+    if re.search(
+        r"\b(?:preencha|inclua|adicione|insira|insira os dados|para acompanhar|com os dados|com valores)\b",
+        raw_columns,
         flags=re.IGNORECASE,
     ):
         return _needs_clarification(

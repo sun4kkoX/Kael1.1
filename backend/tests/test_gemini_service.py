@@ -63,6 +63,31 @@ class OfflinePlannerTests(unittest.TestCase):
 
     @patch("gemini_service.get_client", side_effect=AssertionError("Gemini must not be called"))
     @patch("gemini_service.KAEL_AI_MODE", "offline")
+    def test_offline_mode_preserves_and_splits_quoted_conjunctions(self, client_mock):
+        result = create_spreadsheet_plan(
+            'Crie uma planilha com as colunas "Receita e Lucro", "Valor Total" e Data.'
+        )
+
+        self.assertEqual(result.status, "ready")
+        self.assertEqual(
+            [column.name for column in result.sheets[0].columns],
+            ["Receita e Lucro", "Valor Total", "Data"],
+        )
+        client_mock.assert_not_called()
+
+    @patch("gemini_service.get_client", side_effect=AssertionError("Gemini must not be called"))
+    @patch("gemini_service.KAEL_AI_MODE", "offline")
+    def test_offline_mode_rejects_inline_column_values(self, client_mock):
+        result = create_spreadsheet_plan(
+            "Crie uma planilha com as colunas Empresa: ACME, Vendas: 100."
+        )
+
+        self.assertEqual(result.status, "needs_clarification")
+        self.assertEqual(result.sheets, [])
+        client_mock.assert_not_called()
+
+    @patch("gemini_service.get_client", side_effect=AssertionError("Gemini must not be called"))
+    @patch("gemini_service.KAEL_AI_MODE", "offline")
     def test_offline_mode_requests_clarification_for_open_requests(self, client_mock):
         result = create_spreadsheet_plan(
             "Crie uma planilha para acompanhar o faturamento."
