@@ -102,7 +102,7 @@ class SpreadsheetServiceTests(unittest.TestCase):
             read_spreadsheet("arquivo.csv", make_xlsx())
 
     def test_csv_rejects_embedded_null_bytes(self):
-        content = b"Empresa,Vendas\\nLoja A,10\\x00\\n"
+        content = b"Empresa,Vendas\nLoja A,10\x00\n"
 
         with self.assertRaisesRegex(ValueError, "bytes nulos"):
             read_spreadsheet("arquivo.csv", content)
