@@ -79,6 +79,7 @@ def build_dashboard(
 
     columns = analysis.get("columns", [])
     summaries = analysis.get("numeric_summaries", [])
+    outlier_analysis = analysis.get("outlier_analysis", [])
 
     if not isinstance(columns, list) or not columns:
         raise ValueError("Colunas da análise não encontradas.")
@@ -127,6 +128,21 @@ def build_dashboard(
         if chart is not None:
             categorical_charts.append(chart)
 
+    outlier_metrics = [
+        {
+            "column": metric["column"],
+            "unit": metric["unit"],
+            "method": metric["method"],
+            "sample_size": metric["sample_size"],
+            "count": metric["count"],
+            "lower_fence": metric["lower_fence"],
+            "upper_fence": metric["upper_fence"],
+            "outliers": metric["outliers"],
+        }
+        for metric in outlier_analysis
+    ]
+    outlier_values = sum(metric["count"] for metric in outlier_metrics)
+
     numeric_metrics = [
         {
             "column": metric["column"],
@@ -151,18 +167,22 @@ def build_dashboard(
             "completeness_percent": analysis["completeness_percent"],
             "duplicate_rows": analysis["duplicate_rows"],
             "numeric_columns": len(numeric_metrics),
+            "possible_outliers": outlier_values,
         },
         "numeric_metrics": numeric_metrics,
+        "outlier_metrics": outlier_metrics,
         "charts": categorical_charts,
         "data_quality": {
             "missing_by_column": analysis["missing_by_column"],
             "duplicate_rows": analysis["duplicate_rows"],
             "completeness_percent": analysis["completeness_percent"],
+            "possible_outliers": outlier_values,
         },
         "limitations": [
             "Os indicadores representam somente os dados importados.",
             "Valores de unidades diferentes não são misturados.",
             "Tendências temporais ainda não são calculadas.",
+            "Valores fora do intervalo IQR exigem revisão contextual e não são automaticamente erros.",
             "Gráficos categóricos usam contagens dos registros.",
         ],
     }
