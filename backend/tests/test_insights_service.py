@@ -82,6 +82,30 @@ class InsightsServiceTests(unittest.TestCase):
 
         self.assertEqual(result["status"], "ok")
 
+    def test_possible_outliers_generate_evidence_based_warning(self):
+        analysis = analyze_table(
+            ["Vendas"],
+            [[10], [11], [12], [13], [1000]],
+        )
+
+        result = generate_insights(analysis)
+        finding = next(
+            item for item in result["findings"]
+            if item["code"] == "possible_outliers"
+        )
+
+        self.assertEqual(result["status"], "attention")
+        self.assertIn("1 valor(es)", finding["description"])
+        self.assertEqual(
+            finding["evidence"]["outliers"],
+            [{"record_index": 5, "value": 1000}],
+        )
+        self.assertEqual(result["summary"]["possible_outliers"], 1)
+        self.assertTrue(
+            any("não necessariamente erros" in item
+                for item in result["limitations"])
+        )
+
     def test_interpretation_does_not_claim_trends(self):
         analysis = analyze_table(["Vendas"], [["100"], ["200"]])
         result = generate_insights(analysis)
