@@ -138,6 +138,7 @@ def build_dashboard(
             "lower_fence": metric["lower_fence"],
             "upper_fence": metric["upper_fence"],
             "outliers": metric["outliers"],
+            "examples_truncated": metric["examples_truncated"],
         }
         for metric in outlier_analysis
     ]

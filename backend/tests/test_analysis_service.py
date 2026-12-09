@@ -127,6 +127,19 @@ class AnalysisServiceTests(unittest.TestCase):
         self.assertEqual(summary["unit"], "BRL")
         self.assertEqual(summary["outliers"][0]["value"], 1000)
 
+    def test_iqr_caps_examples_but_preserves_exact_outlier_count(self):
+        rows = [[1] for _ in range(750)] + [[100] for _ in range(250)]
+        result = analyze_table(["Vendas"], rows)
+
+        summary = result["outlier_analysis"][0]
+        self.assertEqual(summary["count"], 250)
+        self.assertEqual(len(summary["outliers"]), 100)
+        self.assertTrue(summary["examples_truncated"])
+        self.assertEqual(
+            summary["outliers"][-1],
+            {"record_index": 850, "value": 100},
+        )
+
     def test_duplicate_column_names_are_rejected(self):
         with self.assertRaises(ValueError):
             analyze_table(["Venda", "Venda"], [[10, 20]])

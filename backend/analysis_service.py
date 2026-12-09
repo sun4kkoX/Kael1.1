@@ -10,6 +10,7 @@ from typing import Any, Sequence
 MAX_ROWS = 5000
 MAX_COLUMNS = 100
 MIN_OUTLIER_SAMPLE_SIZE = 4
+MAX_OUTLIER_EXAMPLES = 100
 
 IDENTIFIER_WORDS = {
     "id", "codigo", "cpf", "cnpj", "cep",
@@ -142,7 +143,7 @@ def _build_outlier_summary(
     lower_fence = q1 - Decimal("1.5") * interquartile_range
     upper_fence = q3 + Decimal("1.5") * interquartile_range
 
-    outliers = [
+    all_outliers = [
         {
             "record_index": record_index,
             "value": json_number(value),
@@ -150,6 +151,7 @@ def _build_outlier_summary(
         for record_index, value in values_with_records
         if value < lower_fence or value > upper_fence
     ]
+    outlier_count = len(all_outliers)
 
     return {
         "column": column_name,
@@ -160,8 +162,9 @@ def _build_outlier_summary(
         "q3": json_number(q3),
         "lower_fence": json_number(lower_fence),
         "upper_fence": json_number(upper_fence),
-        "count": len(outliers),
-        "outliers": outliers,
+        "count": outlier_count,
+        "outliers": all_outliers[:MAX_OUTLIER_EXAMPLES],
+        "examples_truncated": outlier_count > MAX_OUTLIER_EXAMPLES,
     }
 
 

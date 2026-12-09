@@ -158,8 +158,11 @@ def generate_insights(analysis: dict) -> dict:
                 f"registro {item['record_index']} ({format_value(item['value'], unit)})"
                 for item in examples
             )
-            if len(outliers) > len(examples):
-                example_text += f" e mais {len(outliers) - len(examples)} registro(s)"
+            remaining_count = outlier_count - len(examples)
+            if remaining_count > 0:
+                example_text += f" e mais {remaining_count} registro(s)"
+            if metric.get("examples_truncated"):
+                example_text += " (amostra limitada a 100 registros)"
 
             findings.append({
                 "code": "possible_outliers",
@@ -181,6 +184,7 @@ def generate_insights(analysis: dict) -> dict:
                     "lower_fence": metric.get("lower_fence"),
                     "upper_fence": metric.get("upper_fence"),
                     "outliers": outliers,
+                    "examples_truncated": bool(metric.get("examples_truncated")),
                 },
             })
 
