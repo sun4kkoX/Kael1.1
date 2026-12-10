@@ -1,7 +1,7 @@
 import json
 from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -243,15 +243,25 @@ def create_recurring_checkout(account_id: str, plan_key: str) -> dict:
 
     checkout = _asaas_request("POST", "/checkouts", payload)
     checkout_id = checkout.get("id")
-    checkout_link = checkout.get("link")
-    parsed_link = urlparse(checkout_link or "")
 
+    if not isinstance(checkout_id, str) or not checkout_id:
+        raise BillingServiceError(502, "O Asaas não retornou um identificador de checkout válido.")
+
+    checkout_link = checkout.get("link")
+    if not isinstance(checkout_link, str) or not checkout_link.strip():
+        encoded_id = quote(checkout_id, safe="")
+        if settings.ASAAS_API_BASE_URL.rstrip("/") == "https://api-sandbox.asaas.com/v3":
+            checkout_link = f"https://sandbox.asaas.com/checkoutSession/show/{encoded_id}"
+        else:
+            checkout_link = f"https://asaas.com/checkoutSession/show?id={encoded_id}"
+
+    parsed_link = urlparse(checkout_link)
     if (
-        not isinstance(checkout_id, str)
-        or not checkout_id
-        or not isinstance(checkout_link, str)
-        or parsed_link.scheme != "https"
+        parsed_link.scheme != "https"
         or not parsed_link.hostname
+        or parsed_link.username
+        or parsed_link.password
+        or parsed_link.query and "asaas.com" not in parsed_link.hostname
         or not (
             parsed_link.hostname == "asaas.com"
             or parsed_link.hostname.endswith(".asaas.com")
