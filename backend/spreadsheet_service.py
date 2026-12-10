@@ -49,7 +49,6 @@ FORBIDDEN_XLSX_PATHS = (
     "xl/activex/",
     "xl/macrosheets/",
     "xl/dialogsheets/",
-    "xl/vbaProject.bin",
 )
 
 
@@ -159,10 +158,18 @@ def _validate_csv_header(content: bytes) -> None:
         raise ValueError("O cabeçalho do CSV ultrapassa o limite permitido.")
 
 
-def _validate_xlsx_archive(content: bytes) -> None:
-    """Validate XLSX ZIP metadata and critical parts before XML parsing."""
+def _validate_xlsx_archive(content: bytes, extension: str) -> None:
+    """Validate XLSX/XLSM ZIP metadata before pandas/openpyxl parses the workbook."""
+    if content.startswith(b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1"):
+        raise ValueError(
+            "Este arquivo usa o formato antigo do Excel (.xls) ou está protegido por senha. "
+            "Salve uma cópia como .xlsx ou .xlsm."
+        )
     if not content.startswith(b"PK"):
-        raise ValueError("O arquivo não possui uma assinatura XLSX válida.")
+        raise ValueError(
+            "O conteúdo não é um arquivo Excel moderno válido (.xlsx ou .xlsm). "
+            "Verifique se o arquivo foi baixado por completo e não é uma página HTML."
+        )
 
     try:
         with zipfile.ZipFile(BytesIO(content), "r") as archive:
@@ -230,9 +237,24 @@ def _validate_xlsx_archive(content: bytes) -> None:
             if not required.issubset(names):
                 raise ValueError("O arquivo não possui uma estrutura XLSX válida.")
 
-            content_types = archive.read("[Content_Types].xml")
-            if b"macroEnabled" in content_types or b"vbaProject" in content_types:
-                raise ValueError("Planilhas com macros não são permitidas.")
+            content_types = archive.read("[Content_Types].xml").lower()
+            has_vba_project = any(
+                name.casefold().endswith("/vbaproject.bin")
+                for name in names
+            )
+            has_macro_metadata = (
+                b"macroenabled" in content_types
+                or b"vbaproject" in content_types
+            )
+
+            # XLSM VBA payloads are archived as inert bytes. openpyxl is opened
+            # with keep_vba=False and data_only=True, so KAEL never executes or
+            # carries VBA into the in-memory workbook. Macro content in a file
+            # named .xlsx is rejected rather than silently misclassified.
+            if extension != ".xlsm" and (has_vba_project or has_macro_metadata):
+                raise ValueError(
+                    "O arquivo contém um projeto VBA. Salve-o com a extensão .xlsm."
+                )
 
             corrupt_member = archive.testzip()
             if corrupt_member is not None:
@@ -255,9 +277,9 @@ def _load_frames(filename, content):
 
     extension = Path(filename).suffix.lower()
 
-    if extension not in {".xlsx", ".csv"}:
+    if extension not in {".xlsx", ".xlsm", ".csv"}:
         raise ValueError(
-            "Formato não suportado. Envie um arquivo XLSX ou CSV."
+            "Formato não suportado. Envie um arquivo XLSX, XLSM ou CSV."
         )
 
     frames = []
@@ -289,7 +311,7 @@ def _load_frames(filename, content):
                 ) from decode_error
 
         else:
-            _validate_xlsx_archive(content)
+            _validate_xlsx_archive(content, extension)
             workbook = pd.ExcelFile(
                 BytesIO(content),
                 engine="openpyxl",

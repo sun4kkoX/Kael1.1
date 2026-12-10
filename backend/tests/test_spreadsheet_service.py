@@ -31,6 +31,36 @@ def rewrite_xlsx(content, extra_entries=None):
     return output.getvalue()
 
 
+def make_xlsm():
+    content = make_xlsx()
+    output = BytesIO()
+    with zipfile.ZipFile(BytesIO(content), "r") as source:
+        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as target:
+            for info in source.infolist():
+                data = source.read(info.filename)
+                if info.filename == "[Content_Types].xml":
+                    xml = data.decode("utf-8")
+                    xml = xml.replace(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+                        "application/vnd.ms-excel.sheet.macroEnabled.main+xml",
+                    )
+                    xml = xml.replace(
+                        "</Types>",
+                        '<Default Extension="bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>',
+                    )
+                    data = xml.encode("utf-8")
+                elif info.filename == "xl/_rels/workbook.xml.rels":
+                    xml = data.decode("utf-8").replace(
+                        "</Relationships>",
+                        '<Relationship Id="rIdVba" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/></Relationships>',
+                    )
+                    data = xml.encode("utf-8")
+                target.writestr(info.filename, data)
+            # Test payload only: confirms the importer treats VBA as inert data.
+            target.writestr("xl/vbaProject.bin", b"not-a-real-macro")
+    return output.getvalue()
+
+
 class SpreadsheetServiceTests(unittest.TestCase):
 
     def test_csv_preview_and_full_analysis_are_separated(self):
@@ -60,21 +90,27 @@ class SpreadsheetServiceTests(unittest.TestCase):
         self.assertEqual(sheet["row_count"], 3)
         self.assertEqual(sheet["rows"][0], ["Notebook", 2])
 
-    def test_xlsx_macro_or_external_link_parts_are_rejected(self):
-        content = make_xlsx()
+    def test_external_workbook_links_are_rejected(self):
         with_external_link = rewrite_xlsx(
-            content,
+            make_xlsx(),
             [("xl/externalLinks/externalLink1.xml", b"<externalLink/>")],
         )
+        with self.assertRaisesRegex(ValueError, "macros, links externos"):
+            read_spreadsheet("arquivo.xlsx", with_external_link)
+
+    def test_vba_in_xlsx_requires_the_xlsm_extension(self):
         with_macro = rewrite_xlsx(
-            content,
+            make_xlsx(),
             [("xl/vbaProject.bin", b"not-a-real-macro")],
         )
+        with self.assertRaisesRegex(ValueError, "extensão .xlsm"):
+            read_spreadsheet("arquivo.xlsx", with_macro)
 
-        for candidate in (with_external_link, with_macro):
-            with self.subTest(candidate=len(candidate)):
-                with self.assertRaisesRegex(ValueError, "macros, links externos"):
-                    read_spreadsheet("arquivo.xlsx", candidate)
+    def test_macro_enabled_xlsm_is_read_without_executing_vba(self):
+        result = read_spreadsheet("arquivo.xlsm", make_xlsm())
+        self.assertEqual(result["format"], "xlsm")
+        self.assertEqual(result["sheets"][0]["name"], "Estoque")
+        self.assertEqual(result["sheets"][0]["preview"][0], ["Notebook", 2])
 
     def test_xlsx_with_suspicious_compression_ratio_is_rejected(self):
         content = make_xlsx()

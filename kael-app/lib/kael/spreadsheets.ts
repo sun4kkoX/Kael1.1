@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_MULTIPART_OVERHEAD = 64 * 1024;
 const MAX_REQUEST_SIZE = MAX_FILE_SIZE + MAX_MULTIPART_OVERHEAD;
-const ALLOWED_EXTENSIONS = [".xlsx", ".csv"];
+const ALLOWED_EXTENSIONS = [".xlsx", ".xlsm", ".csv"];
 
 function headerValues(request: Request, name: string): string[] {
   return (request.headers.get(name) ?? "")

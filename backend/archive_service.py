@@ -20,6 +20,7 @@ CSV_MIME_TYPE = "text/csv"
 XLSX_MIME_TYPE = (
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 )
+XLSM_MIME_TYPE = "application/vnd.ms-excel.sheet.macroEnabled.12"
 
 
 class ArchiveError(Exception):
@@ -392,10 +393,14 @@ def save_imported_document(
     safe_name = _safe_filename(filename)
     file_format = PurePosixPath(safe_name).suffix.lower().lstrip(".")
 
-    if file_format not in {"csv", "xlsx"}:
-        raise ArchiveError(400, "Formato não suportado. Envie CSV ou XLSX.")
+    if file_format not in {"csv", "xlsx", "xlsm"}:
+        raise ArchiveError(400, "Formato não suportado. Envie XLSX, XLSM ou CSV.")
 
-    mime_type = CSV_MIME_TYPE if file_format == "csv" else XLSX_MIME_TYPE
+    mime_type = {
+        "csv": CSV_MIME_TYPE,
+        "xlsx": XLSX_MIME_TYPE,
+        "xlsm": XLSM_MIME_TYPE,
+    }[file_format]
     safe_user_id = _canonical_uuid(user_id, "Usuário")
     resolved_org, _ = resolve_organization(
         safe_user_id,
@@ -502,8 +507,8 @@ def find_imported_document(
     safe_name = _safe_filename(filename)
     file_format = PurePosixPath(safe_name).suffix.lower().lstrip(".")
 
-    if file_format not in {"csv", "xlsx"}:
-        raise ArchiveError(400, "Formato não suportado. Envie CSV ou XLSX.")
+    if file_format not in {"csv", "xlsx", "xlsm"}:
+        raise ArchiveError(400, "Formato não suportado. Envie XLSX, XLSM ou CSV.")
 
     resolved_org, _ = resolve_organization(
         user_id,
