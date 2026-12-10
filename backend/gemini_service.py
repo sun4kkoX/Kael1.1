@@ -364,9 +364,25 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
             "Fórmulas precisam ser revisadas e adicionadas separadamente."
         )
 
-    match = re.search(
-        r"\bcolunas?\s*:?\s*(.+?)(?:[.\r\n]|$)",
+    # Recognize only explicit column/field lists. A separately stated
+    # blank-cell instruction is removed before parsing the list.
+    parse_source = instruction
+    blank_suffix_match = re.search(
+        r"(?:[.!?]\s*|\s+)(?:"
+        r"deixe\s+(?:todas\s+)?as\s+c[eé]lulas\s+vazias"
+        r"|mantenha\s+(?:todas\s+)?as\s+c[eé]lulas\s+vazias"
+        r"|n[aã]o\s+preencha\s+(?:as\s+c[eé]lulas|os\s+dados)"
+        r"|sem\s+preencher\s+as\s+c[eé]lulas"
+        r")\s*[.!?]?$",
         instruction,
+        flags=re.IGNORECASE,
+    )
+    if blank_suffix_match:
+        parse_source = instruction[:blank_suffix_match.start()].rstrip(" .;")
+
+    match = re.search(
+        r"\b(?:colunas?|registrar|registre)\s*:?\s*(.+?)(?:[.\r\n]|$)",
+        parse_source,
         flags=re.IGNORECASE,
     )
     if match is None:
@@ -377,7 +393,7 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
         )
 
     raw_columns = match.group(1).strip()
-    trailing_text = instruction[match.end():].strip(" .;\t\r\n")
+    trailing_text = parse_source[match.end():].strip(" .;\t\r\n")
     safe_blank_suffixes = {
         "deixe as celulas vazias",
         "deixe todas as celulas vazias",
@@ -418,6 +434,20 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
         # Commas/semicolons and the final conjunction define list boundaries,
         # so multi-word labels are safe without requiring quotes. A label that
         # itself contains " e " must still be quoted to avoid an ambiguous split.
+        if not quoted and re.match(
+            r"^(?:organize|organizar|prepare|preparar|preencha|preencher|"
+            r"inclua|incluir|adicione|adicionar|insira|inserir|acompanhe|"
+            r"acompanhar|calcule|calcular|analise|analisar|compare|comparar|"
+            r"gere|gerar|crie|criar|mostre|mostrar|exiba|exibir|deixe|"
+            r"deixar|mantenha|manter|registre|registrar|exporte|exportar)\\b",
+            name,
+            flags=re.IGNORECASE,
+        ):
+            return _needs_clarification(
+                "O pedido contém instruções além dos títulos das colunas. "
+                "Confirme a lista de campos antes de continuar."
+            )
+
         names.append(name)
 
     if (
