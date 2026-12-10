@@ -314,59 +314,71 @@ class GeminiFastPathTests(unittest.TestCase):
         self.assertEqual(result.sheets[0].rows, [])
         client_mock.assert_not_called()
 
-    def test_numbered_columns_with_records_are_sent_to_gemini(self):
-        from types import SimpleNamespace
-        from unittest.mock import MagicMock
+    @patch(
+        "gemini_service.get_client",
+        side_effect=AssertionError("Gemini must not be called for explicit labeled records"),
+    )
+    @patch("gemini_service.KAEL_AI_MODE", "gemini")
+    def test_numbered_columns_with_records_use_local_fast_path(self, client_mock):
+        instruction = """
+Crie uma planilha chamada **Teste de Vendas**, com exatamente estas colunas:
+1. Cliente
+2. Produto
+3. Quantidade
+4. Valor Unitário
+5. Data da Venda
 
-        client = MagicMock()
-        client.interactions.create.return_value = SimpleNamespace(
-            output_text=(
-                '{"status":"ready","title":"Teste de Vendas","sheets":['
-                '{"name":"Planilha 1","columns":['
-                '{"name":"Cliente","data_type":"text"},'
-                '{"name":"Produto","data_type":"text"},'
-                '{"name":"Quantidade","data_type":"number"},'
-                '{"name":"Valor Unitário","data_type":"currency"},'
-                '{"name":"Data da Venda","data_type":"date"}],"rows":['
-                '["Ana","Caderno","2","R$ 15,00","10/12/2026"],'
-                '["Bruno","Mochila","1","R$ 120,00","10/12/2026"]]}]}'
-            )
-        )
+**Registro 1**
+- Cliente: Ana
+- Produto: Caderno
+- Quantidade: 2
+- Valor Unitário: R$ 15,00
+- Data da Venda: 10/12/2026
 
-        instruction = (
-            "Crie uma planilha chamada Teste de Vendas com exatamente estas colunas:\n"
-            "1. Cliente\n"
-            "2. Produto\n"
-            "3. Quantidade\n"
-            "4. Valor Unitário\n"
-            "5. Data da Venda\n\n"
-            "Registro 1: Cliente: Ana, Produto: Caderno, Quantidade: 2, "
-            "Valor Unitário: R$ 15,00, Data da Venda: 10/12/2026.\n"
-            "Registro 2: Cliente: Bruno, Produto: Mochila, Quantidade: 1, "
-            "Valor Unitário: R$ 120,00, Data da Venda: 10/12/2026."
-        )
+**Registro 2**
+- Cliente: Bruno
+- Produto: Mochila
+- Quantidade: 1
+- Valor Unitário: R$ 120,00
+- Data da Venda: 10/12/2026
 
-        with (
-            patch("gemini_service.KAEL_AI_MODE", "gemini"),
-            patch("gemini_service.GEMINI_API_KEY", "test-key"),
-            patch("gemini_service.GEMINI_MODEL", "gemini-test-model"),
-            patch("gemini_service.get_client", return_value=client),
-        ):
-            result = create_spreadsheet_plan(instruction)
+**Registro 3**
+- Cliente: Carla
+- Produto: Caneta
+- Quantidade: 5
+- Valor Unitário: R$ 3,00
+- Data da Venda: 09/12/2026
+
+**Registro 4**
+- Cliente: Diego
+- Produto: Estojo
+- Quantidade: 3
+- Valor Unitário: R$ 18,00
+- Data da Venda: 09/12/2026
+"""
+
+        result = create_spreadsheet_plan(instruction)
 
         self.assertEqual(result.status, "ready")
+        self.assertEqual(result.title, "Teste de Vendas")
         self.assertEqual(
             [column.name for column in result.sheets[0].columns],
             ["Cliente", "Produto", "Quantidade", "Valor Unitário", "Data da Venda"],
+        )
+        self.assertEqual(
+            [column.data_type for column in result.sheets[0].columns],
+            ["text", "text", "number", "currency", "date"],
         )
         self.assertEqual(
             result.sheets[0].rows,
             [
                 ["Ana", "Caderno", "2", "R$ 15,00", "10/12/2026"],
                 ["Bruno", "Mochila", "1", "R$ 120,00", "10/12/2026"],
+                ["Carla", "Caneta", "5", "R$ 3,00", "09/12/2026"],
+                ["Diego", "Estojo", "3", "R$ 18,00", "09/12/2026"],
             ],
         )
-        client.interactions.create.assert_called_once()
+        client_mock.assert_not_called()
 
     @patch(
         "gemini_service.get_client",
