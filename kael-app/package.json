@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "check:auth-env": "node scripts/check-auth-env.mjs"
+    "check:auth-env": "node scripts/check-auth-env.mjs",
+    "dev:stack": "node scripts/dev-stack.mjs",
+    "check:dev-stack": "node --check scripts/dev-stack.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
