@@ -665,14 +665,24 @@ def generate_excel_formula(
     not_found: str = "Não encontrado",
     current_value: str | None = None,
     previous_value: str | None = None,
+    array_reference: str | None = None,
+    include_reference: str | None = None,
+    criteria_value: Any = None,
+    criteria_operator: str = "=",
+    sort_index: int = 1,
+    sort_order: int = 1,
+    sequence_rows: int = 1,
+    sequence_columns: int = 1,
+    sequence_start: int = 1,
+    sequence_step: int = 1,
 ) -> dict:
     if formula_type == "procx":
         lookup = _excel_ref(lookup_value, "lookup_value")
         search = _excel_ref(lookup_array, "lookup_array")
         result = _excel_ref(return_array, "return_array")
-        fallback = str(not_found).replace('"', '""')[:100]
+        fallback = str(not_found).replace('"', '""').replace("\r", " ").replace("\n", " ")[:100]
         formula = f'=PROCX({lookup};{search};{result};"{fallback}";0)'
-        note = "Correspondência exata; confirme se a versão do Excel oferece PROCX."
+        note = "Correspondência exata; requer uma versão do Excel compatível com PROCX."
         name = "PROCX"
     elif formula_type in {"let_variation", "lambda_variation"}:
         current = _excel_ref(current_value, "current_value")
@@ -691,13 +701,57 @@ def generate_excel_formula(
             )
             name = "LAMBDA"
             note = "Definição reutilizável; salve-a no Gerenciador de Nomes do Excel para chamá-la."
+    elif formula_type == "unique":
+        array = _excel_ref(array_reference, "array_reference")
+        formula = f"=ÚNICO({array})"
+        name = "ÚNICO"
+        note = "Retorna os valores ou linhas distintos; a matriz resultante é despejada em células adjacentes."
+    elif formula_type == "sort":
+        array = _excel_ref(array_reference, "array_reference")
+        if not isinstance(sort_index, int) or sort_index < 1 or sort_index > 100:
+            raise ValueError("O índice de classificação deve ficar entre 1 e 100.")
+        if sort_order not in {-1, 1}:
+            raise ValueError("A ordem deve ser 1 (crescente) ou -1 (decrescente).")
+        formula = f"=CLASSIFICAR({array};{sort_index};{sort_order})"
+        name = "CLASSIFICAR"
+        note = "Classifica a matriz de origem e despeja os resultados; confirme o índice da coluna."
+    elif formula_type == "sequence":
+        if not 1 <= sequence_rows <= 5000 or not 1 <= sequence_columns <= 100:
+            raise ValueError("A matriz SEQUÊNCIA aceita de 1 a 5.000 linhas e de 1 a 100 colunas.")
+        for value in (sequence_start, sequence_step):
+            if not isinstance(value, int) or abs(value) > 10**12:
+                raise ValueError("Início e etapa precisam ser inteiros dentro do limite permitido.")
+        formula = f"=SEQUÊNCIA({sequence_rows};{sequence_columns};{sequence_start};{sequence_step})"
+        name = "SEQUÊNCIA"
+        note = "Gera uma matriz sequencial. O tamanho solicitado não deve sobrepor dados existentes."
+    elif formula_type == "filter":
+        array = _excel_ref(array_reference, "array_reference")
+        include = _excel_ref(include_reference, "include_reference")
+        if criteria_operator not in {"=", "<>", ">", ">=", "<", "<="}:
+            raise ValueError("Operador de filtro não permitido.")
+        if isinstance(criteria_value, bool) or criteria_value is None:
+            raise ValueError("Informe um critério de filtro textual ou numérico.")
+        if isinstance(criteria_value, (int, float, Decimal)):
+            criterion = str(criteria_value)
+            if not Decimal(criterion).is_finite():
+                raise ValueError("O critério numérico precisa ser finito.")
+        elif isinstance(criteria_value, str):
+            criterion = '"' + criteria_value.replace('"', '""').replace("\r", " ").replace("\n", " ")[:100] + '"'
+        else:
+            raise ValueError("O critério deve ser um texto ou número.")
+        formula = f'=FILTRO({array};{include}{criteria_operator}{criterion};"Sem resultados")'
+        name = "FILTRO"
+        note = "Filtra linhas pela condição indicada; os intervalos de origem e condição devem ter alturas compatíveis."
     else:
-        raise ValueError("Tipo de fórmula não suportado. Use procx, let_variation ou lambda_variation.")
+        raise ValueError(
+            "Tipo de fórmula não suportado. Use procx, let_variation, "
+            "lambda_variation, unique, sort, filter ou sequence."
+        )
 
     return {
         "language": "Excel PT-BR",
         "function": name,
         "formula": formula,
         "note": note,
-        "execution": "A KAEL entrega a fórmula; o cálculo ocorre no Excel compatível.",
+        "execution": "A KAEL entrega a fórmula; o cálculo ocorre no Excel compatível. Deixe as células de saída livres para a matriz dinâmica.",
     }
