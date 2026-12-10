@@ -764,7 +764,7 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
             return {
               documentId: document.id,
               filename: analysisResult.filename || document.original_filename,
-              analyzedAt: latestAnalysis.created_at,
+              analyzedAt: latestAnalysis?.created_at ?? document.created_at,
               result: analysisResult,
             } satisfies LoadedResults;
             }),
@@ -846,7 +846,7 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
       <ModuleHeading
         eyebrow="ANÁLISES E DESEMPENHO"
         title={<>Resultados com <em>contexto.</em></>}
-        description="Indicadores e gráficos calculados a partir das análises salvas das suas planilhas."
+        description="Indicadores e gráficos calculados a partir das análises salvas em Planilhas e Inteligência."
         action={
           <div className="kw-results-heading-actions">
             <button className="kw-button kw-button-outline" type="button" onClick={() => setReloadKey((value) => value + 1)} disabled={loading}>
@@ -861,7 +861,7 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
         {[
           { label: "Fontes analisadas", value: results.length, icon: Database },
           { label: "Abas em relatórios", value: totalSheets, icon: FileText },
-          { label: "Indicadores numéricos", value: totalIndicators, icon: BarChart3 },
+          { label: "Indicadores e pontos", value: totalIndicators, icon: BarChart3 },
         ].map(({ label, value, icon: Icon }, index) => (
           <motion.article
             className="kw-result-metric glass-card"
@@ -1098,7 +1098,7 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
                           <div className="kw-results-bar-track">
                             <i style={{ width: (Math.abs(item.value) / maximum) * 100 + "%" }} />
                           </div>
-                          <strong>{formatResultsMetric(item.value, selectedBIData.unit || "number")}</strong>
+                          <strong>{formatResultsMetric(item.value, selectedBIData.unit || "number")}{item.secondary ? " · " + item.secondary : ""}</strong>
                         </div>
                       );
                     })}
