@@ -186,7 +186,7 @@ class FormulaGenerationTests(unittest.TestCase):
         )
         filtered = generate_excel_formula(
             "filter",
-            array_reference="Tabela[#Data]",
+            array_reference="Tabela[#Dados]",
             include_reference="Tabela[Status]",
             criteria_value='Ativo "premium"',
         )
