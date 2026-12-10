@@ -179,9 +179,39 @@ class FormulaGenerationTests(unittest.TestCase):
         self.assertTrue(let_formula["formula"].startswith("=LET("))
         self.assertTrue(lambda_formula["formula"].startswith("=LAMBDA("))
 
+    def test_generates_dynamic_array_formulas(self):
+        unique = generate_excel_formula("unique", array_reference="Tabela[Produto]")
+        sort = generate_excel_formula(
+            "sort", array_reference="A2:C20", sort_index=3, sort_order=-1
+        )
+        filtered = generate_excel_formula(
+            "filter",
+            array_reference="Tabela[#Data]",
+            include_reference="Tabela[Status]",
+            criteria_value='Ativo "premium"',
+        )
+        sequence = generate_excel_formula(
+            "sequence", sequence_rows=4, sequence_columns=2, sequence_start=10, sequence_step=5
+        )
+
+        self.assertEqual(unique["formula"], "=ÚNICO(Tabela[Produto])")
+        self.assertEqual(sort["formula"], "=CLASSIFICAR(A2:C20;3;-1)")
+        self.assertIn('Tabela[Status]="Ativo ""premium"""', filtered["formula"])
+        self.assertEqual(sequence["formula"], "=SEQUÊNCIA(4;2;10;5)")
+
     def test_rejects_unsafe_excel_references(self):
         with self.assertRaisesRegex(ValueError, "referência"):
             generate_excel_formula("procx", "A2;IMPORTAR", "Tabela[SKU]", "Tabela[Preço]")
+
+    def test_rejects_untrusted_filter_operators(self):
+        with self.assertRaisesRegex(ValueError, "Operador"):
+            generate_excel_formula(
+                "filter",
+                array_reference="A2:C20",
+                include_reference="B2:B20",
+                criteria_value="Ativo",
+                criteria_operator=");IMPORTAR(",
+            )
 
 
 if __name__ == "__main__":
