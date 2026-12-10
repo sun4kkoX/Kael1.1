@@ -388,12 +388,12 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
         flags=re.IGNORECASE,
     )
     numbered_columns: list[str] = []
+    numbered_trailing_text = ""
     if numbered_match:
+        numbered_lines = parse_source[numbered_match.end():].splitlines()
         started = False
-        for line in parse_source[numbered_match.end():].splitlines():
+        for line_index, line in enumerate(numbered_lines):
             if not line.strip():
-                if started:
-                    break
                 continue
             item_match = re.match(
                 r"^\s*(?:\d+[.)]|[-*•])\s*(.+?)\s*$",
@@ -401,6 +401,9 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
             )
             if not item_match:
                 if started:
+                    numbered_trailing_text = "\n".join(
+                        numbered_lines[line_index:]
+                    ).strip()
                     break
                 continue
             item = item_match.group(1).strip().rstrip(" ,;")
@@ -412,7 +415,7 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
 
     if numbered_columns:
         raw_columns = ", ".join(numbered_columns)
-        trailing_text = ""
+        trailing_text = numbered_trailing_text
     else:
         match = re.search(
             r"\b(?:colunas?|registrar|registre)\s*:?\s*(.+?)(?:[.\r\n]|$)",
