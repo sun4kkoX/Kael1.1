@@ -239,7 +239,11 @@ export default function SpreadsheetImport() {
   }, []);
 
   useEffect(() => {
-    void loadArchivedDocuments();
+    const initialLoad = window.setTimeout(() => {
+      void loadArchivedDocuments();
+    }, 0);
+
+    return () => window.clearTimeout(initialLoad);
   }, [loadArchivedDocuments]);
 
   useEffect(() => {
