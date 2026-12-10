@@ -12,6 +12,7 @@ from billing_service import (
     create_recurring_checkout,
     process_asaas_event,
     register_asaas_webhook,
+    ASAAS_WEBHOOK_EVENTS,
 )
 
 router = APIRouter(
@@ -114,6 +115,6 @@ def create_asaas_webhook_registration(
     return {
         "registered": True,
         "webhook_id": result.get("id"),
-        "events_configured": 15,
+        "events_configured": len(ASAAS_WEBHOOK_EVENTS),
         "delivery_order": "SEQUENTIALLY",
     }
