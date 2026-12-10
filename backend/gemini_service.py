@@ -380,20 +380,54 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
     if blank_suffix_match:
         parse_source = instruction[:blank_suffix_match.start()].rstrip(" .;")
 
-    match = re.search(
-        r"\b(?:colunas?|registrar|registre)\s*:?\s*(.+?)(?:[.\r\n]|$)",
+    # Numbered and bulleted lists are explicit column definitions too.
+    # Parse them locally so structured prompts do not wait for a remote model.
+    numbered_match = re.search(
+        r"\bcolunas?\s*:?\s*\r?\n(?=\s*(?:\d+[.)]|[-*•]))",
         parse_source,
         flags=re.IGNORECASE,
     )
-    if match is None:
-        return _needs_clarification(
-            "O modo gratuito local não interpreta pedidos abertos. "
-            "Informe os títulos exatos, por exemplo: "
-            "'Crie uma planilha com as colunas Empresa, Vendas e Data.'"
-        )
+    numbered_columns: list[str] = []
+    if numbered_match:
+        started = False
+        for line in parse_source[numbered_match.end():].splitlines():
+            if not line.strip():
+                if started:
+                    break
+                continue
+            item_match = re.match(
+                r"^\s*(?:\d+[.)]|[-*•])\s*(.+?)\s*$",
+                line,
+            )
+            if not item_match:
+                if started:
+                    break
+                continue
+            item = item_match.group(1).strip().rstrip(" ,;")
+            if item.endswith("."):
+                item = item[:-1].rstrip()
+            if item:
+                numbered_columns.append(item)
+                started = True
 
-    raw_columns = match.group(1).strip()
-    trailing_text = parse_source[match.end():].strip(" .;\t\r\n")
+    if numbered_columns:
+        raw_columns = ", ".join(numbered_columns)
+        trailing_text = ""
+    else:
+        match = re.search(
+            r"\b(?:colunas?|registrar|registre)\s*:?\s*(.+?)(?:[.\r\n]|$)",
+            parse_source,
+            flags=re.IGNORECASE,
+        )
+        if match is None:
+            return _needs_clarification(
+                "O modo gratuito local não interpreta pedidos abertos. "
+                "Informe os títulos exatos, por exemplo: "
+                "'Crie uma planilha com as colunas Empresa, Vendas e Data.'"
+            )
+
+        raw_columns = match.group(1).strip()
+        trailing_text = parse_source[match.end():].strip(" .;\t\r\n")
     safe_blank_suffixes = {
         "deixe as celulas vazias",
         "deixe todas as celulas vazias",
