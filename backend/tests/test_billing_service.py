@@ -63,7 +63,7 @@ class AsaasBillingServiceTests(unittest.TestCase):
     def test_recurring_payment_maps_subscription_id(self, rpc):
         result = process_asaas_event({
             "id": "evt_payment_received_1",
-            "event": "PAYMENT_RECEIVED",
+            "event": "PAYMENT_CONFIRMED",
             "dateCreated": "2026-12-10 10:30:00",
             "payment": {
                 "id": "pay_123",
