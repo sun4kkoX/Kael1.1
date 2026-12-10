@@ -119,13 +119,13 @@ class SpreadsheetServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "macros, links externos"):
             read_spreadsheet("arquivo.xlsx", with_external_link)
 
-    def test_vba_in_xlsx_requires_the_xlsm_extension(self):
-        with_macro = rewrite_xlsx(
-            make_xlsx(),
-            [("xl/vbaProject.bin", b"not-a-real-macro")],
-        )
-        with self.assertRaisesRegex(ValueError, "extensão .xlsm"):
-            read_spreadsheet("arquivo.xlsx", with_macro)
+    def test_vba_workbook_with_xlsx_extension_is_detected_and_normalized(self):
+        result = read_spreadsheet("arquivo.xlsx", make_xlsm())
+
+        self.assertEqual(result["filename"], "arquivo.xlsm")
+        self.assertEqual(result["format"], "xlsm")
+        self.assertEqual(result["sheets"][0]["name"], "Estoque")
+        self.assertEqual(result["sheets"][0]["preview"][0], ["Notebook", 2])
 
     def test_macro_enabled_xlsm_is_read_without_executing_vba(self):
         result = read_spreadsheet("arquivo.xlsm", make_xlsm())

@@ -159,7 +159,7 @@ def _validate_csv_header(content: bytes) -> None:
         raise ValueError("O cabeçalho do CSV ultrapassa o limite permitido.")
 
 
-def _validate_xlsx_archive(content: bytes, extension: str) -> None:
+def _validate_xlsx_archive(content: bytes, extension: str) -> str:
     """Validate XLSX/XLSM ZIP metadata before pandas/openpyxl parses the workbook."""
     if content.startswith(bytes.fromhex("d0cf11e0a1b11ae1")):
         raise ValueError(
@@ -167,9 +167,15 @@ def _validate_xlsx_archive(content: bytes, extension: str) -> None:
             "Selecione-o com a extensão .xls ou salve uma cópia como .xlsx ou .xlsm."
         )
     if not content.startswith(b"PK"):
+        normalized_prefix = content[:512].lstrip().lower()
+        if normalized_prefix.startswith((b"<!doctype html", b"<html", b"<?xml")):
+            raise ValueError(
+                "O arquivo recebido parece ser uma página da web ou prévia de download, "
+                "não a planilha original. Baixe o arquivo Excel e envie-o novamente."
+            )
         raise ValueError(
-            "O conteúdo não é um arquivo Excel moderno válido (.xlsx ou .xlsm). "
-            "Verifique se o arquivo foi baixado por completo e não é uma página HTML."
+            "O conteúdo não corresponde a uma planilha Excel moderna íntegra (.xlsx ou .xlsm). "
+            "Confirme se selecionou o arquivo original e se o download terminou."
         )
 
     try:
@@ -248,18 +254,21 @@ def _validate_xlsx_archive(content: bytes, extension: str) -> None:
                 or b"vbaproject" in content_types
             )
 
-            # XLSM VBA payloads are archived as inert bytes. openpyxl is opened
-            # with keep_vba=False and data_only=True, so KAEL never executes or
-            # carries VBA into the in-memory workbook. Macro content in a file
-            # named .xlsx is rejected rather than silently misclassified.
-            if extension != ".xlsm" and (has_vba_project or has_macro_metadata):
-                raise ValueError(
-                    "O arquivo contém um projeto VBA. Salve-o com a extensão .xlsm."
-                )
+            # A workbook containing VBA metadata is an XLSM regardless of the
+            # filename chosen by the user. Normalize its extension at the API
+            # boundary; archive and analysis flows use this canonical filename.
+            # VBA remains inert: openpyxl uses keep_vba=False and data_only=True.
+            detected_extension = (
+                ".xlsm"
+                if has_vba_project or has_macro_metadata
+                else extension
+            )
 
             corrupt_member = archive.testzip()
             if corrupt_member is not None:
                 raise ValueError("O XLSX possui um componente corrompido.")
+
+            return detected_extension
 
     except ValueError:
         raise
@@ -327,7 +336,10 @@ def _load_frames(filename, content):
                     engine="calamine",
                 )
             else:
-                _validate_xlsx_archive(content, extension)
+                detected_extension = _validate_xlsx_archive(content, extension)
+                if detected_extension != extension:
+                    filename = str(Path(filename).with_suffix(detected_extension))
+                    extension = detected_extension
                 workbook = pd.ExcelFile(
                     BytesIO(content),
                     engine="openpyxl",

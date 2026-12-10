@@ -15,7 +15,7 @@ from business_intelligence_service import (
     generate_dax_measures,
     generate_excel_formula,
 )
-from spreadsheet_service import MAX_FILE_SIZE, read_spreadsheet_for_analysis
+from spreadsheet_service import MAX_FILE_SIZE, read_spreadsheet, read_spreadsheet_for_analysis
 
 
 router = APIRouter(
@@ -275,14 +275,18 @@ async def analyze_imported_file(
                 detail="O arquivo ultrapassa o limite de 10 MB.",
             )
 
+        validated_spreadsheet = read_spreadsheet(filename, content)
         document, resolved_org = find_imported_document(
-            filename,
+            validated_spreadsheet["filename"],
             content,
             current_user["id"],
             access_token,
             organization_id,
         )
-        spreadsheet = read_spreadsheet_for_analysis(filename, content)
+        spreadsheet = read_spreadsheet_for_analysis(
+            validated_spreadsheet["filename"],
+            content,
+        )
         sheet = next(
             (item for item in spreadsheet["sheets"] if item["name"] == sheet_name),
             None,

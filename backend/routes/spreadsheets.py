@@ -75,7 +75,7 @@ async def import_spreadsheet(
         result = read_spreadsheet(filename, content)
 
         document, resolved_org, created = save_imported_document(
-            filename,
+            result["filename"],
             content,
             current_user["id"],
             access_token,
@@ -114,9 +114,13 @@ async def analyze_spreadsheet(
         access_token = _require_access_token(credentials)
         filename, content = await read_upload(file)
 
+        # Normalize the workbook type before matching the archived record.
+        # This also recognizes an XLSM uploaded with an accidental .xlsx suffix.
+        validated_spreadsheet = read_spreadsheet(filename, content)
+
         # Only analyze a file that was imported and archived successfully.
         document, resolved_org = find_imported_document(
-            filename,
+            validated_spreadsheet["filename"],
             content,
             current_user["id"],
             access_token,
@@ -124,7 +128,7 @@ async def analyze_spreadsheet(
         )
 
         spreadsheet = read_spreadsheet_for_analysis(
-            filename,
+            validated_spreadsheet["filename"],
             content,
         )
 
