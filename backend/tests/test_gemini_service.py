@@ -263,5 +263,86 @@ class DeterministicPlanValidationTests(unittest.TestCase):
         self.assertNotIn("Os resultados cresceram 20%.", result.notes)
 
 
+class GeminiStructuredOutputTests(unittest.TestCase):
+
+    def test_gemini_uses_compact_schema_and_still_validates_output(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        client = MagicMock()
+        client.interactions.create.return_value = SimpleNamespace(
+            output_text=(
+                '{"status":"ready","title":"Documento KAEL","sheets":['
+                '{"name":"Planilha 1","columns":['
+                '{"name":"Cliente","data_type":"text"},'
+                '{"name":"Produto","data_type":"text"}],"rows":[]}'
+                ']}'
+            )
+        )
+
+        with (
+            patch("gemini_service.KAEL_AI_MODE", "gemini"),
+            patch("gemini_service.GEMINI_API_KEY", "test-key"),
+            patch("gemini_service.GEMINI_MODEL", "gemini-test-model"),
+            patch("gemini_service.get_client", return_value=client),
+        ):
+            result = create_spreadsheet_plan(
+                "Crie uma planilha com as colunas Cliente e Produto."
+            )
+
+        self.assertEqual(result.status, "ready")
+        self.assertEqual(
+            [column.name for column in result.sheets[0].columns],
+            ["Cliente", "Produto"],
+        )
+        self.assertEqual(result.sheets[0].rows, [])
+
+        response_format = client.interactions.create.call_args.kwargs[
+            "response_format"
+        ]
+        self.assertEqual(response_format["mime_type"], "application/json")
+        schema = response_format["schema"]
+
+        def assert_no_large_provider_constraints(value):
+            if isinstance(value, dict):
+                self.assertNotIn("maxItems", value)
+                self.assertNotIn("maxLength", value)
+                for nested in value.values():
+                    assert_no_large_provider_constraints(nested)
+            elif isinstance(value, list):
+                for nested in value:
+                    assert_no_large_provider_constraints(nested)
+
+        assert_no_large_provider_constraints(schema)
+
+    def test_gemini_output_still_rejects_an_invented_column(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        client = MagicMock()
+        client.interactions.create.return_value = SimpleNamespace(
+            output_text=(
+                '{"status":"ready","title":"Documento KAEL","sheets":['
+                '{"name":"Planilha 1","columns":['
+                '{"name":"Cliente","data_type":"text"},'
+                '{"name":"Lucro","data_type":"currency"}],"rows":[]}'
+                ']}'
+            )
+        )
+
+        with (
+            patch("gemini_service.KAEL_AI_MODE", "gemini"),
+            patch("gemini_service.GEMINI_API_KEY", "test-key"),
+            patch("gemini_service.GEMINI_MODEL", "gemini-test-model"),
+            patch("gemini_service.get_client", return_value=client),
+        ):
+            result = create_spreadsheet_plan(
+                "Crie uma planilha com a coluna Cliente."
+            )
+
+        self.assertEqual(result.status, "needs_clarification")
+        self.assertEqual(result.sheets, [])
+
+
 if __name__ == "__main__":
     unittest.main()
