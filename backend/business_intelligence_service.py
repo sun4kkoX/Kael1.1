@@ -255,6 +255,7 @@ def build_pareto(
     cumulative = Decimal("0")
     data = []
     for position, (category, amount) in enumerate(ordered, start=1):
+        previous_cumulative = cumulative
         cumulative += amount
         data.append({
             "rank": position,
@@ -263,7 +264,7 @@ def build_pareto(
             "share_percent": _percentage(amount / total),
             "cumulative_value": _money(cumulative),
             "cumulative_percent": _percentage(cumulative / total),
-            "within_80_percent": cumulative / total <= Decimal("0.8"),
+            "within_80_percent": previous_cumulative / total < Decimal("0.8"),
         })
 
     first_80 = next(
@@ -422,7 +423,7 @@ def build_financial_model(
     currency: str | None = None,
 ) -> dict:
     if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
-        raise ValueError("Informe o código ISO de moeda com três letras, por exemplo BRL ou USD.")
+        raise ValueError("Informe o código de moeda com três letras, por exemplo BRL ou USD.")
     try:
         opening_cash = Decimal(str(starting_cash))
     except (InvalidOperation, ValueError, TypeError) as error:
@@ -440,6 +441,15 @@ def build_financial_model(
             raise ValueError("Os períodos financeiros devem usar o formato AAAA-MM.") from error
     if len(set(labels)) != len(labels):
         raise ValueError("Há períodos financeiros duplicados.")
+    for previous, current in zip(labels, labels[1:]):
+        previous_year, previous_month = map(int, previous.split("-"))
+        expected_year, expected_month = _shift_month(previous_year, previous_month, 1)
+        expected = f"{expected_year:04d}-{expected_month:02d}"
+        if current != expected:
+            raise ValueError(
+                f"Há um intervalo sem dados entre {previous} e {current}. "
+                f"Informe o período ausente; a KAEL não o preencherá automaticamente."
+            )
 
     base_rows = []
     cash = opening_cash
