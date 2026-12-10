@@ -15,7 +15,6 @@ import {
   Database,
   FileSpreadsheet,
   Folder,
-  FolderOpen,
   FileText,
   Presentation,
   LockKeyhole,
