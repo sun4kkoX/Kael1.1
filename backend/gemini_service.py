@@ -15,6 +15,47 @@ MAX_PLAN_ROWS = 5000
 MAX_PLAN_CELL_LENGTH = 10_000
 MAX_PLAN_LABEL_LENGTH = 120
 
+# Keep the provider-facing schema deliberately small. The complete Pydantic
+# models below enforce all length and row-count limits after the response is
+# parsed; sending those large maxItems/maxLength bounds to Gemini can make the
+# Interactions API reject an otherwise valid response schema.
+GEMINI_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "status": {"type": "string"},
+        "title": {"type": "string"},
+        "sheets": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "columns": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "data_type": {"type": "string"},
+                            },
+                            "required": ["name", "data_type"],
+                        },
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {"type": "string", "nullable": True},
+                        },
+                    },
+                },
+                "required": ["name", "columns", "rows"],
+            },
+        },
+    },
+    "required": ["status", "title", "sheets"],
+}
+
 
 class ColumnDraft(BaseModel):
     name: str = Field(min_length=1, max_length=MAX_PLAN_LABEL_LENGTH)
@@ -442,7 +483,7 @@ def create_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
         response_format={
             "type": "text",
             "mime_type": "application/json",
-            "schema": SpreadsheetPlan.model_json_schema(),
+            "schema": GEMINI_RESPONSE_SCHEMA,
         },
     )
 
