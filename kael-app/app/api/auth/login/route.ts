@@ -137,18 +137,63 @@ function retryAfter(value: unknown, fallback: number): number {
     : fallback;
 }
 
-export async function POST(request: NextRequest) {
-  // A browser login POST must originate from this exact site.
-  const origin = request.headers.get("origin");
-  if (!origin) {
-    return jsonResponse({ detail: "Solicitação não permitida." }, 403);
+
+function headerValues(request: NextRequest, name: string): string[] {
+  return (request.headers.get(name) ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+function normalizeHost(value: string, protocol: string): string | null {
+  try {
+    return new URL(protocol + "//" + value).host.toLowerCase();
+  } catch {
+    return null;
   }
+}
+
+function hasTrustedOrigin(request: NextRequest): boolean {
+  const rawOrigin = request.headers.get("origin");
+  if (!rawOrigin) return false;
 
   try {
-    if (new URL(origin).origin !== new URL(request.url).origin) {
-      return jsonResponse({ detail: "Solicitação não permitida." }, 403);
-    }
+    const origin = new URL(rawOrigin);
+    if (origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) return false;
+
+    const localHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+    const isLocalHttp =
+      process.env.NODE_ENV !== "production" &&
+      origin.protocol === "http:" &&
+      localHosts.has(origin.hostname.toLowerCase());
+    if (origin.protocol !== "https:" && !isLocalHttp) return false;
+
+    const requestHost = new URL(request.url).host;
+    const hostCandidates = [
+      ...headerValues(request, "host"),
+      ...headerValues(request, "x-forwarded-host"),
+      ...headerValues(request, "x-original-host"),
+      ...headerValues(request, "x-forwarded-server"),
+      requestHost,
+    ]
+      .map((value) => normalizeHost(value, origin.protocol))
+      .filter((value): value is string => value !== null);
+
+    const fetchSite = request.headers.get("sec-fetch-site");
+    if (fetchSite && fetchSite.toLowerCase() !== "same-origin") return false;
+    if (hostCandidates.includes(origin.host.toLowerCase())) return true;
+
+    const loginIntent = request.headers.get("x-kael-login-intent") === "kael-ui-v1";
+    return origin.protocol === "https:" && (
+      fetchSite?.toLowerCase() === "same-origin" || (loginIntent && !fetchSite)
+    );
   } catch {
+    return false;
+  }
+}
+
+export async function POST(request: NextRequest) {
+  if (!hasTrustedOrigin(request)) {
     return jsonResponse({ detail: "Solicitação não permitida." }, 403);
   }
 
@@ -186,7 +231,10 @@ export async function POST(request: NextRequest) {
     Buffer.byteLength(rateLimitSecret, "utf8") < 32
   ) {
     return jsonResponse(
-      { detail: "Autenticação temporariamente indisponível." },
+      {
+        code: "AUTH_CONFIGURATION_MISSING",
+        detail: "Autenticação temporariamente indisponível.",
+      },
       503,
     );
   }
@@ -202,14 +250,34 @@ export async function POST(request: NextRequest) {
 
   // Reserve atomically before calling Auth. This prevents parallel requests
   // from racing past the ten-attempt ceiling.
-  const { data: reservationData, error: reservationError } = await admin.rpc(
-    "kael_reserve_login_attempt",
-    { p_identifier_hash: identifierHash },
-  );
+  let reservationData: unknown;
+  let reservationError: unknown;
+
+  try {
+    const reservation = await admin.rpc(
+      "kael_reserve_login_attempt",
+      { p_identifier_hash: identifierHash },
+    );
+    reservationData = reservation.data;
+    reservationError = reservation.error;
+  } catch (cause) {
+    console.error("KAEL login guard reservation request failed.", cause);
+    return jsonResponse(
+      {
+        code: "AUTH_GUARD_UNAVAILABLE",
+        detail: "A proteção de tentativas de acesso está temporariamente indisponível.",
+      },
+      503,
+    );
+  }
 
   if (reservationError || !isLoginReservation(reservationData)) {
+    console.error("KAEL login guard reservation was rejected.", reservationError);
     return jsonResponse(
-      { detail: "Autenticação temporariamente indisponível." },
+      {
+        code: "AUTH_GUARD_UNAVAILABLE",
+        detail: "A proteção de tentativas de acesso está temporariamente indisponível.",
+      },
       503,
     );
   }
@@ -253,14 +321,23 @@ export async function POST(request: NextRequest) {
   const completeAttempt = async (
     outcome: "failed" | "success" | "neutral",
   ): Promise<LoginCompletion | null> => {
-    const { data, error } = await admin.rpc("kael_complete_login_attempt", {
-      p_identifier_hash: identifierHash,
-      p_reservation_id: reservationId,
-      p_outcome: outcome,
-    });
+    try {
+      const { data, error } = await admin.rpc("kael_complete_login_attempt", {
+        p_identifier_hash: identifierHash,
+        p_reservation_id: reservationId,
+        p_outcome: outcome,
+      });
 
-    if (error || !isLoginCompletion(data)) return null;
-    return data;
+      if (error || !isLoginCompletion(data)) {
+        console.error("KAEL login guard completion failed.", error);
+        return null;
+      }
+
+      return data;
+    } catch (cause) {
+      console.error("KAEL login guard completion request failed.", cause);
+      return null;
+    }
   };
 
   // Capture every Supabase SSR cookie on the exact response returned to the browser.
@@ -325,7 +402,10 @@ export async function POST(request: NextRequest) {
 
     if (!completion?.completed) {
       return jsonResponse(
-        { detail: "Autenticação temporariamente indisponível." },
+        {
+          code: "AUTH_GUARD_UNAVAILABLE",
+          detail: "A proteção de tentativas de acesso está temporariamente indisponível.",
+        },
         503,
       );
     }
