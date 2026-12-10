@@ -439,7 +439,7 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
             r"inclua|incluir|adicione|adicionar|insira|inserir|acompanhe|"
             r"acompanhar|calcule|calcular|analise|analisar|compare|comparar|"
             r"gere|gerar|crie|criar|mostre|mostrar|exiba|exibir|deixe|"
-            r"deixar|mantenha|manter|registre|registrar|exporte|exportar)\\b",
+            r"deixar|mantenha|manter|registre|registrar|exporte|exportar)\b",
             name,
             flags=re.IGNORECASE,
         ):
