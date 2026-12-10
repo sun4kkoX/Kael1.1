@@ -355,6 +355,11 @@ Crie uma planilha chamada **Teste de Vendas**, com exatamente estas colunas:
 - Quantidade: 3
 - Valor Unitário: R$ 18,00
 - Data da Venda: 09/12/2026
+
+Regras:
+- Utilize somente os dados fornecidos.
+- Não invente registros adicionais.
+- Preserve os valores e as datas exatamente como informados.
 """
 
         result = create_spreadsheet_plan(instruction)
