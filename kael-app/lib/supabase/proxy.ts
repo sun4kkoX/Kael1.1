@@ -22,9 +22,14 @@ export async function updateSession(request: NextRequest) {
     pathname === "/admin" ||
     pathname.startsWith("/admin/");
 
-  // Visual workspace pages are available in preview mode without a login screen.
-  // APIs and administrator pages keep their own authentication and authorization gates.
+  // Visual workspace pages remain public. Public auth callbacks also bypass
+  // the session lookup so the login route can report configuration failures
+  // itself instead of being blocked by a duplicate Supabase client request.
   if (!isApiRoute && !isAdminPage) {
+    return NextResponse.next({ request });
+  }
+
+  if (isPublicPath(pathname) && !isAdminPage) {
     return NextResponse.next({ request });
   }
 
