@@ -1265,14 +1265,18 @@
   .kw-backdrop { filter: none; }
   .kw-leaf {
     animation: none !important;
-    filter: blur(8px);
-    opacity: .16;
+    filter: blur(6px);
+    opacity: .14;
   }
   .kw-leaf-three, .kw-leaf-four, .kw-leaf-five { display: none; }
-  .kw-background-glow { animation: none !important; filter: blur(26px); }
-  .kw-app-frame, .kw-sidebar, .kw-topbar, .glass-card, .kw-mobile-nav {
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+  .kw-background-glow { animation: none !important; filter: blur(20px); }
+  .kw-app-frame, .kw-sidebar {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .kw-topbar, .glass-card, .kw-mobile-nav {
+    backdrop-filter: blur(7px);
+    -webkit-backdrop-filter: blur(7px);
   }
   .kw-mobile-scrim { backdrop-filter: none; -webkit-backdrop-filter: none; }
   .kw-week-day:active, .kw-month-day:active,
