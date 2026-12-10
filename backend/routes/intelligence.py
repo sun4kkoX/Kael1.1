@@ -7,13 +7,15 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from auth import bearer, require_authenticated_user
 from archive_service import ArchiveError, find_imported_document, save_analysis
-from business_intelligence_service import build_time_intelligence, build_pareto, build_ranking
-from spreadsheet_service import MAX_FILE_SIZE, read_spreadsheet_for_analysis
 from business_intelligence_service import (
     build_financial_model,
+    build_pareto,
+    build_ranking,
+    build_time_intelligence,
     generate_dax_measures,
     generate_excel_formula,
 )
+from spreadsheet_service import MAX_FILE_SIZE, read_spreadsheet_for_analysis
 
 
 router = APIRouter(
