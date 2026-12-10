@@ -314,6 +314,18 @@ class GeminiStructuredOutputTests(unittest.TestCase):
                     assert_no_large_provider_constraints(nested)
 
         assert_no_large_provider_constraints(schema)
+        self.assertEqual(
+            schema["properties"]["status"]["enum"],
+            ["ready", "needs_clarification"],
+        )
+        data_type_schema = (
+            schema["properties"]["sheets"]["items"]["properties"]["columns"]
+            ["items"]["properties"]["data_type"]
+        )
+        self.assertEqual(
+            data_type_schema["enum"],
+            ["text", "number", "date", "currency", "percentage", "formula"],
+        )
 
     def test_gemini_output_still_rejects_an_invented_column(self):
         from types import SimpleNamespace
