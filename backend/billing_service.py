@@ -201,6 +201,7 @@ def create_recurring_checkout(account_id: str, plan_key: str) -> dict:
     except (ValueError, TypeError, AttributeError):
         raise BillingServiceError(401, "Sessão inválida.")
 
+    app_url = _public_app_url()
     plan = _get_plan_details(plan_key)
     session_id = _supabase_rpc(
         "create_kael_asaas_checkout_session",
@@ -211,7 +212,6 @@ def create_recurring_checkout(account_id: str, plan_key: str) -> dict:
     except (ValueError, TypeError, AttributeError):
         raise BillingServiceError(502, "Não foi possível abrir a sessão de cobrança da KAEL.")
 
-    app_url = _public_app_url()
     local_now = datetime.now(ZoneInfo("America/Sao_Paulo"))
     first_charge = (local_now + timedelta(days=1)).replace(
         hour=10, minute=0, second=0, microsecond=0
