@@ -1,15 +1,16 @@
 from decimal import Decimal
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from auth import require_authenticated_user
+from auth import bearer, require_authenticated_user
+from archive_service import ArchiveError, find_imported_document, save_analysis
+from business_intelligence_service import build_time_intelligence, build_pareto, build_ranking
+from spreadsheet_service import MAX_FILE_SIZE, read_spreadsheet_for_analysis
 from business_intelligence_service import (
     build_financial_model,
-    build_pareto,
-    build_ranking,
-    build_time_intelligence,
     generate_dax_measures,
     generate_excel_formula,
 )
@@ -222,3 +223,142 @@ def excel_formula(
         payload.sequence_start,
         payload.sequence_step,
     )
+
+
+def _require_access_token(
+    credentials: HTTPAuthorizationCredentials | None,
+) -> str:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=401,
+            detail="Autenticação necessária.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return credentials.credentials
+
+
+@router.post(
+    "/file/analyze",
+    summary="Analisar arquivo importado",
+    description=(
+        "Executa análises de inteligência empresarial em uma aba de um XLSX/CSV "
+        "já arquivado pela conta autenticada. Os dados originais não são alterados."
+    ),
+)
+async def analyze_imported_file(
+    file: UploadFile = File(...),
+    analysis_type: Literal["time", "pareto", "ranking"] = Form(...),
+    sheet_name: str = Form(..., min_length=1, max_length=120),
+    date_column: str | None = Form(default=None, max_length=120),
+    value_column: str | None = Form(default=None, max_length=120),
+    category_column: str | None = Form(default=None, max_length=120),
+    ranking_limit: int = Form(default=10, ge=1, le=100),
+    ranking_direction: Literal["asc", "desc"] = Form(default="desc"),
+    organization_id: str | None = Form(default=None, max_length=64),
+    current_user: dict = Depends(require_authenticated_user),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+):
+    try:
+        access_token = _require_access_token(credentials)
+        if not file.filename:
+            raise HTTPException(status_code=400, detail="Selecione um arquivo.")
+
+        filename = file.filename
+        content = await file.read(MAX_FILE_SIZE + 1)
+        if not content:
+            raise HTTPException(status_code=400, detail="O arquivo está vazio.")
+        if len(content) > MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="O arquivo ultrapassa o limite de 10 MB.",
+            )
+
+        document, resolved_org = find_imported_document(
+            filename,
+            content,
+            current_user["id"],
+            access_token,
+            organization_id,
+        )
+        spreadsheet = read_spreadsheet_for_analysis(filename, content)
+        sheet = next(
+            (item for item in spreadsheet["sheets"] if item["name"] == sheet_name),
+            None,
+        )
+        if sheet is None:
+            raise HTTPException(
+                status_code=422,
+                detail="A aba selecionada não existe no arquivo importado.",
+            )
+
+        if analysis_type == "time":
+            if not date_column or not value_column:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Selecione a coluna de data e a coluna numérica.",
+                )
+            result = build_time_intelligence(
+                sheet["columns"],
+                sheet["rows"],
+                date_column,
+                value_column,
+            )
+        elif analysis_type == "pareto":
+            if not category_column or not value_column:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Selecione a coluna de categoria e a coluna numérica.",
+                )
+            result = build_pareto(
+                sheet["columns"],
+                sheet["rows"],
+                category_column,
+                value_column,
+            )
+        else:
+            if not category_column or not value_column:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Selecione a coluna de categoria e a coluna numérica.",
+                )
+            result = build_ranking(
+                sheet["columns"],
+                sheet["rows"],
+                category_column,
+                value_column,
+                ranking_limit,
+                ranking_direction,
+            )
+
+        saved_result = {
+            "engine": "kael_business_intelligence_v1",
+            "analysis_type": analysis_type,
+            "filename": spreadsheet["filename"],
+            "sheet_name": sheet["name"],
+            "row_count": sheet["row_count"],
+            "columns": sheet["columns"],
+            "result": result,
+        }
+        saved_analysis = save_analysis(
+            document["id"],
+            resolved_org,
+            current_user["id"],
+            saved_result,
+            access_token,
+        )
+        return {
+            **saved_result,
+            "document_id": document["id"],
+            "analysis_id": saved_analysis["id"],
+            "analysis_saved": True,
+        }
+
+    except ArchiveError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail=error.detail,
+        ) from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    finally:
+        await file.close()
