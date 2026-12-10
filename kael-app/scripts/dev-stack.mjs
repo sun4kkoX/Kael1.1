@@ -243,63 +243,115 @@ function monitorHealth(state) {
   }, 10000);
 }
 
+
+function monitorPreviouslyRunning(config, port) {
+  const watcher = { failures: 0, checking: false, timer: null };
+
+  watcher.timer = setInterval(async () => {
+    if (stopping || watcher.checking) return;
+    watcher.checking = true;
+
+    try {
+      if (await config.probe()) {
+        watcher.failures = 0;
+        return;
+      }
+
+      watcher.failures += 1;
+      if (watcher.failures < 3) return;
+
+      if (await portIsOpen(port)) {
+        if (watcher.failures === 3) {
+          console.warn(
+            "[" + config.name + "] não responde, mas a porta " + port +
+            " continua ocupada. Não vou encerrar um processo desconhecido.",
+          );
+        }
+        return;
+      }
+
+      clearInterval(watcher.timer);
+      console.warn(
+        "[" + config.name + "] parou. Iniciando recuperação automática.",
+      );
+
+      const recovered = createService(config);
+      await waitUntilHealthy(recovered, config.timeoutMs);
+      monitorHealth(recovered);
+    } catch (error) {
+      console.error(
+        "[" + config.name + "] falha na recuperação: " +
+        (error instanceof Error ? error.message : String(error)),
+      );
+      stopAll(1);
+    } finally {
+      watcher.checking = false;
+    }
+  }, 10000);
+}
+
+async function ensureService(config, port) {
+  if (await config.probe()) {
+    console.log(
+      "[" + config.name + "] já está respondendo na porta " +
+      port + "; vou monitorá-lo sem encerrar seu processo.",
+    );
+    monitorPreviouslyRunning(config, port);
+    return;
+  }
+
+  if (await portIsOpen(port)) {
+    throw new Error(
+      "A porta " + port + " está ocupada, mas " + config.name +
+      " não respondeu ao teste de saúde. Não vou encerrar esse processo.",
+    );
+  }
+
+  const service = createService(config);
+  await waitUntilHealthy(service, config.timeoutMs);
+  monitorHealth(service);
+  console.log(
+    "[" + config.name + "] saudável na porta " + port + ".",
+  );
+}
+
 async function main() {
   console.log("KAEL 1.1 — inicialização e supervisão local");
   ensureDependencies();
 
-  if (await backendHealthy()) {
-    console.log("[backend] já está saudável na porta 8000; vou reutilizá-lo.");
-  } else {
-    if (await portIsOpen(8000)) {
-      throw new Error(
-        "A porta 8000 está ocupada, mas /health não confirmou a KAEL. " +
-        "Não vou encerrar esse processo automaticamente.",
-      );
-    }
+  await ensureService({
+    name: "backend",
+    command: python,
+    args: [
+      "-m", "uvicorn", "main:app",
+      "--host", "0.0.0.0",
+      "--port", "8000",
+      "--reload",
+    ],
+    cwd: backendDir,
+    probe: backendHealthy,
+    timeoutMs: 60000,
+  }, 8000);
 
-    const backend = createService({
-      name: "backend",
-      command: python,
-      args: [
-        "-m", "uvicorn", "main:app",
-        "--host", "0.0.0.0",
-        "--port", "8000",
-        "--reload",
-      ],
-      cwd: backendDir,
-      probe: backendHealthy,
-    });
-    await waitUntilHealthy(backend, 60000);
-    monitorHealth(backend);
-    console.log("[backend] saudável em http://127.0.0.1:8000/health");
-  }
-
-  if (await frontendResponding()) {
-    console.log("[frontend] já responde na porta 3000; vou reutilizá-lo.");
-  } else {
-    if (await portIsOpen(3000)) {
-      throw new Error(
-        "A porta 3000 está ocupada, mas o frontend não respondeu. " +
-        "Não vou encerrar esse processo automaticamente.",
-      );
-    }
-
-    const frontend = createService({
-      name: "frontend",
-      command: "npm",
-      args: ["run", "dev", "--", "--hostname", "0.0.0.0"],
-      cwd: appDir,
-      probe: frontendResponding,
-    });
-    await waitUntilHealthy(frontend, 120000);
-    monitorHealth(frontend);
-    console.log("[frontend] respondendo em http://127.0.0.1:3000/login");
-  }
+  await ensureService({
+    name: "frontend",
+    command: process.execPath,
+    args: [
+      resolve(appDir, "node_modules/next/dist/bin/next"),
+      "dev",
+      "--hostname",
+      "0.0.0.0",
+    ],
+    cwd: appDir,
+    probe: frontendResponding,
+    timeoutMs: 120000,
+  }, 3000);
 
   console.log(
-    "\nKAEL pronta. Mantenha este terminal aberto. " +
-    "Os serviços iniciados por este comando serão monitorados e reiniciados " +
-    "se o processo cair. Use Ctrl+C para encerrar os dois.",
+    "\nKAEL pronta. Este supervisor monitora as portas 3000 e 8000 e tenta " +
+    "recuperar automaticamente os serviços quando os processos param. " +
+    "Deixe este terminal aberto. Para encerrar, use o botão de encerrar " +
+    "terminal do Codespaces.",
   );
 }
 
