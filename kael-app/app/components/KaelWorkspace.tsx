@@ -227,10 +227,10 @@ function PageMotion({
   return (
     <motion.div
       className="kw-page-motion"
-      initial={reduceMotion ? false : { opacity: 0, y: 16, filter: "blur(8px)" }}
-      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-      exit={reduceMotion ? undefined : { opacity: 0, y: -8, filter: "blur(5px)" }}
-      transition={{ duration: reduceMotion ? 0 : 0.42, ease: [0.22, 1, 0.36, 1] }}
+      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+      transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
     >
       {children}
     </motion.div>
@@ -320,9 +320,9 @@ function DashboardModule({
 
       <div className="kw-dashboard-top">
         <motion.section className="kw-welcome glass-card"
-          initial={{ opacity: 0, y: 18, filter: "blur(8px)" }}
-          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}>
           <div className="kw-welcome-copy">
             <div className="kw-eyebrow kw-eyebrow-light"><span /> KAEL WORKSPACE</div>
             <h2>Informação organizada.<br /><em>Decisões mais claras.</em></h2>
@@ -337,8 +337,8 @@ function DashboardModule({
         </motion.section>
 
         <motion.section className="glass-card kw-panel kw-mini-calendar kw-top-calendar"
-          initial={{ opacity: 0, y: 18, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-          transition={{ delay: 0.12, duration: 0.5 }} whileHover={reduceMotion ? undefined : { y: -4, transition: { duration: 0.2 } }} whileTap={reduceMotion ? undefined : { scale: 0.985, transition: { duration: 0.12 } }}>
+          initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.04, duration: 0.26 }} whileHover={reduceMotion ? undefined : { y: -4, transition: { duration: 0.2 } }} whileTap={reduceMotion ? undefined : { scale: 0.985, transition: { duration: 0.12 } }}>
           <div className="kw-panel-heading">
             <div><span className="kw-kicker">AGENDA</span><h2>Esta semana</h2><p>{todayLabel}</p></div>
             <button className="kw-icon-button" type="button" onClick={() => onNavigate("calendar")} aria-label="Abrir calendário"><ArrowRight size={17} /></button>
@@ -366,8 +366,8 @@ function DashboardModule({
         ].map((item, index) => {
           const Icon = item.icon;
           return <motion.article className="kw-stat glass-card" key={item.label}
-            initial={{ opacity: 0, y: 18, filter: "blur(7px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            transition={{ delay: 0.2 + 0.08 * index, duration: 0.45 }} whileHover={reduceMotion ? undefined : { y: -5, transition: { duration: 0.2 } }} whileTap={reduceMotion ? undefined : { scale: 0.985, transition: { duration: 0.12 } }}>
+            initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.06 + 0.04 * index, duration: 0.24 }} whileHover={reduceMotion ? undefined : { y: -5, transition: { duration: 0.2 } }} whileTap={reduceMotion ? undefined : { scale: 0.985, transition: { duration: 0.12 } }}>
             <div className="kw-stat-top"><span>{item.label}</span><i><Icon size={17} /></i></div>
             <strong>{item.value}</strong><small>{item.note}</small>
           </motion.article>;
