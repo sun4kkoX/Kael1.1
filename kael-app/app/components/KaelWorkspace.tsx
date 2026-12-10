@@ -570,24 +570,228 @@ function NotificationsModule({
   );
 }
 
+type ResultsDocument = {
+  id: string;
+  original_filename: string;
+  created_at: string;
+  file_format: string;
+};
+
+type ResultsNumericMetric = {
+  column: string;
+  unit: string;
+  sum: number | null;
+  average: number;
+  median: number;
+  minimum: number;
+  maximum: number;
+};
+
+type ResultsChart = {
+  title: string;
+  total_records: number;
+  data: Array<{ category: string; count: number }>;
+};
+
+type ResultsSheet = {
+  name: string;
+  row_count?: number;
+  insights?: {
+    headline?: string;
+    findings?: Array<{ title: string; description: string }>;
+    limitations?: string[];
+  };
+  dashboard?: {
+    kpis?: {
+      total_records: number;
+      total_columns: number;
+      missing_cells: number;
+      completeness_percent: number | null;
+      duplicate_rows: number;
+    };
+    numeric_metrics?: ResultsNumericMetric[];
+    charts?: ResultsChart[];
+    limitations?: string[];
+  };
+};
+
+type SavedResults = {
+  filename?: string;
+  sheets: ResultsSheet[];
+};
+
+type LoadedResults = {
+  documentId: string;
+  filename: string;
+  analyzedAt: string;
+  result: SavedResults;
+};
+
+function formatResultsMetric(value: number | null | undefined, unit = "number") {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  if (["BRL", "USD", "EUR"].includes(unit)) {
+    return new Intl.NumberFormat("pt-BR", {
+      style: "currency",
+      currency: unit,
+      maximumFractionDigits: 2,
+    }).format(value);
+  }
+  if (unit === "percent") return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value) + "%";
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value);
+}
+
+function formatResultsDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Data indisponível";
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
 function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: ModuleId) => void; reduceMotion: boolean }) {
-  const indicators = [
-    { label: "Fontes analisadas", icon: Database },
-    { label: "Relatórios gerados", icon: FileText },
-    { label: "Indicadores calculados", icon: BarChart3 },
-  ];
+  const [results, setResults] = useState<LoadedResults[]>([]);
+  const [selectedDocumentId, setSelectedDocumentId] = useState("");
+  const [totalFiles, setTotalFiles] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadSavedResults() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const listResponse = await fetch("/api/kael/documents?limit=24&offset=0", {
+          method: "GET",
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const listPayload = await listResponse.json().catch(() => null) as {
+          detail?: string;
+          documents?: ResultsDocument[];
+        } | null;
+
+        if (!listResponse.ok) {
+          if (listResponse.status === 401) window.dispatchEvent(new Event("kael-auth-required"));
+          throw new Error(listPayload?.detail || "Não foi possível carregar os arquivos da biblioteca.");
+        }
+
+        const documents = Array.isArray(listPayload?.documents) ? listPayload.documents : [];
+        setTotalFiles(documents.length);
+
+        const loaded = await Promise.all(
+          documents.map(async (document) => {
+            const detailResponse = await fetch(
+              "/api/kael/documents/" + encodeURIComponent(document.id),
+              {
+                method: "GET",
+                credentials: "same-origin",
+                cache: "no-store",
+                signal: controller.signal,
+              },
+            );
+
+            if (detailResponse.status === 401) {
+              window.dispatchEvent(new Event("kael-auth-required"));
+              throw new Error("Sua sessão precisa ser renovada para consultar os resultados.");
+            }
+            if (!detailResponse.ok) return null;
+
+            const detail = await detailResponse.json().catch(() => null) as {
+              analyses?: Array<{
+                created_at: string;
+                result?: SavedResults;
+              }>;
+            } | null;
+            const latestAnalysis = detail?.analyses?.[0];
+            const analysisResult = latestAnalysis?.result;
+
+            if (!analysisResult || !Array.isArray(analysisResult.sheets) || !analysisResult.sheets.length) {
+              return null;
+            }
+
+            return {
+              documentId: document.id,
+              filename: document.original_filename,
+              analyzedAt: latestAnalysis.created_at,
+              result: analysisResult,
+            } satisfies LoadedResults;
+          }),
+        );
+
+        if (controller.signal.aborted) return;
+        const availableResults = loaded.filter((item): item is LoadedResults => item !== null);
+        setResults(availableResults);
+        setSelectedDocumentId((currentId) =>
+          availableResults.some((item) => item.documentId === currentId)
+            ? currentId
+            : availableResults[0]?.documentId ?? "",
+        );
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        setError(cause instanceof Error ? cause.message : "Não foi possível carregar os resultados salvos.");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+
+    const scheduledLoad = window.setTimeout(() => {
+      void loadSavedResults();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(scheduledLoad);
+      controller.abort();
+    };
+  }, [reloadKey]);
+
+  const selectedResult = results.find((item) => item.documentId === selectedDocumentId) ?? results[0] ?? null;
+  const totalSheets = results.reduce((count, item) => count + item.result.sheets.length, 0);
+  const totalIndicators = results.reduce(
+    (count, item) => count + item.result.sheets.reduce(
+      (sheetCount, sheet) => sheetCount + (sheet.dashboard?.numeric_metrics?.length ?? 0),
+      0,
+    ),
+    0,
+  );
+  const totalRecords = results.reduce(
+    (count, item) => count + item.result.sheets.reduce(
+      (sheetCount, sheet) => sheetCount + (sheet.dashboard?.kpis?.total_records ?? sheet.row_count ?? 0),
+      0,
+    ),
+    0,
+  );
 
   return (
     <div className="kw-module">
       <ModuleHeading
         eyebrow="ANÁLISES E DESEMPENHO"
         title={<>Resultados com <em>contexto.</em></>}
-        description="Transforme fontes verificadas em relatórios, tendências e indicadores que podem ser rastreados até sua origem."
-        action={<button className="kw-button kw-button-accent" type="button" onClick={() => onNavigate("sheets")}><Plus size={16} /> Adicionar dados</button>}
+        description="Indicadores e gráficos calculados a partir das análises salvas das suas planilhas."
+        action={
+          <div className="kw-results-heading-actions">
+            <button className="kw-button kw-button-outline" type="button" onClick={() => setReloadKey((value) => value + 1)} disabled={loading}>
+              {loading ? "Atualizando..." : "Atualizar resultados"}
+            </button>
+            <button className="kw-button kw-button-accent" type="button" onClick={() => onNavigate("sheets")}><Plus size={16} /> Adicionar dados</button>
+          </div>
+        }
       />
 
       <div className="kw-result-metrics">
-        {indicators.map(({ label, icon: Icon }, index) => (
+        {[
+          { label: "Fontes analisadas", value: results.length, icon: Database },
+          { label: "Abas em relatórios", value: totalSheets, icon: FileText },
+          { label: "Indicadores numéricos", value: totalIndicators, icon: BarChart3 },
+        ].map(({ label, value, icon: Icon }, index) => (
           <motion.article
             className="kw-result-metric glass-card"
             key={label}
@@ -598,46 +802,173 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
             whileTap={reduceMotion ? undefined : { scale: 0.985, transition: { duration: 0.12 } }}
           >
             <span className="kw-result-metric-icon"><Icon size={17} /></span>
-            <div><strong>—</strong><small>{label}</small></div>
-            <span className="kw-result-awaiting">Aguardando dados</span>
+            <div><strong>{loading ? "…" : value.toLocaleString("pt-BR")}</strong><small>{label}</small></div>
           </motion.article>
         ))}
       </div>
 
-      <div className="kw-results-layout">
-        <section className="glass-card kw-results-chart">
-          <div className="kw-panel-heading">
-            <div><span className="kw-kicker">VISÃO ANALÍTICA</span><h2>Evolução da operação</h2><p>Visualização gerada somente após a validação das fontes.</p></div>
-            <span className="kw-result-status"><i /> Sem dados</span>
-          </div>
-          <div className="kw-chart-placeholder" aria-label="Área reservada para o gráfico de resultados">
-            <div className="kw-chart-y-labels"><span>—</span><span>—</span><span>—</span><span>—</span></div>
-            <div className="kw-chart-grid">
-              <i /><i /><i /><i />
-              <svg viewBox="0 0 720 220" preserveAspectRatio="none" aria-hidden="true">
-                <path d="M0 170 C90 170 95 130 180 130 S270 165 360 105 S455 130 540 72 S640 90 720 36" />
-              </svg>
-              <div className="kw-chart-empty-message"><span><BarChart3 size={20} /></span><strong>Seu gráfico começa com dados confiáveis</strong><small>Não há pontos suficientes para montar uma visualização.</small></div>
-            </div>
-            <div className="kw-chart-x-labels"><span>Início do período</span><span>Fim do período</span></div>
-          </div>
-          <div className="kw-chart-foot"><span><i /> Dados verificados</span><span>Sem séries disponíveis</span></div>
+      {error && (
+        <section className="kw-results-feedback is-error" role="alert">
+          <strong>Não foi possível carregar os resultados.</strong>
+          <p>{error}</p>
+          <button className="kw-button kw-button-outline" type="button" onClick={() => setReloadKey((value) => value + 1)}>Tentar novamente</button>
         </section>
+      )}
 
-        <aside className="glass-card kw-results-next">
-          <span className="kw-kicker">PRÓXIMO PASSO</span>
-          <div className="kw-results-next-icon"><Sparkles size={21} /></div>
-          <h2>Comece por uma fonte.</h2>
-          <p>Importe uma planilha. A KAEL poderá identificar a estrutura, validar os campos e preparar análises sem completar lacunas por conta própria.</p>
+      {loading && (
+        <section className="kw-results-feedback" role="status">
+          <span className="kw-kicker">HISTÓRICO DE ANÁLISES</span>
+          <strong>Carregando resultados salvos…</strong>
+          <p>A KAEL está consultando os relatórios da sua organização.</p>
+        </section>
+      )}
+
+      {!loading && !error && !selectedResult && (
+        <section className="glass-card kw-results-empty">
+          <span className="kw-results-next-icon"><BarChart3 size={21} /></span>
+          <span className="kw-kicker">SEM ANÁLISES SALVAS</span>
+          <h2>Seus gráficos aparecem depois da análise dos dados.</h2>
+          <p>
+            {totalFiles > 0
+              ? "Há arquivos na biblioteca, mas nenhum deles possui uma análise salva. Abra um arquivo em Planilhas e clique em Analisar."
+              : "Ainda não há arquivos importados e analisados. Exporte sua planilha em Excel, importe o arquivo em Planilhas e depois clique em Analisar."}
+          </p>
           <ol className="kw-result-steps">
-            <li><span>01</span><div><strong>Importar</strong><small>Selecione um arquivo existente.</small></div></li>
-            <li><span>02</span><div><strong>Validar</strong><small>Confira colunas e valores de origem.</small></div></li>
-            <li><span>03</span><div><strong>Analisar</strong><small>Gere resultados rastreáveis.</small></div></li>
+            <li><span>01</span><div><strong>Importar</strong><small>Envie o arquivo Excel ou CSV.</small></div></li>
+            <li><span>02</span><div><strong>Validar</strong><small>Confira a estrutura e os dados da origem.</small></div></li>
+            <li><span>03</span><div><strong>Analisar</strong><small>Salve a análise para disponibilizar os gráficos aqui.</small></div></li>
           </ol>
           <button className="kw-button kw-button-accent" type="button" onClick={() => onNavigate("sheets")}>Ir para planilhas <ArrowRight size={15} /></button>
-        </aside>
-      </div>
-      <p className="kw-data-note"><ShieldCheck size={14} /> Os espaços vazios são intencionais: nenhum número, tendência ou resultado foi simulado.</p>
+        </section>
+      )}
+
+      {!loading && !error && selectedResult && (
+        <>
+          <section className="glass-card kw-results-source">
+            <div>
+              <span className="kw-kicker">FONTE SELECIONADA</span>
+              <h2>{selectedResult.filename}</h2>
+              <p>Análise salva em {formatResultsDate(selectedResult.analyzedAt)}</p>
+            </div>
+            <label>
+              <span>Relatório</span>
+              <select
+                value={selectedResult.documentId}
+                onChange={(event) => setSelectedDocumentId(event.target.value)}
+                aria-label="Selecionar relatório analisado"
+              >
+                {results.map((item) => (
+                  <option key={item.documentId} value={item.documentId}>{item.filename}</option>
+                ))}
+              </select>
+            </label>
+          </section>
+
+          {selectedResult.result.sheets.map((sheet, sheetIndex) => {
+            const kpis = sheet.dashboard?.kpis;
+            const charts = sheet.dashboard?.charts ?? [];
+            const numericMetrics = sheet.dashboard?.numeric_metrics ?? [];
+
+            return (
+              <section className="kw-results-sheet" key={sheet.name + ":" + sheetIndex}>
+                <div className="kw-results-sheet-heading">
+                  <div>
+                    <span className="kw-kicker">ABA ANALISADA</span>
+                    <h2>{sheet.name}</h2>
+                    {sheet.insights?.headline && <p>{sheet.insights.headline}</p>}
+                  </div>
+                  <span className="kw-results-sheet-records">
+                    {(kpis?.total_records ?? sheet.row_count ?? 0).toLocaleString("pt-BR")} registros
+                  </span>
+                </div>
+
+                {kpis && (
+                  <div className="kw-results-kpis">
+                    <article><span>Completude</span><strong>{kpis.completeness_percent === null ? "—" : formatResultsMetric(kpis.completeness_percent, "percent")}</strong></article>
+                    <article><span>Células vazias</span><strong>{kpis.missing_cells.toLocaleString("pt-BR")}</strong></article>
+                    <article><span>Linhas repetidas</span><strong>{kpis.duplicate_rows.toLocaleString("pt-BR")}</strong></article>
+                    <article><span>Colunas</span><strong>{kpis.total_columns.toLocaleString("pt-BR")}</strong></article>
+                  </div>
+                )}
+
+                {charts.length > 0 ? (
+                  <div className="kw-results-chart-grid">
+                    {charts.map((chart, chartIndex) => {
+                      const maximum = Math.max(1, ...chart.data.map((item) => item.count));
+                      return (
+                        <article className="glass-card kw-results-data-chart" key={chart.title + ":" + chartIndex}>
+                          <span className="kw-kicker">DISTRIBUIÇÃO DE REGISTROS</span>
+                          <h3>{chart.title}</h3>
+                          <p>{chart.total_records.toLocaleString("pt-BR")} registros considerados</p>
+                          <div className="kw-results-bars">
+                            {chart.data.map((item) => (
+                              <div className="kw-results-bar-row" key={item.category}>
+                                <span title={item.category}>{item.category}</span>
+                                <div className="kw-results-bar-track">
+                                  <i style={{ width: (item.count / maximum) * 100 + "%" }} />
+                                </div>
+                                <strong>{item.count.toLocaleString("pt-BR")}</strong>
+                              </div>
+                            ))}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="kw-results-feedback">
+                    <strong>Esta aba não gerou gráfico categórico.</strong>
+                    <p>A análise encontrou {numericMetrics.length.toLocaleString("pt-BR")} indicadores numéricos. Não foi criada uma tendência temporal sem dados adequados.</p>
+                  </div>
+                )}
+
+                {numericMetrics.length > 0 && (
+                  <section className="kw-results-numeric">
+                    <div className="kw-results-section-heading">
+                      <span className="kw-kicker">CÁLCULOS DA FONTE</span>
+                      <h3>Indicadores numéricos</h3>
+                    </div>
+                    <div className="kw-results-numeric-grid">
+                      {numericMetrics.map((metric) => (
+                        <article className="glass-card kw-results-numeric-card" key={metric.column}>
+                          <strong>{metric.column}</strong>
+                          <div><span>Soma</span><b>{formatResultsMetric(metric.sum, metric.unit)}</b></div>
+                          <div><span>Média</span><b>{formatResultsMetric(metric.average, metric.unit)}</b></div>
+                          <div><span>Mediana</span><b>{formatResultsMetric(metric.median, metric.unit)}</b></div>
+                          <div><span>Mínimo / Máximo</span><b>{formatResultsMetric(metric.minimum, metric.unit)} / {formatResultsMetric(metric.maximum, metric.unit)}</b></div>
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {sheet.insights?.findings && sheet.insights.findings.length > 0 && (
+                  <section className="kw-results-insights">
+                    <span className="kw-kicker">CONTEXTO DA ANÁLISE</span>
+                    {sheet.insights.findings.map((finding, findingIndex) => (
+                      <article key={finding.title + ":" + findingIndex}>
+                        <strong>{finding.title}</strong>
+                        <p>{finding.description}</p>
+                      </article>
+                    ))}
+                  </section>
+                )}
+
+                {(sheet.dashboard?.limitations ?? sheet.insights?.limitations ?? []).length > 0 && (
+                  <p className="kw-data-note">
+                    <ShieldCheck size={14} />
+                    {(sheet.dashboard?.limitations ?? sheet.insights?.limitations ?? []).join(" ")}
+                  </p>
+                )}
+              </section>
+            );
+          })}
+        </>
+      )}
+
+      {!loading && !error && selectedResult && (
+        <p className="kw-data-note"><ShieldCheck size={14} /> {totalRecords.toLocaleString("pt-BR")} registros somados entre as fontes exibidas. Os gráficos e indicadores vêm das análises arquivadas.</p>
+      )}
     </div>
   );
 }
