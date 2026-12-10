@@ -49,6 +49,7 @@ export default function DocumentCreator() {
   const [notice, setNotice] = useState(
     "Descreva o documento que deseja montar.",
   );
+  const [isGenerating, setIsGenerating] = useState(false);
 
   const activeSheet = sheets.find((sheet) => sheet.id === activeId) ?? sheets[0];
 
@@ -81,7 +82,8 @@ export default function DocumentCreator() {
     return;
   }
 
-  setNotice("A KAEL está interpretando seu pedido com inteligência artificial...");
+  setIsGenerating(true);
+  setNotice("A KAEL está interpretando seu pedido...");
 
   try {
     const response = await fetch("/api/kael/spreadsheets/plan", {
@@ -179,6 +181,8 @@ export default function DocumentCreator() {
       : "Erro desconhecido.";
 
     setNotice(`Não foi possível gerar a planilha: ${message}`);
+  } finally {
+    setIsGenerating(false);
   }
 }
 
@@ -362,8 +366,8 @@ export default function DocumentCreator() {
         />
         <div className="dcPromptFooter">
           <span>Os nomes informados serão usados. Nenhum valor será inventado.</span>
-          <button type="button" onClick={generatePreview}>
-            <Sparkles size={16} /> Gerar prévia
+          <button type="button" onClick={generatePreview} disabled={isGenerating} aria-busy={isGenerating}>
+            <Sparkles size={16} /> {isGenerating ? "Interpretando..." : "Gerar prévia"}
           </button>
         </div>
       </article>
