@@ -270,6 +270,33 @@ class GeminiFastPathTests(unittest.TestCase):
         side_effect=AssertionError("Gemini must not be called for explicit blank layouts"),
     )
     @patch("gemini_service.KAEL_AI_MODE", "gemini")
+    def test_natural_language_registrar_list_uses_fast_path(self, client_mock):
+        result = create_spreadsheet_plan(
+            "Preciso de uma planilha para acompanhar pedidos de uma loja. "
+            "Quero registrar Cliente, Produto, Quantidade, Valor unitário, "
+            "Total e Data do pedido. Deixe todas as células vazias."
+        )
+
+        self.assertEqual(result.status, "ready")
+        self.assertEqual(
+            [column.name for column in result.sheets[0].columns],
+            [
+                "Cliente",
+                "Produto",
+                "Quantidade",
+                "Valor unitário",
+                "Total",
+                "Data do pedido",
+            ],
+        )
+        self.assertEqual(result.sheets[0].rows, [])
+        client_mock.assert_not_called()
+
+    @patch(
+        "gemini_service.get_client",
+        side_effect=AssertionError("Gemini must not be called for explicit blank layouts"),
+    )
+    @patch("gemini_service.KAEL_AI_MODE", "gemini")
     def test_explicit_columns_and_blank_cells_use_fast_path(self, client_mock):
         result = create_spreadsheet_plan(
             "Crie uma planilha com as colunas Cliente, Produto e Data do pedido. "
