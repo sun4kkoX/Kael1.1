@@ -34,3 +34,14 @@ KAEL_ENABLE_FREE_DEVELOPMENT_ORG = (
     .lower()
     in {"1", "true", "yes", "on"}
 )
+
+
+# Asaas billing. Sandbox is the safe default; Production must be selected explicitly.
+ASAAS_API_KEY = os.getenv("ASAAS_API_KEY", "").strip()
+ASAAS_API_BASE_URL = os.getenv(
+    "ASAAS_API_BASE_URL",
+    "https://api-sandbox.asaas.com/v3",
+).strip().rstrip("/")
+ASAAS_WEBHOOK_AUTH_TOKEN = os.getenv("ASAAS_WEBHOOK_AUTH_TOKEN", "").strip()
+ASAAS_WEBHOOK_URL = os.getenv("ASAAS_WEBHOOK_URL", "").strip()
+KAEL_PUBLIC_APP_URL = os.getenv("KAEL_PUBLIC_APP_URL", "").strip()
