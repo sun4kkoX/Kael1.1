@@ -1401,3 +1401,13 @@ button:active:not(:disabled) {
   .kw-results-empty { padding: 19px; }
   .kw-results-empty h2 { font-size: 18px; }
 }
+
+.kw-results-kpis .kw-results-kpi-text { font-size: 11px; line-height: 1.35; }
+.kw-results-bi-chart { width: 100%; }
+.kw-results-bi-total { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 15px 18px; border: 1px solid rgba(143,227,200,.2); border-radius: 15px; background: rgba(67,150,105,.08); }
+.kw-results-bi-total span { color: #9bb7a6; font-size: 10px; }
+.kw-results-bi-total strong { color: #eaf8ee; font: 600 17px/1.2 "Manrope",sans-serif; text-align: right; }
+@media (max-width: 760px) {
+  .kw-results-bi-total { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .kw-results-bi-total strong { font-size: 15px; text-align: left; }
+}
