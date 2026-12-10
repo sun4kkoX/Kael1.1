@@ -92,13 +92,26 @@ class DaxRequest(StrictRequest):
 
 
 class ExcelFormulaRequest(StrictRequest):
-    formula_type: Literal["procx", "let_variation", "lambda_variation"]
+    formula_type: Literal[
+        "procx", "let_variation", "lambda_variation",
+        "unique", "sort", "filter", "sequence",
+    ]
     lookup_value: str | None = Field(default=None, max_length=120)
     lookup_array: str | None = Field(default=None, max_length=120)
     return_array: str | None = Field(default=None, max_length=120)
     not_found: str = Field(default="Não encontrado", max_length=100)
     current_value: str | None = Field(default=None, max_length=120)
     previous_value: str | None = Field(default=None, max_length=120)
+    array_reference: str | None = Field(default=None, max_length=120)
+    include_reference: str | None = Field(default=None, max_length=120)
+    criteria_value: str | int | float | None = None
+    criteria_operator: Literal["=", "<>", ">", ">=", "<", "<="] = "="
+    sort_index: int = Field(default=1, ge=1, le=100)
+    sort_order: Literal[-1, 1] = 1
+    sequence_rows: int = Field(default=1, ge=1, le=5000)
+    sequence_columns: int = Field(default=1, ge=1, le=100)
+    sequence_start: int = Field(default=1, ge=-1000000000000, le=1000000000000)
+    sequence_step: int = Field(default=1, ge=-1000000000000, le=1000000000000)
 
 
 def _run_calculation(function, *args, **kwargs):
@@ -198,4 +211,14 @@ def excel_formula(
         payload.not_found,
         payload.current_value,
         payload.previous_value,
+        payload.array_reference,
+        payload.include_reference,
+        payload.criteria_value,
+        payload.criteria_operator,
+        payload.sort_index,
+        payload.sort_order,
+        payload.sequence_rows,
+        payload.sequence_columns,
+        payload.sequence_start,
+        payload.sequence_step,
     )
