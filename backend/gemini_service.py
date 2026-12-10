@@ -374,12 +374,12 @@ def _infer_explicit_data_type(column_name: str, value: str) -> Literal[
         return "date"
     if (
         re.search(r"\b(?:valor|preco|custo|faturamento|receita|saldo|total)\b", column)
-        or re.match(r"^(?:R\\$|US\\$|\\$|€|£)\\s*", clean_value, flags=re.IGNORECASE)
+        or re.match(r"^(?:R\$|US\$|\$|€|£)\s*", clean_value, flags=re.IGNORECASE)
     ):
         return "currency"
     if (
         re.search(r"\b(?:quantidade|qtd|unidades|estoque|numero|número)\b", column)
-        or re.fullmatch(r"[-+]?\\d+(?:[.,]\\d+)?", clean_value)
+        or re.fullmatch(r"[-+]?\d+(?:[.,]\d+)?", clean_value)
     ):
         return "number"
     return "text"
@@ -388,7 +388,7 @@ def _infer_explicit_data_type(column_name: str, value: str) -> Literal[
 def _create_explicit_records_plan(instruction: str) -> SpreadsheetPlan | None:
     """Build rows locally only when columns and every record value are explicit."""
     columns_header = re.search(
-        r"\bcolunas?\\s*:?\\s*\\r?\\n(?=\\s*(?:\\d+[.)]|[-*•]))",
+        r"\bcolunas?\s*:?\s*\r?\n(?=\s*(?:\d+[.)]|[-*•]))",
         instruction,
         flags=re.IGNORECASE,
     )
@@ -401,7 +401,7 @@ def _create_explicit_records_plan(instruction: str) -> SpreadsheetPlan | None:
             if column_names:
                 break
             continue
-        item = re.match(r"^\\s*(?:\\d+[.)]|[-*•])\\s*(.+?)\\s*$", line)
+        item = re.match(r"^\s*(?:\d+[.)]|[-*•])\s*(.+?)\s*$", line)
         if not item:
             if column_names:
                 break
@@ -426,12 +426,12 @@ def _create_explicit_records_plan(instruction: str) -> SpreadsheetPlan | None:
     labels = sorted(column_names, key=len, reverse=True)
     label_group = "|".join(re.escape(label) for label in labels)
     field_pattern = re.compile(
-        rf"(?<![\\w])({label_group})\\s*:\\s*(.*?)"
-        rf"(?=(?:,\\s*(?:{label_group})\\s*:)|$)",
+        rf"(?<![\w])({label_group})\s*:\s*(.*?)"
+        rf"(?=(?:,\s*(?:{label_group})\s*:)|$)",
         flags=re.IGNORECASE,
     )
     record_pattern = re.compile(
-        r"(?im)^\\s*\\*{0,2}registro\\s+\\d+\\*{0,2}\\s*:?\\s*(.*?)\\s*$"
+        r"(?im)^\s*\*{0,2}registro\s+\d+\*{0,2}\s*:?\s*(.*?)\s*$"
     )
     record_headers = list(record_pattern.finditer(instruction))
     if not record_headers:
@@ -454,7 +454,7 @@ def _create_explicit_records_plan(instruction: str) -> SpreadsheetPlan | None:
         values: dict[str, str] = {}
 
         for line in record_text.splitlines():
-            clean_line = re.sub(r"^\\s*[-*•]\\s*", "", line).strip()
+            clean_line = re.sub(r"^\s*[-*•]\s*", "", line).strip()
             clean_line = clean_line.replace("**", "").replace("__", "")
             if not clean_line:
                 continue
@@ -473,7 +473,7 @@ def _create_explicit_records_plan(instruction: str) -> SpreadsheetPlan | None:
                     return None
 
                 value = field.group(2).strip()
-                if value.endswith(".") and not re.search(r"\\d\\.\\d$", value):
+                if value.endswith(".") and not re.search(r"\d\.\d$", value):
                     value = value[:-1].rstrip()
                 if not value or normalized_label in values:
                     return None
@@ -511,7 +511,7 @@ def _create_explicit_records_plan(instruction: str) -> SpreadsheetPlan | None:
         columns.append(ColumnDraft(name=column_name, data_type=data_type))
 
     title_match = re.search(
-        r"\b(?:planilha|documento)\\s+(?:chamada|intitulada)\\s+([^,\\n.]+)",
+        r"\b(?:planilha|documento)\s+(?:chamada|intitulada)\s+([^,\n.]+)",
         instruction,
         flags=re.IGNORECASE,
     )
