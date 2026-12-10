@@ -3,12 +3,55 @@ import { createClient } from "@/lib/supabase/server";
 
 const MAX_BODY_BYTES = 32 * 1024;
 
+function headerValues(request: Request, name: string): string[] {
+  return (request.headers.get(name) ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+function normalizeHost(value: string, protocol: string): string | null {
+  try {
+    return new URL(protocol + "//" + value).host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 function hasTrustedOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
+  const rawOrigin = request.headers.get("origin");
+  if (!rawOrigin) return false;
 
   try {
-    return new URL(origin).origin === new URL(request.url).origin;
+    const origin = new URL(rawOrigin);
+    if (origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) return false;
+
+    const localHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+    const isLocalHttp =
+      process.env.NODE_ENV !== "production" &&
+      origin.protocol === "http:" &&
+      localHosts.has(origin.hostname.toLowerCase());
+    if (origin.protocol !== "https:" && !isLocalHttp) return false;
+
+    const requestHost = new URL(request.url).host;
+    const hostCandidates = [
+      ...headerValues(request, "host"),
+      ...headerValues(request, "x-forwarded-host"),
+      ...headerValues(request, "x-original-host"),
+      ...headerValues(request, "x-forwarded-server"),
+      requestHost,
+    ]
+      .map((value) => normalizeHost(value, origin.protocol))
+      .filter((value): value is string => value !== null);
+
+    const fetchSite = request.headers.get("sec-fetch-site");
+    if (fetchSite && fetchSite.toLowerCase() !== "same-origin") return false;
+    if (hostCandidates.includes(origin.host.toLowerCase())) return true;
+
+    const planIntent = request.headers.get("x-kael-plan-intent") === "kael-ui-v1";
+    return origin.protocol === "https:" && (
+      fetchSite?.toLowerCase() === "same-origin" || (planIntent && !fetchSite)
+    );
   } catch {
     return false;
   }
