@@ -159,6 +159,76 @@
   margin-bottom: 16px;
 }
 
+.dcEditorControls {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dcFullscreenButton {
+  display: inline-flex;
+  min-height: 35px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid rgba(66, 189, 136, .3);
+  border-radius: 9px;
+  color: #8de0b9;
+  background: rgba(66, 189, 136, .075);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, transform .18s ease;
+}
+
+.dcFullscreenButton:hover {
+  border-color: #42bd88;
+  background: rgba(66, 189, 136, .14);
+  transform: translateY(-1px);
+}
+
+.dcEditorPanelFullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  flex-direction: column;
+  gap: 15px;
+  margin: 0;
+  padding: clamp(13px, 2.4vw, 30px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 0;
+  background:
+    radial-gradient(ellipse at 90% 0%, rgba(35, 134, 93, .14), transparent 42%),
+    rgba(3, 20, 13, .985);
+  box-shadow: none;
+}
+
+.dcEditorPanelFullscreen .dcEditorTop {
+  flex: 0 0 auto;
+}
+
+.dcEditorPanelFullscreen .dcTableWrap {
+  max-height: none;
+  flex: 1 1 auto;
+  min-height: 180px;
+  overflow: auto;
+}
+
+.dcEditorPanelFullscreen .dcTable {
+  min-width: 560px;
+}
+
 .dcTitleInput {
   display: block;
   width: min(100%, 430px);
@@ -369,6 +439,35 @@
 
   .dcExportButtons button {
     justify-content: space-between;
+  }
+
+  .dcEditorTop {
+    gap: 10px;
+  }
+
+  .dcEditorControls {
+    align-items: flex-end;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .dcFullscreenButton {
+    min-height: 34px;
+    padding: 7px 8px;
+    font-size: 9px;
+  }
+
+  .dcEditorPanelFullscreen {
+    gap: 11px;
+    padding: 11px;
+  }
+
+  .dcEditorPanelFullscreen .dcEditorControls {
+    align-items: flex-end;
+  }
+
+  .dcEditorPanelFullscreen .dcTitleInput {
+    font-size: 17px;
   }
 
   .dcEditableLabel {
