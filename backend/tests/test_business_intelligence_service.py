@@ -32,8 +32,8 @@ class TimeIntelligenceTests(unittest.TestCase):
         self.assertEqual(february_2026["mom_change_percent"], "20.00")
         self.assertEqual(february_2026["yoy_change_percent"], "50.00")
         self.assertEqual(february_2026["ytd"], "330.00")
-        self.assertTrue(february_2026["ytd_is_partial"])
-        self.assertEqual(february_2026["ytd_missing_months"], [3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+        self.assertFalse(february_2026["ytd_is_partial"])
+        self.assertEqual(february_2026["ytd_missing_months"], [])
 
     def test_does_not_fill_missing_months_with_zero(self):
         result = build_time_intelligence(
