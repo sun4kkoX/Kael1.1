@@ -14,6 +14,7 @@ from routes.pdfs import router as pdfs_router
 from routes.documents import router as documents_router
 from routes.development import router as development_router
 from routes.billing import router as billing_router
+from routes.intelligence import router as intelligence_router
 
 logger = getLogger("kael.api")
 
@@ -28,6 +29,7 @@ app.include_router(pdfs_router)
 app.include_router(documents_router)
 app.include_router(development_router)
 app.include_router(billing_router)
+app.include_router(intelligence_router)
 
 
 app.add_middleware(
@@ -42,6 +44,7 @@ app.add_middleware(
 
 MAX_UPLOAD_REQUEST_BYTES = 10 * 1024 * 1024 + 64 * 1024
 MAX_PLAN_REQUEST_BYTES = 32 * 1024
+MAX_INTELLIGENCE_REQUEST_BYTES = 5 * 1024 * 1024
 
 
 class RequestBodyLimitMiddleware:
@@ -57,6 +60,12 @@ class RequestBodyLimitMiddleware:
             "/api/spreadsheets/plan": MAX_PLAN_REQUEST_BYTES,
             "/api/development/organizations": 16 * 1024,
             "/api/billing/asaas/webhook": 256 * 1024,
+            "/api/intelligence/time": MAX_INTELLIGENCE_REQUEST_BYTES,
+            "/api/intelligence/pareto": MAX_INTELLIGENCE_REQUEST_BYTES,
+            "/api/intelligence/ranking": MAX_INTELLIGENCE_REQUEST_BYTES,
+            "/api/intelligence/financial/model": MAX_INTELLIGENCE_REQUEST_BYTES,
+            "/api/intelligence/powerbi/dax": MAX_PLAN_REQUEST_BYTES,
+            "/api/intelligence/excel/formula": MAX_PLAN_REQUEST_BYTES,
         }
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
