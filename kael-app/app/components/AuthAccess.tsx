@@ -81,6 +81,9 @@ export default function AuthAccess({
       setAuthenticated(isAuthenticated);
       setAccountEmail(session?.user.email ?? "");
       onSessionChange(isAuthenticated);
+      if (isAuthenticated) {
+        window.dispatchEvent(new Event("kael-session-ready"));
+      }
     });
 
     const {
@@ -92,6 +95,9 @@ export default function AuthAccess({
       setAuthenticated(isAuthenticated);
       setAccountEmail(session?.user.email ?? "");
       onSessionChange(isAuthenticated);
+      if (isAuthenticated) {
+        window.dispatchEvent(new Event("kael-session-ready"));
+      }
     });
 
     return () => {
@@ -148,6 +154,7 @@ export default function AuthAccess({
       setNotice("Acesso liberado. A operação protegida já pode ser repetida.");
       onSessionChange(true);
       onAuthenticated();
+      window.dispatchEvent(new Event("kael-session-ready"));
       onClose();
     } catch (cause) {
       setError(
