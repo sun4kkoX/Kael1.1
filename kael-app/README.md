@@ -34,3 +34,25 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+
+## Autenticação KAEL
+
+A tela inicial do workspace não exige uma página de login separada. Recursos protegidos solicitam acesso em um painel dentro do próprio workspace. As APIs continuam exigindo uma sessão Supabase válida; não remova essa verificação para contornar respostas 401.
+
+Configure no ambiente do Next.js:
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_SECRET_KEY` (somente servidor; `SUPABASE_SERVICE_ROLE_KEY` é aceito como compatibilidade)
+- `KAEL_LOGIN_RATE_LIMIT_SECRET` (segredo aleatório de pelo menos 32 bytes)
+
+Para importar/analisar planilhas ou gerar prévias com IA, configure também `KAEL_BACKEND_URL` com HTTPS em produção.
+
+No Codespaces, execute dentro da pasta `kael-app`:
+
+```bash
+npm run check:auth-env
+```
+
+O verificador informa apenas se cada variável está presente e válida; nunca imprime valores secretos. Depois de adicionar ou alterar variáveis, reinicie o servidor Next.js.
