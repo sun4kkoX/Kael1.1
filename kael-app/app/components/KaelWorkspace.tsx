@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Activity,
@@ -35,6 +35,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import SpreadsheetImport from "./SpreadsheetImport";
 import DocumentCreator from "./DocumentCreator";
+import AuthAccess from "./AuthAccess";
 import "./kael-workspace.css";
 
 type ModuleId =
@@ -861,6 +862,8 @@ export default function KaelWorkspace() {
   const ambientStyle = preferences.ambientStyle;
   const ambientMotion = preferences.ambientMotion;
   const [activeModule, setActiveModule] = useState<ModuleId>("dashboard");
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authConnected, setAuthConnected] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const today = useSyncExternalStore(
     subscribeToLocalDate,
@@ -879,6 +882,12 @@ export default function KaelWorkspace() {
     [reminderSnapshot]
   );
   const [modalOpen, setModalOpen] = useState(false);
+
+  useEffect(() => {
+    const openAuth = () => setAuthOpen(true);
+    window.addEventListener("kael-auth-required", openAuth);
+    return () => window.removeEventListener("kael-auth-required", openAuth);
+  }, []);
 
   function updateAmbientStyle(style: AmbientStyle) {
     saveWorkspacePreferences({ ...preferences, ambientStyle: style });
@@ -990,6 +999,9 @@ export default function KaelWorkspace() {
               <button className="kw-top-action" type="button" onClick={() => navigate("notifications")} aria-label="Abrir notificações">
                 <Bell size={18} />{reminders.length > 0 && <i />}
               </button>
+              <button className="kw-top-action kw-account-access" type="button" onClick={() => setAuthOpen(true)} aria-label={authConnected ? "Conta conectada" : "Acessar conta"} title={authConnected ? "Conta conectada" : "Acessar conta"}>
+                <UserRound size={17} /><span>{authConnected ? "Conta conectada" : "Acessar conta"}</span>
+              </button>
               <button className="kw-date-chip" type="button" onClick={() => navigate("calendar")}>
                 <CalendarDays size={15} />{today ? formatDate(today, { day: "2-digit", month: "short" }) : "—"}
               </button>
@@ -1054,6 +1066,13 @@ export default function KaelWorkspace() {
         date={selectedDate || today}
         onClose={() => setModalOpen(false)}
         onSave={saveReminder}
+      />
+
+      <AuthAccess
+        open={authOpen}
+        onClose={() => setAuthOpen(false)}
+        onAuthenticated={() => setAuthConnected(true)}
+        onSessionChange={setAuthConnected}
       />
     </main>
   );
