@@ -121,7 +121,7 @@ def _run_calculation(function, *args, **kwargs):
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
-@router.post("/time")
+@router.post("/time", summary="Inteligência de tempo", description="Agrega valores por mês e calcula MoM, YoY e YTD sem preencher períodos ausentes.")
 def time_intelligence(
     payload: TimeIntelligenceRequest,
     current_user: dict = Depends(require_authenticated_user),
@@ -135,7 +135,7 @@ def time_intelligence(
     )
 
 
-@router.post("/pareto")
+@router.post("/pareto", summary="Análise de Pareto", description="Agrupa categorias, ordena contribuições e calcula participações acumuladas.")
 def pareto_analysis(
     payload: ParetoRequest,
     current_user: dict = Depends(require_authenticated_user),
@@ -149,7 +149,7 @@ def pareto_analysis(
     )
 
 
-@router.post("/ranking")
+@router.post("/ranking", summary="Ranking dinâmico", description="Agrupa categorias, calcula posições com desempate denso e ordenação determinística.")
 def dynamic_ranking(
     payload: RankingRequest,
     current_user: dict = Depends(require_authenticated_user),
@@ -165,7 +165,7 @@ def dynamic_ranking(
     )
 
 
-@router.post("/financial/model")
+@router.post("/financial/model", summary="Modelo financeiro", description="Calcula uma DRE gerencial, fluxo de caixa e cenários com premissas explicitamente fornecidas.")
 def financial_model(
     payload: FinancialModelRequest,
     current_user: dict = Depends(require_authenticated_user),
@@ -181,7 +181,7 @@ def financial_model(
     )
 
 
-@router.post("/powerbi/dax")
+@router.post("/powerbi/dax", summary="Gerador de medidas DAX", description="Gera texto DAX para medidas base, YoY, MoM, YTD, ranking e Pareto. Não executa o modelo no Power BI.")
 def powerbi_dax(
     payload: DaxRequest,
     current_user: dict = Depends(require_authenticated_user),
@@ -197,7 +197,7 @@ def powerbi_dax(
     )
 
 
-@router.post("/excel/formula")
+@router.post("/excel/formula", summary="Gerador de fórmulas Excel", description="Gera fórmulas PT-BR verificadas estruturalmente; o cálculo é realizado em uma versão compatível do Excel.")
 def excel_formula(
     payload: ExcelFormulaRequest,
     current_user: dict = Depends(require_authenticated_user),
