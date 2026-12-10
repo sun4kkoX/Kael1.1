@@ -112,7 +112,7 @@ class FinancialModelTests(unittest.TestCase):
         }
 
     def test_dre_and_cash_flow_are_reconciled(self):
-        result = build_financial_model("500", [self.period])
+        result = build_financial_model("500", [self.period], currency="BRL")
         row = result["periods"][0]
         self.assertEqual(row["net_revenue"], "900.00")
         self.assertEqual(row["gross_profit"], "600.00")
@@ -131,7 +131,7 @@ class FinancialModelTests(unittest.TestCase):
             "variable_cost_change_percent": Decimal("10"),
             "fixed_cost_change_percent": Decimal("0"),
         }
-        result = build_financial_model("500", [self.period], [scenario])
+        result = build_financial_model("500", [self.period], [scenario], currency="BRL")
         self.assertEqual(result["scenarios"][0]["net_income_total"], "370.00")
         self.assertEqual(result["scenarios"][0]["ending_cash"], "830.00")
 
@@ -139,7 +139,7 @@ class FinancialModelTests(unittest.TestCase):
         incomplete = dict(self.period)
         del incomplete["income_taxes"]
         with self.assertRaisesRegex(ValueError, "income_taxes"):
-            build_financial_model("500", [incomplete])
+            build_financial_model("500", [incomplete], currency="BRL")
 
 
 class FormulaGenerationTests(unittest.TestCase):
