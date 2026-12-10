@@ -49,7 +49,7 @@ NON_NEGATIVE_FINANCIAL_FIELDS = {
 
 EXCEL_REFERENCE = re.compile(
     r"^(?:\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?"
-    r"|[A-Za-z_][\w.]*\[[\w .-]+\])$"
+    r"|[A-Za-z_][\w.]*\[(?:#[\w .-]+|[\w .-]+)\])$"
 )
 DAX_LABEL = re.compile(r"^[A-Za-zÀ-ÿ0-9 _.-]{1,120}$")
 
