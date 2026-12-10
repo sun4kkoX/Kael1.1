@@ -425,3 +425,227 @@
     padding: 13px;
   }
 }
+
+
+/* KAEL — PERSISTENT DOCUMENT LIBRARY */
+.siLibrary {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .2));
+  border-radius: 15px;
+  background: var(--panel, rgba(128, 150, 137, .055));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .055);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.siLibraryHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.siLibraryHeading h3 {
+  margin: 6px 0 4px;
+  font-size: 15px;
+  letter-spacing: -.02em;
+}
+
+.siLibraryHeading p {
+  max-width: 520px;
+  margin: 0;
+  color: var(--muted, #8b9c94);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.siLibraryRefresh {
+  display: inline-flex;
+  flex: 0 0 auto;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 11px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .24));
+  border-radius: 9px;
+  color: var(--text, inherit);
+  background: rgba(128, 150, 137, .08);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.siLibraryRefresh:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+.siLibraryList {
+  display: grid;
+  gap: 8px;
+}
+
+.siLibraryItem {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+  padding: 11px;
+  border: 1px solid var(--line, rgba(140, 160, 148, .16));
+  border-radius: 11px;
+  color: var(--text, inherit);
+  background: rgba(128, 150, 137, .035);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, transform .18s ease;
+}
+
+.siLibraryItem:hover:not(:disabled),
+.siLibraryItem.is-selected {
+  border-color: rgba(66, 189, 136, .42);
+  background: rgba(66, 189, 136, .075);
+}
+
+.siLibraryItem:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.siLibraryFileIcon,
+.siLibraryOpen {
+  display: grid;
+  flex: 0 0 37px;
+  width: 37px;
+  height: 37px;
+  place-items: center;
+  border: 1px solid rgba(66, 189, 136, .22);
+  border-radius: 10px;
+  color: #42bd88;
+  background: rgba(66, 189, 136, .08);
+}
+
+.siLibraryFileInfo {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+
+.siLibraryFileInfo strong {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.siLibraryFileInfo small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted, #8b9c94);
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.siLibraryOpen {
+  flex-basis: 32px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: transparent;
+}
+
+.siLibraryEmpty {
+  display: flex;
+  min-height: 76px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+  border: 1px dashed var(--line, rgba(140, 160, 148, .24));
+  border-radius: 10px;
+  color: var(--muted, #8b9c94);
+  text-align: center;
+  font-size: 10px;
+}
+
+.siLibraryEmpty strong {
+  width: 100%;
+  color: var(--text, inherit);
+  font-size: 11px;
+}
+
+.siArchiveSelected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.siArchiveSelected h3 {
+  margin: 6px 0 4px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.siArchiveSelected p {
+  margin: 0;
+  color: var(--muted, #8b9c94);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.siSpin {
+  animation: siSpin 1s linear infinite;
+}
+
+@keyframes siSpin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 760px) {
+  .siLibrary {
+    padding: 13px;
+  }
+
+  .siLibraryHeading {
+    align-items: flex-start;
+  }
+
+  .siLibraryHeading p {
+    max-width: 100%;
+  }
+
+  .siLibraryRefresh {
+    padding: 8px;
+    font-size: 0;
+  }
+
+  .siLibraryRefresh svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .siArchiveSelected {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .siSpin {
+    animation: none;
+  }
+
+  .siLibraryItem {
+    transition: none;
+  }
+}
