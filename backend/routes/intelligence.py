@@ -76,6 +76,7 @@ class FinancialScenarioRequest(StrictRequest):
 
 
 class FinancialModelRequest(StrictRequest):
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
     starting_cash: Decimal = Field(ge=0)
     periods: list[FinancialPeriodRequest] = Field(min_length=1, max_length=500)
     scenarios: list[FinancialScenarioRequest] = Field(default_factory=list, max_length=12)
@@ -163,6 +164,7 @@ def financial_model(
         payload.starting_cash,
         periods,
         scenarios,
+        payload.currency,
     )
 
 
