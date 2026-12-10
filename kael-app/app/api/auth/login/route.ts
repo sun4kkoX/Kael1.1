@@ -312,8 +312,12 @@ export async function POST(request: NextRequest) {
 
   const reservationId = reservationData.reservation_id;
   if (reservationData.allowed !== true || typeof reservationId !== "string") {
+    console.error("KAEL login guard returned an invalid reservation payload.");
     return jsonResponse(
-      { detail: "Autenticação temporariamente indisponível." },
+      {
+        code: "AUTH_GUARD_UNAVAILABLE",
+        detail: "A proteção de tentativas de acesso está temporariamente indisponível.",
+      },
       503,
     );
   }
