@@ -717,8 +717,14 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
         const documents = Array.isArray(listPayload?.documents) ? listPayload.documents : [];
         setTotalFiles(documents.length);
 
-        const loaded = await Promise.all(
-          documents.map(async (document) => {
+        const loaded: Array<LoadedResults | null> = [];
+        for (
+          let offset = 0;
+          offset < documents.length && loaded.filter((item) => item !== null).length < 8;
+          offset += 4
+        ) {
+          const batchResults = await Promise.all(
+            documents.slice(offset, offset + 4).map(async (document) => {
             const detailResponse = await fetch(
               "/api/kael/documents/" + encodeURIComponent(document.id),
               {
@@ -761,8 +767,10 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
               analyzedAt: latestAnalysis.created_at,
               result: analysisResult,
             } satisfies LoadedResults;
-          }),
-        );
+            }),
+          );
+          loaded.push(...batchResults);
+        }
 
         if (controller.signal.aborted) return;
         const availableResults = loaded.filter((item): item is LoadedResults => item !== null);
