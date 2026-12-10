@@ -78,6 +78,9 @@ jobs:
           KAEL_LOGIN_RATE_LIMIT_SECRET: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
         run: npm run check:auth-env
 
+      - name: Validate local development supervisor
+        run: npm run check:dev-stack
+
       - name: TypeScript
         run: npx tsc --noEmit
 
