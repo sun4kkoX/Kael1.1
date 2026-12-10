@@ -242,6 +242,17 @@ export default function SpreadsheetImport() {
     void loadArchivedDocuments();
   }, [loadArchivedDocuments]);
 
+  useEffect(() => {
+    const refreshAfterAuthentication = () => {
+      void loadArchivedDocuments();
+    };
+
+    window.addEventListener("kael-session-ready", refreshAfterAuthentication);
+    return () => {
+      window.removeEventListener("kael-session-ready", refreshAfterAuthentication);
+    };
+  }, [loadArchivedDocuments]);
+
   async function openArchivedDocument(document: ArchivedDocument) {
     if (detailBusy) return;
 
