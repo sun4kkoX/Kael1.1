@@ -22,7 +22,7 @@ MAX_PLAN_LABEL_LENGTH = 120
 GEMINI_RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
-        "status": {"type": "string"},
+        "status": {"type": "string", "enum": ["ready", "needs_clarification"]},
         "title": {"type": "string"},
         "sheets": {
             "type": "array",
@@ -36,7 +36,13 @@ GEMINI_RESPONSE_SCHEMA = {
                             "type": "object",
                             "properties": {
                                 "name": {"type": "string"},
-                                "data_type": {"type": "string"},
+                                "data_type": {
+                                    "type": "string",
+                                    "enum": [
+                                        "text", "number", "date",
+                                        "currency", "percentage", "formula",
+                                    ],
+                                },
                             },
                             "required": ["name", "data_type"],
                         },
