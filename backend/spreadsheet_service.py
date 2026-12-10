@@ -160,7 +160,7 @@ def _validate_csv_header(content: bytes) -> None:
 
 def _validate_xlsx_archive(content: bytes, extension: str) -> None:
     """Validate XLSX/XLSM ZIP metadata before pandas/openpyxl parses the workbook."""
-    if content.startswith(b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1"):
+    if content.startswith(bytes.fromhex("d0cf11e0a1b11ae1")):
         raise ValueError(
             "Este arquivo usa o formato antigo do Excel (.xls) ou está protegido por senha. "
             "Salve uma cópia como .xlsx ou .xlsm."
