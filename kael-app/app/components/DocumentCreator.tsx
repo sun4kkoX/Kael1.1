@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   FileSpreadsheet,
   FileText,
@@ -10,6 +11,8 @@ import {
   CheckCircle2,
   Download,
   Sparkles,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
@@ -50,6 +53,24 @@ export default function DocumentCreator() {
     "Descreva o documento que deseja montar.",
   );
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function handleFullscreenKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setIsFullscreen(false);
+    }
+
+    window.addEventListener("keydown", handleFullscreenKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleFullscreenKey);
+    };
+  }, [isFullscreen]);
 
   const activeSheet = sheets.find((sheet) => sheet.id === activeId) ?? sheets[0];
 
@@ -367,6 +388,116 @@ export default function DocumentCreator() {
     setNotice("Arquivo PowerPoint preparado.");
   }
 
+  const editorPanel = (
+        <article
+    className={"dcEditorPanel" + (isFullscreen ? " dcEditorPanelFullscreen" : "")}
+    role={isFullscreen ? "dialog" : undefined}
+    aria-modal={isFullscreen ? true : undefined}
+    aria-label={isFullscreen ? "Planilha em tela cheia" : undefined}
+        >
+      <div className="dcEditorTop">
+        <div>
+          <span className="dcEyebrow">DOCUMENTO EM EDIÇÃO</span>
+          <input
+            className="dcTitleInput"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            aria-label="Título do documento"
+          />
+        </div>
+        <div className="dcEditorControls">
+          <button
+            type="button"
+            className="dcFullscreenButton"
+            onClick={() => setIsFullscreen((current) => !current)}
+            aria-label={isFullscreen ? "Sair da tela cheia" : "Abrir em tela cheia"}
+            title={isFullscreen ? "Sair da tela cheia" : "Tela cheia"}
+          >
+            {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            <span>{isFullscreen ? "Sair da tela cheia" : "Tela cheia"}</span>
+          </button>
+          <span className="dcEditableLabel">
+            <CheckCircle2 size={14} /> Editável
+          </span>
+        </div>
+      </div>
+    
+      <div className="dcTabs">
+        {sheets.map((sheet) => (
+          <button
+            type="button"
+            key={sheet.id}
+            className={sheet.id === activeId ? "selected" : ""}
+            onClick={() => setActiveId(sheet.id)}
+          >
+            {sheet.name}
+          </button>
+        ))}
+        <button type="button" className="dcAddTab" onClick={addSheet}>
+          <Plus size={14} /> Nova aba
+        </button>
+      </div>
+    
+      <div className="dcTableWrap">
+        <table className="dcTable">
+          <thead>
+            <tr>
+              {activeSheet.columns.map((column, index) => (
+                <th key={index}>
+                  <input
+                    value={column}
+                    onChange={(event) => updateColumn(index, event.target.value)}
+                    aria-label={`Nome da coluna ${index + 1}`}
+                  />
+                </th>
+              ))}
+              <th aria-label="Ações" />
+            </tr>
+          </thead>
+          <tbody>
+            {activeSheet.rows.map((row, rowIndex) => (
+              <tr key={rowIndex}>
+                {activeSheet.columns.map((_, columnIndex) => (
+                  <td key={columnIndex}>
+                    <input
+                      value={row[columnIndex] ?? ""}
+                      onChange={(event) =>
+                        updateCell(rowIndex, columnIndex, event.target.value)
+                      }
+                      aria-label={`Linha ${rowIndex + 1}, coluna ${columnIndex + 1}`}
+                    />
+                  </td>
+                ))}
+                <td>
+                  <button
+                    type="button"
+                    className="dcIconButton"
+                    onClick={() => removeRow(rowIndex)}
+                    aria-label={`Excluir linha ${rowIndex + 1}`}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    
+      <div className="dcTableActions">
+        <button type="button" onClick={addRow}>
+          <Plus size={15} /> Adicionar linha
+        </button>
+        <button type="button" onClick={addColumn}>
+          <Plus size={15} /> Adicionar coluna
+        </button>
+        <button type="button" onClick={validate}>
+          <CheckCircle2 size={15} /> Validar estrutura
+        </button>
+      </div>
+    </article>
+  );
+
   return (
     <section className="documentCreator">
       <header className="dcHeading">
@@ -397,96 +528,7 @@ export default function DocumentCreator() {
         </div>
       </article>
 
-      <article className="dcEditorPanel">
-        <div className="dcEditorTop">
-          <div>
-            <span className="dcEyebrow">DOCUMENTO EM EDIÇÃO</span>
-            <input
-              className="dcTitleInput"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              aria-label="Título do documento"
-            />
-          </div>
-          <span className="dcEditableLabel">
-            <CheckCircle2 size={14} /> Editável
-          </span>
-        </div>
-
-        <div className="dcTabs">
-          {sheets.map((sheet) => (
-            <button
-              type="button"
-              key={sheet.id}
-              className={sheet.id === activeId ? "selected" : ""}
-              onClick={() => setActiveId(sheet.id)}
-            >
-              {sheet.name}
-            </button>
-          ))}
-          <button type="button" className="dcAddTab" onClick={addSheet}>
-            <Plus size={14} /> Nova aba
-          </button>
-        </div>
-
-        <div className="dcTableWrap">
-          <table className="dcTable">
-            <thead>
-              <tr>
-                {activeSheet.columns.map((column, index) => (
-                  <th key={index}>
-                    <input
-                      value={column}
-                      onChange={(event) => updateColumn(index, event.target.value)}
-                      aria-label={`Nome da coluna ${index + 1}`}
-                    />
-                  </th>
-                ))}
-                <th aria-label="Ações" />
-              </tr>
-            </thead>
-            <tbody>
-              {activeSheet.rows.map((row, rowIndex) => (
-                <tr key={rowIndex}>
-                  {activeSheet.columns.map((_, columnIndex) => (
-                    <td key={columnIndex}>
-                      <input
-                        value={row[columnIndex] ?? ""}
-                        onChange={(event) =>
-                          updateCell(rowIndex, columnIndex, event.target.value)
-                        }
-                        aria-label={`Linha ${rowIndex + 1}, coluna ${columnIndex + 1}`}
-                      />
-                    </td>
-                  ))}
-                  <td>
-                    <button
-                      type="button"
-                      className="dcIconButton"
-                      onClick={() => removeRow(rowIndex)}
-                      aria-label={`Excluir linha ${rowIndex + 1}`}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="dcTableActions">
-          <button type="button" onClick={addRow}>
-            <Plus size={15} /> Adicionar linha
-          </button>
-          <button type="button" onClick={addColumn}>
-            <Plus size={15} /> Adicionar coluna
-          </button>
-          <button type="button" onClick={validate}>
-            <CheckCircle2 size={15} /> Validar estrutura
-          </button>
-        </div>
-      </article>
+      {isFullscreen ? createPortal(editorPanel, document.body) : editorPanel}
 
       <div className="dcNotice" role="status">{notice}</div>
 
