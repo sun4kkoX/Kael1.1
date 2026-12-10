@@ -353,6 +353,15 @@ def process_asaas_event(event: dict) -> str:
                 if isinstance(subscription.get("status"), str)
                 else None
             ),
+            "p_customer_id": (
+                checkout.get("customer")
+                if isinstance(checkout.get("customer"), str)
+                else subscription.get("customer")
+                if isinstance(subscription.get("customer"), str)
+                else payment.get("customer")
+                if isinstance(payment.get("customer"), str)
+                else None
+            ),
             "p_event_created_at": parse_asaas_event_datetime(event.get("dateCreated")),
         },
     )
