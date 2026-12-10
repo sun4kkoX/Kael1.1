@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FileSpreadsheet,
   Upload,
@@ -8,6 +8,8 @@ import {
   CheckCircle2,
   AlertTriangle,
   BarChart3,
+  Clock3,
+  FolderOpen,
 } from "lucide-react";
 
 import "./spreadsheet-import.css";
@@ -26,7 +28,43 @@ type ImportResult = {
   filename: string;
   format: string;
   sheet_count: number;
+  document_id?: string;
+  organization_id?: string;
   sheets: ImportedSheet[];
+};
+
+type ArchivedDocument = {
+  id: string;
+  original_filename: string;
+  file_format: string;
+  size_bytes: number;
+  status: string;
+  created_at: string;
+};
+
+type DocumentListResponse = {
+  organization_id: string;
+  documents: ArchivedDocument[];
+  pagination: {
+    limit: number;
+    offset: number;
+    has_more: boolean;
+  };
+};
+
+type ArchivedAnalysis = {
+  id: string;
+  created_at: string;
+  result?: AnalysisResult;
+};
+
+type ArchivedDocumentDetail = {
+  organization_id: string;
+  document: ArchivedDocument & {
+    mime_type?: string;
+    sha256?: string;
+  };
+  analyses: ArchivedAnalysis[];
 };
 
 
@@ -74,6 +112,9 @@ type AnalysisResult = {
   filename: string;
   format: string;
   sheet_count: number;
+  document_id?: string;
+  analysis_id?: string;
+  analysis_saved?: boolean;
   sheets: AnalysisSheet[];
 };
 
@@ -106,6 +147,25 @@ const numberFormat = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 2,
 });
 
+function formatFileSize(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes < 0) return "Tamanho indisponível";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${numberFormat.format(bytes / 1024)} KB`;
+  return `${numberFormat.format(bytes / (1024 * 1024))} MB`;
+}
+
+function formatArchiveDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Data indisponível";
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
 function formatMetric(value: number | null, unit = "number") {
   if (value === null || !Number.isFinite(value)) return "—";
 
@@ -137,12 +197,117 @@ export default function SpreadsheetImport() {
     "Selecione uma planilha para começar."
   );
   const [activeSheet, setActiveSheet] = useState(0);
+  const [archivedDocuments, setArchivedDocuments] = useState<ArchivedDocument[]>([]);
+  const [libraryBusy, setLibraryBusy] = useState(false);
+  const [libraryError, setLibraryError] = useState("");
+  const [selectedArchivedDocument, setSelectedArchivedDocument] =
+    useState<ArchivedDocument | null>(null);
+  const [detailBusy, setDetailBusy] = useState(false);
+
+  const loadArchivedDocuments = useCallback(async () => {
+    setLibraryBusy(true);
+    setLibraryError("");
+
+    try {
+      const response = await fetch("/api/kael/documents?limit=100&offset=0", {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const result = await readApiResponse<DocumentListResponse>(response);
+      setArchivedDocuments(Array.isArray(result.documents) ? result.documents : []);
+    } catch (cause) {
+      const requiresAuthentication =
+        typeof cause === "object" &&
+        cause !== null &&
+        "status" in cause &&
+        cause.status === 401;
+
+      if (requiresAuthentication) {
+        setLibraryError("Entre na sua conta para carregar os arquivos salvos.");
+        window.dispatchEvent(new Event("kael-auth-required"));
+      } else {
+        setLibraryError(
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível carregar os arquivos salvos."
+        );
+      }
+    } finally {
+      setLibraryBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadArchivedDocuments();
+  }, [loadArchivedDocuments]);
+
+  async function openArchivedDocument(document: ArchivedDocument) {
+    if (detailBusy) return;
+
+    setDetailBusy(true);
+    setLibraryError("");
+    setNotice("Abrindo o arquivo salvo...");
+    setError("");
+
+    try {
+      const response = await fetch(
+        `/api/kael/documents/${encodeURIComponent(document.id)}`,
+        {
+          method: "GET",
+          credentials: "same-origin",
+          cache: "no-store",
+        }
+      );
+      const detail = await readApiResponse<ArchivedDocumentDetail>(response);
+      const latestAnalysis = detail.analyses?.[0];
+      const savedResult = latestAnalysis?.result;
+
+      setFile(null);
+      setImportResult(null);
+      setActiveSheet(0);
+      setSelectedArchivedDocument(detail.document);
+
+      if (savedResult && Array.isArray(savedResult.sheets)) {
+        setAnalysisResult(savedResult);
+        setNotice(
+          `Arquivo e análise recuperados do histórico. Última análise: ${formatArchiveDate(latestAnalysis.created_at)}.`
+        );
+      } else {
+        setAnalysisResult(null);
+        setNotice(
+          "Arquivo recuperado do armazenamento. Ainda não existe uma análise salva para ele."
+        );
+      }
+    } catch (cause) {
+      const requiresAuthentication =
+        typeof cause === "object" &&
+        cause !== null &&
+        "status" in cause &&
+        cause.status === 401;
+
+      if (requiresAuthentication) {
+        setError("Sua sessão precisa ser renovada para abrir este arquivo.");
+        window.dispatchEvent(new Event("kael-auth-required"));
+      } else {
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Não foi possível abrir o arquivo salvo."
+        );
+      }
+      setNotice("Falha ao recuperar o arquivo.");
+    } finally {
+      setDetailBusy(false);
+    }
+  }
 
 
   function selectFile(selected: File | null) {
     setError("");
     setImportResult(null);
     setAnalysisResult(null);
+    setSelectedArchivedDocument(null);
     setActiveSheet(0);
 
     if (!selected) {
@@ -200,8 +365,10 @@ export default function SpreadsheetImport() {
       }
 
       setImportResult(result);
+      setSelectedArchivedDocument(null);
       setActiveSheet(0);
-      setNotice("Leitura concluída com sucesso.");
+      setNotice("Leitura concluída com sucesso. O arquivo foi arquivado na sua organização.");
+      await loadArchivedDocuments();
     } catch (cause) {
       const requiresAuthentication =
         typeof cause === "object" &&
@@ -252,8 +419,14 @@ export default function SpreadsheetImport() {
       }
 
       setAnalysisResult(result);
+      setSelectedArchivedDocument(
+        result.document_id
+          ? archivedDocuments.find((item) => item.id === result.document_id) ?? selectedArchivedDocument
+          : selectedArchivedDocument
+      );
       setActiveSheet(0);
-      setNotice("Análise concluída com sucesso.");
+      setNotice("Análise concluída e salva no histórico do arquivo.");
+      await loadArchivedDocuments();
     } catch (cause) {
       const requiresAuthentication =
         typeof cause === "object" &&
@@ -297,6 +470,91 @@ export default function SpreadsheetImport() {
         </div>
         <span className="siStatus">PROCESSAMENTO REAL</span>
       </header>
+
+      <section className="siLibrary" aria-label="Biblioteca de arquivos salvos">
+        <header className="siLibraryHeading">
+          <div>
+            <span className="siEyebrow"><FolderOpen size={14} /> BIBLIOTECA DO WORKSPACE</span>
+            <h3>Arquivos salvos</h3>
+            <p>Seus documentos permanecem disponíveis depois que você troca de tela ou entra novamente.</p>
+          </div>
+          <button
+            type="button"
+            className="siLibraryRefresh"
+            onClick={() => void loadArchivedDocuments()}
+            disabled={libraryBusy}
+            aria-label="Atualizar arquivos salvos"
+          >
+            <RefreshCw size={15} className={libraryBusy ? "siSpin" : ""} />
+            Atualizar
+          </button>
+        </header>
+
+        {libraryError && (
+          <div className="siNotice siNoticeError" role="alert">
+            <AlertTriangle size={16} />
+            <span>{libraryError}</span>
+          </div>
+        )}
+
+        {libraryBusy && archivedDocuments.length === 0 ? (
+          <div className="siLibraryEmpty">
+            <RefreshCw size={17} className="siSpin" />
+            <span>Carregando documentos arquivados...</span>
+          </div>
+        ) : archivedDocuments.length > 0 ? (
+          <div className="siLibraryList">
+            {archivedDocuments.map((document) => (
+              <button
+                type="button"
+                key={document.id}
+                className={
+                  "siLibraryItem" +
+                  (selectedArchivedDocument?.id === document.id ? " is-selected" : "")
+                }
+                onClick={() => void openArchivedDocument(document)}
+                disabled={detailBusy}
+              >
+                <span className="siLibraryFileIcon"><FileSpreadsheet size={18} /></span>
+                <span className="siLibraryFileInfo">
+                  <strong>{document.original_filename}</strong>
+                  <small>
+                    {document.file_format.toUpperCase()} · {formatFileSize(document.size_bytes)}
+                  </small>
+                  <small><Clock3 size={11} /> {formatArchiveDate(document.created_at)}</small>
+                </span>
+                <span className="siLibraryOpen">
+                  {detailBusy && selectedArchivedDocument?.id === document.id
+                    ? <RefreshCw size={15} className="siSpin" />
+                    : <FolderOpen size={16} />}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="siLibraryEmpty">
+            <FolderOpen size={20} />
+            <strong>{libraryBusy ? "Atualizando biblioteca..." : "Nenhum arquivo arquivado ainda"}</strong>
+            <span>Quando você importar uma planilha, ela aparecerá aqui.</span>
+          </div>
+        )}
+      </section>
+
+      {selectedArchivedDocument && (
+        <article className="siPanel siArchiveSelected">
+          <div>
+            <span className="siEyebrow">ARQUIVO RECUPERADO</span>
+            <h3>{selectedArchivedDocument.original_filename}</h3>
+            <p>
+              {selectedArchivedDocument.file_format.toUpperCase()} · {formatFileSize(selectedArchivedDocument.size_bytes)}
+              {" · "}Salvo em {formatArchiveDate(selectedArchivedDocument.created_at)}
+            </p>
+          </div>
+          <span className="siFileBadge">
+            {analysisResult ? "ANÁLISE DISPONÍVEL" : "ARQUIVADO"}
+          </span>
+        </article>
+      )}
 
       <article className="siUploadPanel">
         <div className="siUploadIcon">
