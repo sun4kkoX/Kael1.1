@@ -294,6 +294,43 @@ class GeminiFastPathTests(unittest.TestCase):
 
     @patch(
         "gemini_service.get_client",
+        side_effect=AssertionError("Gemini must not be called for numbered explicit columns"),
+    )
+    @patch("gemini_service.KAEL_AI_MODE", "gemini")
+    def test_numbered_columns_with_extra_instructions_use_fast_path(self, client_mock):
+        result = create_spreadsheet_plan(
+            "Crie uma planilha profissional de Controle de Vendas. "
+            "Utilize exatamente estas colunas:\n\n"
+            "1. Cliente\n"
+            "2. Produto\n"
+            "3. Quantidade\n"
+            "4. Valor Unitário\n"
+            "5. Data da Venda\n"
+            "6. Forma de Pagamento\n"
+            "7. Status do Pagamento\n"
+            "8. Observações\n\n"
+            "Regras obrigatórias: não invente valores e deixe as linhas vazias."
+        )
+
+        self.assertEqual(result.status, "ready")
+        self.assertEqual(
+            [column.name for column in result.sheets[0].columns],
+            [
+                "Cliente",
+                "Produto",
+                "Quantidade",
+                "Valor Unitário",
+                "Data da Venda",
+                "Forma de Pagamento",
+                "Status do Pagamento",
+                "Observações",
+            ],
+        )
+        self.assertEqual(result.sheets[0].rows, [])
+        client_mock.assert_not_called()
+
+    @patch(
+        "gemini_service.get_client",
         side_effect=AssertionError("Gemini must not be called for explicit blank layouts"),
     )
     @patch("gemini_service.KAEL_AI_MODE", "gemini")
