@@ -378,11 +378,24 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
 
     raw_columns = match.group(1).strip()
     trailing_text = instruction[match.end():].strip(" .;\t\r\n")
-    if trailing_text or ":" in raw_columns:
+    safe_blank_suffixes = {
+        "deixe as celulas vazias",
+        "deixe todas as celulas vazias",
+        "mantenha as celulas vazias",
+        "mantenha todas as celulas vazias",
+        "nao preencha as celulas",
+        "nao preencha os dados",
+        "sem preencher as celulas",
+    }
+    normalized_suffix = _normalize_grounding_text(trailing_text).strip(" .!?")
+    if (
+        (trailing_text and normalized_suffix not in safe_blank_suffixes)
+        or ":" in raw_columns
+    ):
         return _needs_clarification(
-            "O modo gratuito local cria apenas a estrutura explicitamente listada. "
-            "Envie somente os nomes das colunas; valores e instruções adicionais "
-            "precisam ser informados separadamente."
+            "O modo local só cria estruturas com colunas explícitas e instruções "
+            "simples para manter as células vazias. Valores e outras ações precisam "
+            "ser informados separadamente."
         )
 
     candidates = _split_offline_column_list(raw_columns)
@@ -402,12 +415,9 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
         )
         name = candidate[1:-1].strip() if quoted else candidate
 
-        if not quoted and len(name.split()) > 1:
-            return _needs_clarification(
-                "Para evitar confusão no modo gratuito local, coloque entre aspas "
-                "os títulos com mais de uma palavra."
-            )
-
+        # Commas/semicolons and the final conjunction define list boundaries,
+        # so multi-word labels are safe without requiring quotes. A label that
+        # itself contains " e " must still be quoted to avoid an ambiguous split.
         names.append(name)
 
     if (
@@ -449,7 +459,7 @@ def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
     validated = validate_plan_against_instruction(instruction, draft)
     if validated.status == "ready":
         validated.notes = [
-            "Modo gratuito local: nenhuma IA externa foi chamada.",
+            "Estrutura explícita: nenhuma IA externa foi chamada.",
             "Colunas sem tipo explícito foram criadas como texto; nenhum valor foi inventado.",
         ]
     return validated
@@ -477,6 +487,12 @@ def create_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
 
     if KAEL_AI_MODE != "gemini":
         return _create_offline_spreadsheet_plan(instruction)
+
+    # Skip the remote model for unambiguous, explicitly listed column layouts.
+    # This keeps simple requests fast and avoids consuming the user's free quota.
+    explicit_plan = _create_offline_spreadsheet_plan(instruction)
+    if explicit_plan.status == "ready":
+        return explicit_plan
 
     if not GEMINI_API_KEY or not GEMINI_MODEL:
         raise RuntimeError("O modo Gemini exige chave e modelo configurados.")
