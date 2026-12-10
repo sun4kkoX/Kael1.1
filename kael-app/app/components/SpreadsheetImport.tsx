@@ -10,6 +10,7 @@ import {
   BarChart3,
   Clock3,
   FolderOpen,
+  Trash2,
 } from "lucide-react";
 
 import "./spreadsheet-import.css";
@@ -203,6 +204,9 @@ export default function SpreadsheetImport() {
   const [selectedArchivedDocument, setSelectedArchivedDocument] =
     useState<ArchivedDocument | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedArchivedIds, setSelectedArchivedIds] = useState<string[]>([]);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const loadArchivedDocuments = useCallback(async () => {
     setLibraryBusy(true);
@@ -215,7 +219,11 @@ export default function SpreadsheetImport() {
         cache: "no-store",
       });
       const result = await readApiResponse<DocumentListResponse>(response);
-      setArchivedDocuments(Array.isArray(result.documents) ? result.documents : []);
+      const documents = Array.isArray(result.documents) ? result.documents : [];
+      setArchivedDocuments(documents);
+      setSelectedArchivedIds((current) =>
+        current.filter((id) => documents.some((document) => document.id === id))
+      );
     } catch (cause) {
       const requiresAuthentication =
         typeof cause === "object" &&
@@ -237,6 +245,101 @@ export default function SpreadsheetImport() {
       setLibraryBusy(false);
     }
   }, []);
+
+  function toggleArchivedSelection(documentId: string) {
+    setSelectedArchivedIds((current) =>
+      current.includes(documentId)
+        ? current.filter((id) => id !== documentId)
+        : [...current, documentId]
+    );
+  }
+
+  function toggleAllArchivedSelection() {
+    const allSelected =
+      archivedDocuments.length > 0 &&
+      archivedDocuments.every((document) => selectedArchivedIds.includes(document.id));
+
+    setSelectedArchivedIds(
+      allSelected ? [] : archivedDocuments.map((document) => document.id)
+    );
+  }
+
+  async function deleteSelectedArchivedDocuments() {
+    const ids = selectedArchivedIds.filter((id) =>
+      archivedDocuments.some((document) => document.id === id)
+    );
+
+    if (!ids.length || deleteBusy) return;
+
+    const confirmed = window.confirm(
+      `Excluir permanentemente ${ids.length} arquivo(s) selecionado(s)? Essa ação não pode ser desfeita.`
+    );
+    if (!confirmed) return;
+
+    setDeleteBusy(true);
+    setLibraryError("");
+
+    const deletedIds: string[] = [];
+    const failedIds: string[] = [];
+    const failures: string[] = [];
+
+    try {
+      for (const id of ids) {
+        try {
+          const response = await fetch(
+            `/api/kael/documents/${encodeURIComponent(id)}`,
+            {
+              method: "DELETE",
+              credentials: "same-origin",
+              cache: "no-store",
+            }
+          );
+          await readApiResponse<{ deleted: boolean }>(response);
+          deletedIds.push(id);
+        } catch (cause) {
+          failedIds.push(id);
+          failures.push(
+            cause instanceof Error ? cause.message : "Falha ao excluir um arquivo."
+          );
+        }
+      }
+
+      if (deletedIds.length) {
+        setArchivedDocuments((current) =>
+          current.filter((document) => !deletedIds.includes(document.id))
+        );
+
+        if (
+          selectedArchivedDocument &&
+          deletedIds.includes(selectedArchivedDocument.id)
+        ) {
+          setSelectedArchivedDocument(null);
+          setAnalysisResult(null);
+          setImportResult(null);
+          setFile(null);
+        }
+      }
+
+      await loadArchivedDocuments();
+      setSelectedArchivedIds(failedIds);
+
+      if (failures.length) {
+        setSelectionMode(true);
+        setLibraryError(
+          `${deletedIds.length} arquivo(s) excluído(s). ${failures.length} não foi(ram) excluído(s): ${failures[0]}`
+        );
+      } else {
+        setSelectionMode(false);
+        setNotice(
+          deletedIds.length === 1
+            ? "1 arquivo foi excluído da biblioteca."
+            : `${deletedIds.length} arquivos foram excluídos da biblioteca.`
+        );
+      }
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
 
   useEffect(() => {
     const initialLoad = window.setTimeout(() => {
@@ -493,22 +596,66 @@ export default function SpreadsheetImport() {
             <h3>Arquivos salvos</h3>
             <p>Seus documentos permanecem disponíveis depois que você troca de tela ou entra novamente.</p>
           </div>
-          <button
-            type="button"
-            className="siLibraryRefresh"
-            onClick={() => void loadArchivedDocuments()}
-            disabled={libraryBusy}
-            aria-label="Atualizar arquivos salvos"
-          >
-            <RefreshCw size={15} className={libraryBusy ? "siSpin" : ""} />
-            Atualizar
-          </button>
+          <div className="siLibraryHeadingActions">
+            {archivedDocuments.length > 0 && (
+              <button
+                type="button"
+                className="siLibrarySelect"
+                onClick={() => {
+                  setSelectionMode((current) => !current);
+                  setSelectedArchivedIds([]);
+                }}
+                disabled={deleteBusy}
+              >
+                {selectionMode ? "Cancelar" : "Selecionar"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="siLibraryRefresh"
+              onClick={() => void loadArchivedDocuments()}
+              disabled={libraryBusy || deleteBusy}
+              aria-label="Atualizar arquivos salvos"
+            >
+              <RefreshCw size={15} className={libraryBusy ? "siSpin" : ""} />
+              Atualizar
+            </button>
+          </div>
         </header>
 
         {libraryError && (
           <div className="siNotice siNoticeError" role="alert">
             <AlertTriangle size={16} />
             <span>{libraryError}</span>
+          </div>
+        )}
+
+        {selectionMode && archivedDocuments.length > 0 && (
+          <div className="siSelectionBar">
+            <label>
+              <input
+                type="checkbox"
+                checked={
+                  archivedDocuments.length > 0 &&
+                  archivedDocuments.every((document) =>
+                    selectedArchivedIds.includes(document.id)
+                  )
+                }
+                onChange={toggleAllArchivedSelection}
+                disabled={deleteBusy}
+              />
+              Selecionar todos
+            </label>
+            <span>{selectedArchivedIds.length} selecionada(s)</span>
+            <button
+              type="button"
+              className="siDeleteSelected"
+              onClick={() => void deleteSelectedArchivedDocuments()}
+              disabled={selectedArchivedIds.length === 0 || deleteBusy}
+            >
+              {deleteBusy ? <RefreshCw size={15} className="siSpin" /> : <Trash2 size={15} />}
+              {deleteBusy ? "Excluindo..." : "Excluir selecionadas"}
+            </button>
           </div>
         )}
 
@@ -520,30 +667,41 @@ export default function SpreadsheetImport() {
         ) : archivedDocuments.length > 0 ? (
           <div className="siLibraryList">
             {archivedDocuments.map((document) => (
-              <button
-                type="button"
-                key={document.id}
-                className={
-                  "siLibraryItem" +
-                  (selectedArchivedDocument?.id === document.id ? " is-selected" : "")
-                }
-                onClick={() => void openArchivedDocument(document)}
-                disabled={detailBusy}
-              >
-                <span className="siLibraryFileIcon"><FileSpreadsheet size={18} /></span>
-                <span className="siLibraryFileInfo">
-                  <strong>{document.original_filename}</strong>
-                  <small>
-                    {document.file_format.toUpperCase()} · {formatFileSize(document.size_bytes)}
-                  </small>
-                  <small><Clock3 size={11} /> {formatArchiveDate(document.created_at)}</small>
-                </span>
-                <span className="siLibraryOpen">
-                  {detailBusy && selectedArchivedDocument?.id === document.id
-                    ? <RefreshCw size={15} className="siSpin" />
-                    : <FolderOpen size={16} />}
-                </span>
-              </button>
+              <div className="siLibraryEntry" key={document.id}>
+                {selectionMode && (
+                  <input
+                    className="siLibraryCheckbox"
+                    type="checkbox"
+                    checked={selectedArchivedIds.includes(document.id)}
+                    onChange={() => toggleArchivedSelection(document.id)}
+                    disabled={deleteBusy}
+                    aria-label={`Selecionar ${document.original_filename}`}
+                  />
+                )}
+                <button
+                  type="button"
+                  className={
+                    "siLibraryItem" +
+                    (selectedArchivedDocument?.id === document.id ? " is-selected" : "")
+                  }
+                  onClick={() => void openArchivedDocument(document)}
+                  disabled={detailBusy || deleteBusy}
+                >
+                  <span className="siLibraryFileIcon"><FileSpreadsheet size={18} /></span>
+                  <span className="siLibraryFileInfo">
+                    <strong>{document.original_filename}</strong>
+                    <small>
+                      {document.file_format.toUpperCase()} · {formatFileSize(document.size_bytes)}
+                    </small>
+                    <small><Clock3 size={11} /> {formatArchiveDate(document.created_at)}</small>
+                  </span>
+                  <span className="siLibraryOpen">
+                    {detailBusy && selectedArchivedDocument?.id === document.id
+                      ? <RefreshCw size={15} className="siSpin" />
+                      : <FolderOpen size={16} />}
+                  </span>
+                </button>
+              </div>
             ))}
           </div>
         ) : (
