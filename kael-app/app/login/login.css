@@ -1,0 +1,212 @@
+.kael-login-page {
+  position: relative;
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  overflow: hidden;
+  padding: 28px 18px;
+  isolation: isolate;
+  color: #eef8f0;
+  background:
+    radial-gradient(ellipse at 17% 13%, rgba(48, 128, 78, .28), transparent 38%),
+    radial-gradient(ellipse at 84% 82%, rgba(26, 108, 81, .22), transparent 36%),
+    linear-gradient(140deg, #03130c 0%, #08291b 54%, #061b14 100%);
+  font-family: "DM Sans", Arial, sans-serif;
+}
+
+.kael-login-atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.kael-login-orb {
+  position: absolute;
+  display: block;
+  width: 300px;
+  height: 300px;
+  border: 1px solid rgba(143, 227, 200, .12);
+  border-radius: 50%;
+  box-shadow: 0 0 90px rgba(69, 173, 116, .08), inset 0 0 80px rgba(69, 173, 116, .04);
+}
+
+.kael-login-orb-one { top: -190px; right: -70px; }
+.kael-login-orb-two { bottom: -220px; left: -100px; width: 390px; height: 390px; }
+
+.kael-login-grid {
+  position: absolute;
+  inset: 0;
+  opacity: .12;
+  background-image:
+    linear-gradient(rgba(180, 231, 192, .06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(180, 231, 192, .06) 1px, transparent 1px);
+  background-size: 58px 58px;
+  mask-image: radial-gradient(ellipse at center, #000, transparent 75%);
+}
+
+.kael-login-card {
+  width: min(100%, 455px);
+  padding: 36px;
+  border: 1px solid rgba(173, 222, 184, .2);
+  border-radius: 28px;
+  background: linear-gradient(145deg, rgba(11, 43, 28, .86), rgba(4, 24, 16, .9));
+  box-shadow: 0 28px 100px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(242, 255, 244, .08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.kael-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.kael-login-mark {
+  display: grid;
+  width: 43px;
+  height: 43px;
+  place-items: center;
+  border: 1px solid rgba(154, 236, 189, .42);
+  border-radius: 14px;
+  color: #c7f6d5;
+  background: linear-gradient(145deg, rgba(63, 154, 98, .4), rgba(8, 48, 30, .8));
+  box-shadow: inset 0 1px rgba(255, 255, 255, .14), 0 8px 28px rgba(36, 125, 76, .16);
+  font: 800 23px/1 "Manrope", Arial, sans-serif;
+}
+
+.kael-login-brand > span:last-child { display: flex; flex-direction: column; gap: 3px; }
+.kael-login-brand strong { color: #f1fff4; font: 800 16px/1 "Manrope", Arial, sans-serif; letter-spacing: .12em; }
+.kael-login-brand small { color: #7fa58d; font-size: 7px; letter-spacing: .19em; }
+
+.kael-login-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 34px;
+  color: #a5dfb8;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .17em;
+}
+
+.kael-login-eyebrow i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #91e7b0;
+  box-shadow: 0 0 12px rgba(145, 231, 176, .75);
+}
+
+.kael-login-card h1 {
+  margin: 13px 0 9px;
+  color: #f2faf4;
+  font: 700 clamp(27px, 6vw, 35px)/1.12 "Manrope", Arial, sans-serif;
+  letter-spacing: -.045em;
+}
+
+.kael-login-card h1 em { color: #9ce4b5; font-style: normal; }
+.kael-login-description { margin: 0; color: #91ac99; font-size: 12px; line-height: 1.65; }
+
+.kael-login-form { display: flex; flex-direction: column; gap: 9px; margin-top: 26px; }
+.kael-login-form label { color: #c9dfce; font-size: 10px; font-weight: 600; }
+
+.kael-login-form > input,
+.kael-login-password-field {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid rgba(171, 216, 181, .17);
+  border-radius: 13px;
+  color: #effaf1;
+  background: rgba(0, 12, 7, .28);
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+
+.kael-login-form > input { padding: 0 14px; outline: none; font: inherit; font-size: 12px; }
+.kael-login-form input::placeholder { color: #658372; opacity: 1; }
+.kael-login-form > input:focus,
+.kael-login-password-field:focus-within {
+  border-color: rgba(143, 227, 200, .58);
+  background: rgba(0, 17, 10, .43);
+  box-shadow: 0 0 0 3px rgba(143, 227, 200, .08);
+}
+
+.kael-login-password-label { display: flex; justify-content: space-between; margin-top: 9px; }
+.kael-login-password-field { display: flex; align-items: center; gap: 10px; padding: 0 12px; color: #87b79a; }
+.kael-login-password-field > input { flex: 1; min-width: 0; height: 46px; border: 0; outline: 0; color: #effaf1; background: transparent; font: inherit; font-size: 12px; }
+.kael-login-visibility { display: grid; width: 34px; height: 34px; place-items: center; border: 0; border-radius: 9px; color: #8caf99; background: transparent; cursor: pointer; }
+.kael-login-visibility:hover { color: #d5f4dc; background: rgba(143, 227, 200, .08); }
+.kael-login-visibility:disabled { cursor: not-allowed; opacity: .5; }
+
+.kael-login-error {
+  margin: 5px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 147, 132, .24);
+  border-radius: 11px;
+  color: #ffc0b6;
+  background: rgba(112, 32, 25, .18);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.kael-login-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 49px;
+  margin-top: 12px;
+  border: 1px solid rgba(190, 255, 211, .35);
+  border-radius: 13px;
+  color: #062014;
+  background: linear-gradient(105deg, #9de7b6, #73c996);
+  box-shadow: 0 9px 25px rgba(44, 139, 79, .18), inset 0 1px rgba(255,255,255,.38);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform .16s ease, filter .16s ease, opacity .16s ease;
+}
+
+.kael-login-submit:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+.kael-login-submit:active:not(:disabled) { transform: scale(.985); }
+.kael-login-submit:disabled { cursor: not-allowed; opacity: .55; }
+
+.kael-login-security {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 24px;
+  padding: 13px;
+  border: 1px solid rgba(148, 211, 166, .12);
+  border-radius: 13px;
+  color: #9adbb0;
+  background: rgba(139, 219, 163, .045);
+}
+
+.kael-login-security > svg { flex: 0 0 auto; margin-top: 1px; }
+.kael-login-security span { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.kael-login-security strong { color: #ccebd4; font-size: 9px; }
+.kael-login-security small { color: #809c89; font-size: 8px; line-height: 1.5; }
+
+.kael-login-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 25px;
+  color: #668473;
+  font-size: 7px;
+  letter-spacing: .15em;
+}
+.kael-login-footer i { width: 3px; height: 3px; border-radius: 50%; background: #75bd8f; }
+
+@media (max-width: 480px) {
+  .kael-login-page { padding: 16px; }
+  .kael-login-card { padding: 26px 21px; border-radius: 23px; }
+  .kael-login-eyebrow { margin-top: 29px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kael-login-form > input, .kael-login-password-field, .kael-login-submit { transition: none; }
+}
