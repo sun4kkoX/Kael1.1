@@ -16,6 +16,7 @@ const python = process.env.KAEL_PYTHON || (
 
 const MAX_RESTARTS = 6;
 const states = [];
+const externalMonitors = new Set();
 let stopping = false;
 
 function runSetup(command, args, cwd, label) {
@@ -103,6 +104,9 @@ function stopAll(exitCode = 0) {
   if (stopping) return;
   stopping = true;
   process.exitCode = exitCode;
+
+  for (const timer of externalMonitors) clearInterval(timer);
+  externalMonitors.clear();
 
   for (const state of states) {
     if (state.restartTimer) clearTimeout(state.restartTimer);
@@ -271,6 +275,7 @@ function monitorPreviouslyRunning(config, port) {
       }
 
       clearInterval(watcher.timer);
+      externalMonitors.delete(watcher.timer);
       console.warn(
         "[" + config.name + "] parou. Iniciando recuperação automática.",
       );
@@ -288,6 +293,7 @@ function monitorPreviouslyRunning(config, port) {
       watcher.checking = false;
     }
   }, 10000);
+  externalMonitors.add(watcher.timer);
 }
 
 async function ensureService(config, port) {
