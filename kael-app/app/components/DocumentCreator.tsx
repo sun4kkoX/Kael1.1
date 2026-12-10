@@ -86,7 +86,10 @@ export default function DocumentCreator() {
   try {
     const response = await fetch("/api/kael/spreadsheets/plan", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-KAEL-Plan-Intent": "kael-ui-v1",
+      },
       body: JSON.stringify({ instruction }),
     });
 
