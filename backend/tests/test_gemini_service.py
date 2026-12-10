@@ -263,6 +263,29 @@ class DeterministicPlanValidationTests(unittest.TestCase):
         self.assertNotIn("Os resultados cresceram 20%.", result.notes)
 
 
+class GeminiFastPathTests(unittest.TestCase):
+
+    @patch(
+        "gemini_service.get_client",
+        side_effect=AssertionError("Gemini must not be called for explicit blank layouts"),
+    )
+    @patch("gemini_service.KAEL_AI_MODE", "gemini")
+    def test_explicit_columns_and_blank_cells_use_fast_path(self, client_mock):
+        result = create_spreadsheet_plan(
+            "Crie uma planilha com as colunas Cliente, Produto e Data do pedido. "
+            "Deixe todas as células vazias."
+        )
+
+        self.assertEqual(result.status, "ready")
+        self.assertEqual(
+            [column.name for column in result.sheets[0].columns],
+            ["Cliente", "Produto", "Data do pedido"],
+        )
+        self.assertEqual(result.sheets[0].rows, [])
+        self.assertIn("nenhuma IA externa", " ".join(result.notes))
+        client_mock.assert_not_called()
+
+
 class GeminiStructuredOutputTests(unittest.TestCase):
 
     def test_gemini_uses_compact_schema_and_still_validates_output(self):
@@ -287,7 +310,7 @@ class GeminiStructuredOutputTests(unittest.TestCase):
             patch("gemini_service.get_client", return_value=client),
         ):
             result = create_spreadsheet_plan(
-                "Crie uma planilha com as colunas Cliente e Produto."
+                "Crie uma planilha com as colunas Cliente e Produto e organize a apresentação de forma simples."
             )
 
         self.assertEqual(result.status, "ready")
@@ -349,7 +372,7 @@ class GeminiStructuredOutputTests(unittest.TestCase):
             patch("gemini_service.get_client", return_value=client),
         ):
             result = create_spreadsheet_plan(
-                "Crie uma planilha com a coluna Cliente."
+                "Crie uma planilha com a coluna Cliente e prepare a estrutura para revisão."
             )
 
         self.assertEqual(result.status, "needs_clarification")
