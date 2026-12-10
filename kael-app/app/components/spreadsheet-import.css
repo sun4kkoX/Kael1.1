@@ -485,9 +485,106 @@
   cursor: wait;
 }
 
+.siLibraryHeadingActions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.siLibrarySelect {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 11px;
+  border: 1px solid rgba(66, 189, 136, .28);
+  border-radius: 9px;
+  color: #42bd88;
+  background: rgba(66, 189, 136, .07);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.siLibrarySelect:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.siSelectionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(66, 189, 136, .2);
+  border-radius: 10px;
+  background: rgba(66, 189, 136, .055);
+}
+
+.siSelectionBar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text, inherit);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.siSelectionBar input,
+.siLibraryCheckbox {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  accent-color: #42bd88;
+  cursor: pointer;
+}
+
+.siSelectionBar > span {
+  color: var(--muted, #8b9c94);
+  font-size: 10px;
+}
+
+.siDeleteSelected {
+  display: inline-flex;
+  min-height: 35px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid rgba(220, 104, 104, .3);
+  border-radius: 9px;
+  color: #f0a3a3;
+  background: rgba(220, 104, 104, .09);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.siDeleteSelected:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
+
 .siLibraryList {
   display: grid;
   gap: 8px;
+}
+
+.siLibraryEntry {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+}
+
+.siLibraryCheckbox {
+  margin: 0 2px 0 3px;
 }
 
 .siLibraryItem {
@@ -620,8 +717,33 @@
     align-items: flex-start;
   }
 
+  .siLibraryHeadingActions {
+    gap: 6px;
+  }
+
   .siLibraryHeading p {
     max-width: 100%;
+  }
+
+  .siLibrarySelect {
+    min-height: 34px;
+    padding: 7px 9px;
+    font-size: 9px;
+  }
+
+  .siSelectionBar {
+    align-items: stretch;
+  }
+
+  .siSelectionBar > span {
+    order: 2;
+    flex-basis: calc(100% - 145px);
+    align-self: center;
+  }
+
+  .siDeleteSelected {
+    order: 3;
+    flex: 1;
   }
 
   .siLibraryRefresh {
