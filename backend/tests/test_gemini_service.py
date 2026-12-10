@@ -299,10 +299,10 @@ class GeminiFastPathTests(unittest.TestCase):
     @patch("gemini_service.KAEL_AI_MODE", "gemini")
     def test_numbered_columns_and_empty_cells_use_fast_path(self, client_mock):
         result = create_spreadsheet_plan(
-            "Crie uma planilha com estas colunas:\\n"
-            "1. Cliente\\n"
-            "2. Produto\\n"
-            "3. Quantidade\\n"
+            "Crie uma planilha com estas colunas:\n"
+            "1. Cliente\n"
+            "2. Produto\n"
+            "3. Quantidade\n"
             "Deixe todas as células vazias."
         )
 
