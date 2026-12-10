@@ -865,6 +865,7 @@ export default function KaelWorkspace() {
   const ambientStyle = preferences.ambientStyle;
   const ambientMotion = preferences.ambientMotion;
   const [activeModule, setActiveModule] = useState<ModuleId>("dashboard");
+  const [sheetsMounted, setSheetsMounted] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [authConnected, setAuthConnected] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -921,6 +922,7 @@ export default function KaelWorkspace() {
   }, [today]);
 
   function navigate(module: ModuleId) {
+    if (module === "sheets") setSheetsMounted(true);
     setActiveModule(module);
     setMobileMenuOpen(false);
   }
@@ -1025,7 +1027,6 @@ export default function KaelWorkspace() {
                     onCreateReminder={() => setModalOpen(true)}
                   />
                 )}
-                {activeModule === "sheets" && <SheetsModule />}
                 {activeModule === "intelligence" && <BusinessIntelligence />}
                 {activeModule === "calendar" && (
                   <CalendarModule
@@ -1046,6 +1047,15 @@ export default function KaelWorkspace() {
                 {activeModule === "team" && <TeamModule onNavigate={navigate} ambientStyle={ambientStyle} setAmbientStyle={updateAmbientStyle} ambientMotion={ambientMotion} setAmbientMotion={updateAmbientMotion} />}
               </PageMotion>
             </AnimatePresence>
+            {sheetsMounted && (
+              <div
+                className="kw-kept-sheets-module"
+                style={{ display: activeModule === "sheets" ? "block" : "none" }}
+                aria-hidden={activeModule !== "sheets"}
+              >
+                <SheetsModule />
+              </div>
+            )}
             <footer className="kw-footer">
               <span><strong>KAEL</strong> INTELLIGENCE PLATFORM</span>
               <span>PRÉVIA VISUAL · DADOS REAIS NÃO CONECTADOS</span>
