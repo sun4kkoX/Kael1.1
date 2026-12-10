@@ -419,7 +419,10 @@ def build_financial_model(
     starting_cash: Any,
     periods: Sequence[dict],
     scenarios: Sequence[dict] | None = None,
+    currency: str | None = None,
 ) -> dict:
+    if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
+        raise ValueError("Informe o código ISO de moeda com três letras, por exemplo BRL ou USD.")
     try:
         opening_cash = Decimal(str(starting_cash))
     except (InvalidOperation, ValueError, TypeError) as error:
@@ -512,7 +515,7 @@ def build_financial_model(
         })
 
     return {
-        "currency": "BRL",
+        "currency": currency,
         "starting_cash": _money(opening_cash),
         "totals": totals,
         "periods": base_rows,
