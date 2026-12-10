@@ -89,7 +89,9 @@ async function readApiResponse<T>(response: Response): Promise<T> {
         ? payload.detail
         : `Erro ao processar arquivo (${response.status}).`;
 
-    throw new Error(detail);
+    const apiError = new Error(detail) as Error & { status: number };
+    apiError.status = response.status;
+    throw apiError;
   }
 
   if (!payload) {
@@ -201,11 +203,22 @@ export default function SpreadsheetImport() {
       setActiveSheet(0);
       setNotice("Leitura concluída com sucesso.");
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Falha ao importar a planilha."
-      );
+      const requiresAuthentication =
+        typeof cause === "object" &&
+        cause !== null &&
+        "status" in cause &&
+        cause.status === 401;
+
+      if (requiresAuthentication) {
+        setError("Entre no painel de acesso que foi aberto. Depois, tente ler o arquivo novamente.");
+        window.dispatchEvent(new Event("kael-auth-required"));
+      } else {
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Falha ao importar a planilha."
+        );
+      }
       setNotice("Não foi possível ler o arquivo.");
     } finally {
       setBusy(false);
@@ -242,11 +255,22 @@ export default function SpreadsheetImport() {
       setActiveSheet(0);
       setNotice("Análise concluída com sucesso.");
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Falha ao analisar a planilha."
-      );
+      const requiresAuthentication =
+        typeof cause === "object" &&
+        cause !== null &&
+        "status" in cause &&
+        cause.status === 401;
+
+      if (requiresAuthentication) {
+        setError("Entre no painel de acesso que foi aberto. Depois, tente analisar o arquivo novamente.");
+        window.dispatchEvent(new Event("kael-auth-required"));
+      } else {
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Falha ao analisar a planilha."
+        );
+      }
       setNotice("Não foi possível concluir a análise.");
     } finally {
       setBusy(false);
