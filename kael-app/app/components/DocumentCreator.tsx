@@ -95,7 +95,8 @@ export default function DocumentCreator() {
       body: JSON.stringify({ instruction }),
     });
 
-    const data = await response.json() as {
+    const responseText = await response.text();
+    type PlanResponse = {
       detail?: string;
       status?: string;
       title?: string;
@@ -107,6 +108,30 @@ export default function DocumentCreator() {
       questions?: string[];
       notes?: string[];
     };
+
+    let data: PlanResponse = {};
+
+    if (!responseText.trim()) {
+      throw new Error(
+        `A API retornou uma resposta vazia (HTTP ${response.status}). Confira se as portas 3000 e 8000 estão ativas.`
+      );
+    }
+
+    try {
+      data = JSON.parse(responseText) as PlanResponse;
+    } catch {
+      const preview = responseText
+        .replace(/<[^>]*>/g, " ")
+        .replace(/\\s+/g, " ")
+        .trim()
+        .slice(0, 180);
+
+      throw new Error(
+        response.ok
+          ? "A API retornou uma resposta inválida, não foi possível ler o resultado."
+          : `Falha na API (HTTP ${response.status}). ${preview}`
+      );
+    }
 
     if (!response.ok) {
       if (response.status === 401) {
