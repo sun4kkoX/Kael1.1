@@ -356,6 +356,184 @@ def _split_offline_column_list(raw_columns: str) -> list[str] | None:
     return items
 
 
+def _infer_explicit_data_type(column_name: str, value: str) -> Literal[
+    "text", "number", "date", "currency", "percentage", "formula"
+]:
+    """Infer a spreadsheet cell type from its explicit header and literal value."""
+    column = _normalize_grounding_text(column_name)
+    clean_value = value.strip()
+
+    if clean_value.startswith("="):
+        return "formula"
+    if "%" in clean_value or re.search(r"\b(?:percentual|porcentagem|taxa)\b", column):
+        return "percentage"
+    if (
+        re.search(r"\b(?:data|date)\b", column)
+        or re.fullmatch(r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}", clean_value)
+    ):
+        return "date"
+    if (
+        re.search(r"\b(?:valor|preco|custo|faturamento|receita|saldo|total)\b", column)
+        or re.match(r"^(?:R\\$|US\\$|\\$|€|£)\\s*", clean_value, flags=re.IGNORECASE)
+    ):
+        return "currency"
+    if (
+        re.search(r"\b(?:quantidade|qtd|unidades|estoque|numero|número)\b", column)
+        or re.fullmatch(r"[-+]?\\d+(?:[.,]\\d+)?", clean_value)
+    ):
+        return "number"
+    return "text"
+
+
+def _create_explicit_records_plan(instruction: str) -> SpreadsheetPlan | None:
+    """Build rows locally only when columns and every record value are explicit."""
+    columns_header = re.search(
+        r"\bcolunas?\\s*:?\\s*\\r?\\n(?=\\s*(?:\\d+[.)]|[-*•]))",
+        instruction,
+        flags=re.IGNORECASE,
+    )
+    if columns_header is None:
+        return None
+
+    column_names: list[str] = []
+    for line in instruction[columns_header.end():].splitlines():
+        if not line.strip():
+            if column_names:
+                break
+            continue
+        item = re.match(r"^\\s*(?:\\d+[.)]|[-*•])\\s*(.+?)\\s*$", line)
+        if not item:
+            if column_names:
+                break
+            continue
+        name = item.group(1).strip().rstrip(" ,;")
+        if name.endswith("."):
+            name = name[:-1].rstrip()
+        if name:
+            column_names.append(name)
+
+    if (
+        not column_names
+        or len(column_names) > MAX_PLAN_COLUMNS
+        or any(len(name) > MAX_PLAN_LABEL_LENGTH for name in column_names)
+        or len({_normalize_grounding_text(name) for name in column_names}) != len(column_names)
+    ):
+        return None
+
+    column_lookup = {
+        _normalize_grounding_text(name): name for name in column_names
+    }
+    labels = sorted(column_names, key=len, reverse=True)
+    label_group = "|".join(re.escape(label) for label in labels)
+    field_pattern = re.compile(
+        rf"(?<![\\w])({label_group})\\s*:\\s*(.*?)"
+        rf"(?=(?:,\\s*(?:{label_group})\\s*:)|$)",
+        flags=re.IGNORECASE,
+    )
+    record_pattern = re.compile(
+        r"(?im)^\\s*\\*{0,2}registro\\s+\\d+\\*{0,2}\\s*:?\\s*(.*?)\\s*$"
+    )
+    record_headers = list(record_pattern.finditer(instruction))
+    if not record_headers:
+        return None
+    if len(record_headers) > MAX_PLAN_ROWS:
+        return None
+
+    rows: list[list[str | None]] = []
+    row_types: list[list[Literal[
+        "text", "number", "date", "currency", "percentage", "formula"
+    ]]] = []
+
+    for index, header in enumerate(record_headers):
+        next_start = (
+            record_headers[index + 1].start()
+            if index + 1 < len(record_headers)
+            else len(instruction)
+        )
+        record_text = header.group(1) + "\n" + instruction[header.end():next_start]
+        values: dict[str, str] = {}
+
+        for line in record_text.splitlines():
+            clean_line = re.sub(r"^\\s*[-*•]\\s*", "", line).strip()
+            clean_line = clean_line.replace("**", "").replace("__", "")
+            if not clean_line:
+                continue
+
+            matches = list(field_pattern.finditer(clean_line))
+            if not matches:
+                if ":" in clean_line:
+                    return None
+                continue
+
+            for field in matches:
+                source_label = field.group(1).strip()
+                normalized_label = _normalize_grounding_text(source_label)
+                canonical_label = column_lookup.get(normalized_label)
+                if canonical_label is None:
+                    return None
+
+                value = field.group(2).strip()
+                if value.endswith(".") and not re.search(r"\\d\\.\\d$", value):
+                    value = value[:-1].rstrip()
+                if not value or normalized_label in values:
+                    return None
+                values[normalized_label] = value
+
+        if not values:
+            return None
+
+        row: list[str | None] = []
+        types: list[Literal[
+            "text", "number", "date", "currency", "percentage", "formula"
+        ]] = []
+        for column_name in column_names:
+            normalized = _normalize_grounding_text(column_name)
+            value = values.get(normalized)
+            row.append(value)
+            types.append(
+                _infer_explicit_data_type(column_name, value)
+                if value is not None
+                else "text"
+            )
+        rows.append(row)
+        row_types.append(types)
+
+    columns = []
+    for column_index, column_name in enumerate(column_names):
+        observed_types = [
+            types[column_index]
+            for row, types in zip(rows, row_types)
+            if row[column_index] is not None
+        ]
+        data_type = observed_types[0] if observed_types else "text"
+        if any(value_type != data_type for value_type in observed_types):
+            return None
+        columns.append(ColumnDraft(name=column_name, data_type=data_type))
+
+    title_match = re.search(
+        r"\b(?:planilha|documento)\\s+(?:chamada|intitulada)\\s+([^,\\n.]+)",
+        instruction,
+        flags=re.IGNORECASE,
+    )
+    title = title_match.group(1).strip().strip("* \\"'“”") if title_match else "Documento KAEL"
+
+    draft = SpreadsheetPlan(
+        status="ready",
+        title=title,
+        sheets=[
+            SheetDraft(name="Planilha 1", columns=columns, rows=rows),
+        ],
+        notes=[],
+    )
+    validated = validate_plan_against_instruction(instruction, draft)
+    if validated.status == "ready":
+        validated.notes = [
+            "Registros estruturados a partir dos valores explícitos do pedido.",
+            "Nenhum registro ou valor adicional foi criado.",
+        ]
+    return validated
+
+
 def _create_offline_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
     """Build only an explicitly named column structure without external AI."""
     if "=" in instruction:
@@ -555,7 +733,13 @@ def create_spreadsheet_plan(instruction: str) -> SpreadsheetPlan:
     if KAEL_AI_MODE != "gemini":
         return _create_offline_spreadsheet_plan(instruction)
 
-    # Skip the remote model for unambiguous, explicitly listed column layouts.
+    # Structured records with exact headers and explicit label/value pairs can
+    # be assembled locally, without a slow model round-trip or invented data.
+    records_plan = _create_explicit_records_plan(instruction)
+    if records_plan is not None:
+        return records_plan
+
+    # Skip the remote model for unambiguous, explicitly listed blank layouts.
     # This keeps simple requests fast and avoids consuming the user's free quota.
     explicit_plan = _create_offline_spreadsheet_plan(instruction)
     if explicit_plan.status == "ready":
