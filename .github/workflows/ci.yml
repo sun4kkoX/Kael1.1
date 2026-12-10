@@ -70,6 +70,14 @@ jobs:
           NODE
           exit "$audit_status"
 
+      - name: Verify authentication environment diagnostic
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://kael-ci.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          SUPABASE_SECRET_KEY: sb_secret_ci_placeholder
+          KAEL_LOGIN_RATE_LIMIT_SECRET: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        run: npm run check:auth-env
+
       - name: TypeScript
         run: npx tsc --noEmit
 
