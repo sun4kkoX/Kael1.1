@@ -866,6 +866,7 @@ export default function KaelWorkspace() {
   const ambientMotion = preferences.ambientMotion;
   const [activeModule, setActiveModule] = useState<ModuleId>("dashboard");
   const [sheetsMounted, setSheetsMounted] = useState(false);
+  const [intelligenceMounted, setIntelligenceMounted] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [authConnected, setAuthConnected] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -923,6 +924,7 @@ export default function KaelWorkspace() {
 
   function navigate(module: ModuleId) {
     if (module === "sheets") setSheetsMounted(true);
+    if (module === "intelligence") setIntelligenceMounted(true);
     setActiveModule(module);
     setMobileMenuOpen(false);
   }
@@ -1027,7 +1029,6 @@ export default function KaelWorkspace() {
                     onCreateReminder={() => setModalOpen(true)}
                   />
                 )}
-                {activeModule === "intelligence" && <BusinessIntelligence />}
                 {activeModule === "calendar" && (
                   <CalendarModule
                     today={today}
@@ -1054,6 +1055,15 @@ export default function KaelWorkspace() {
                 aria-hidden={activeModule !== "sheets"}
               >
                 <SheetsModule />
+              </div>
+            )}
+            {intelligenceMounted && (
+              <div
+                className="kw-kept-intelligence-module"
+                style={{ display: activeModule === "intelligence" ? "block" : "none" }}
+                aria-hidden={activeModule !== "intelligence"}
+              >
+                <BusinessIntelligence />
               </div>
             )}
             <footer className="kw-footer">
