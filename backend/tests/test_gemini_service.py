@@ -292,6 +292,28 @@ class GeminiFastPathTests(unittest.TestCase):
         self.assertEqual(result.sheets[0].rows, [])
         client_mock.assert_not_called()
 
+    @patch(
+        "gemini_service.get_client",
+        side_effect=AssertionError("Gemini must not be called for numbered blank columns"),
+    )
+    @patch("gemini_service.KAEL_AI_MODE", "gemini")
+    def test_numbered_columns_and_empty_cells_use_fast_path(self, client_mock):
+        result = create_spreadsheet_plan(
+            "Crie uma planilha com estas colunas:\\n"
+            "1. Cliente\\n"
+            "2. Produto\\n"
+            "3. Quantidade\\n"
+            "Deixe todas as células vazias."
+        )
+
+        self.assertEqual(result.status, "ready")
+        self.assertEqual(
+            [column.name for column in result.sheets[0].columns],
+            ["Cliente", "Produto", "Quantidade"],
+        )
+        self.assertEqual(result.sheets[0].rows, [])
+        client_mock.assert_not_called()
+
     def test_numbered_columns_with_records_are_sent_to_gemini(self):
         from types import SimpleNamespace
         from unittest.mock import MagicMock
@@ -312,14 +334,14 @@ class GeminiFastPathTests(unittest.TestCase):
         )
 
         instruction = (
-            "Crie uma planilha chamada Teste de Vendas com exatamente estas colunas:\\n"
-            "1. Cliente\\n"
-            "2. Produto\\n"
-            "3. Quantidade\\n"
-            "4. Valor Unitário\\n"
-            "5. Data da Venda\\n\\n"
+            "Crie uma planilha chamada Teste de Vendas com exatamente estas colunas:\n"
+            "1. Cliente\n"
+            "2. Produto\n"
+            "3. Quantidade\n"
+            "4. Valor Unitário\n"
+            "5. Data da Venda\n\n"
             "Registro 1: Cliente: Ana, Produto: Caderno, Quantidade: 2, "
-            "Valor Unitário: R$ 15,00, Data da Venda: 10/12/2026.\\n"
+            "Valor Unitário: R$ 15,00, Data da Venda: 10/12/2026.\n"
             "Registro 2: Cliente: Bruno, Produto: Mochila, Quantidade: 1, "
             "Valor Unitário: R$ 120,00, Data da Venda: 10/12/2026."
         )
