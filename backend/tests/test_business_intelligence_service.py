@@ -66,6 +66,7 @@ class ParetoAndRankingTests(unittest.TestCase):
         self.assertEqual(result["total"], "100.00")
         self.assertEqual(result["data"][0]["category"], "A")
         self.assertEqual(result["data"][0]["cumulative_percent"], "80.00")
+        self.assertTrue(result["data"][0]["within_80_percent"])
         self.assertEqual(result["categories_to_reach_80_percent"], 1)
 
     def test_pareto_rejects_negative_values(self):
@@ -140,6 +141,12 @@ class FinancialModelTests(unittest.TestCase):
         del incomplete["income_taxes"]
         with self.assertRaisesRegex(ValueError, "income_taxes"):
             build_financial_model("500", [incomplete], currency="BRL")
+
+    def test_missing_month_is_not_silently_skipped_in_cash_flow(self):
+        january = dict(self.period)
+        february = dict(self.period, period="2026-03")
+        with self.assertRaisesRegex(ValueError, "intervalo sem dados"):
+            build_financial_model("500", [january, february], currency="BRL")
 
 
 class FormulaGenerationTests(unittest.TestCase):
