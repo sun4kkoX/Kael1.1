@@ -515,7 +515,7 @@ def _create_explicit_records_plan(instruction: str) -> SpreadsheetPlan | None:
         instruction,
         flags=re.IGNORECASE,
     )
-    title = title_match.group(1).strip().strip("* \\"'“”") if title_match else "Documento KAEL"
+    title = title_match.group(1).strip().strip("* '“”") if title_match else "Documento KAEL"
 
     draft = SpreadsheetPlan(
         status="ready",
