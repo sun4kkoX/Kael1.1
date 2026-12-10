@@ -122,7 +122,7 @@ export default function DocumentCreator() {
     } catch {
       const preview = responseText
         .replace(/<[^>]*>/g, " ")
-        .replace(/\\s+/g, " ")
+        .replace(/\s+/g, " ")
         .trim()
         .slice(0, 180);
 
