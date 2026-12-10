@@ -21,6 +21,7 @@ MAX_XLSX_MEMBER_SIZE = 32 * 1024 * 1024
 MAX_XLSX_UNCOMPRESSED_SIZE = 64 * 1024 * 1024
 MAX_XLSX_COMPRESSION_RATIO = 200
 MAX_CSV_FIELD_SIZE = 1 * 1024 * 1024
+LEGACY_XLS_SIGNATURE = bytes.fromhex("d0cf11e0a1b11ae1")
 
 NON_CSV_BINARY_SIGNATURES = (
     b"PK\x03\x04",
@@ -162,8 +163,8 @@ def _validate_xlsx_archive(content: bytes, extension: str) -> None:
     """Validate XLSX/XLSM ZIP metadata before pandas/openpyxl parses the workbook."""
     if content.startswith(bytes.fromhex("d0cf11e0a1b11ae1")):
         raise ValueError(
-            "Este arquivo usa o formato antigo do Excel (.xls) ou está protegido por senha. "
-            "Salve uma cópia como .xlsx ou .xlsm."
+            "Este arquivo está no formato binário antigo do Excel (.xls). "
+            "Selecione-o com a extensão .xls ou salve uma cópia como .xlsx ou .xlsm."
         )
     if not content.startswith(b"PK"):
         raise ValueError(
@@ -268,6 +269,14 @@ def _validate_xlsx_archive(content: bytes, extension: str) -> None:
         ) from error
 
 
+def _validate_legacy_xls(content: bytes) -> None:
+    """Reject files that merely use .xls as a filename but are not BIFF/OLE workbooks."""
+    if not content.startswith(LEGACY_XLS_SIGNATURE):
+        raise ValueError(
+            "O conteúdo não corresponde a uma planilha Excel antiga válida (.xls)."
+        )
+
+
 def _load_frames(filename, content):
     if not content:
         raise ValueError("O arquivo está vazio.")
@@ -277,9 +286,9 @@ def _load_frames(filename, content):
 
     extension = Path(filename).suffix.lower()
 
-    if extension not in {".xlsx", ".xlsm", ".csv"}:
+    if extension not in {".xls", ".xlsx", ".xlsm", ".csv"}:
         raise ValueError(
-            "Formato não suportado. Envie um arquivo XLSX, XLSM ou CSV."
+            "Formato não suportado. Envie um arquivo XLS, XLSX, XLSM ou CSV."
         )
 
     frames = []
@@ -311,15 +320,22 @@ def _load_frames(filename, content):
                 ) from decode_error
 
         else:
-            _validate_xlsx_archive(content, extension)
-            workbook = pd.ExcelFile(
-                BytesIO(content),
-                engine="openpyxl",
-                engine_kwargs={
-                    "read_only": True,
-                    "data_only": True,
-                },
-            )
+            if extension == ".xls":
+                _validate_legacy_xls(content)
+                workbook = pd.ExcelFile(
+                    BytesIO(content),
+                    engine="calamine",
+                )
+            else:
+                _validate_xlsx_archive(content, extension)
+                workbook = pd.ExcelFile(
+                    BytesIO(content),
+                    engine="openpyxl",
+                    engine_kwargs={
+                        "read_only": True,
+                        "data_only": True,
+                    },
+                )
 
             if len(workbook.sheet_names) > MAX_SHEETS:
                 raise ValueError(

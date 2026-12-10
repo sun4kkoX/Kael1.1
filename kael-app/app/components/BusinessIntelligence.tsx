@@ -454,9 +454,9 @@ export default function BusinessIntelligence() {
             <form onSubmit={importFile} className="kw-bi-form">
               <label className="kw-bi-file-picker">
                 <Upload size={19} />
-                <span>{file ? file.name : "Escolher arquivo XLSX, XLSM ou CSV"}</span>
+                <span>{file ? file.name : "Escolher arquivo XLS, XLSX, XLSM ou CSV"}</span>
                 <small>Limite de 10 MB</small>
-                <input type="file" accept=".xlsx,.xlsm,.csv" disabled={importBusy || analysisBusy} onChange={(event) => {
+                <input type="file" accept=".xls,.xlsx,.xlsm,.csv" disabled={importBusy || analysisBusy} onChange={(event) => {
                   setFile(event.target.files?.[0] ?? null);
                   setImportInfo(null); setAnalysis(null); setDataError(""); setDataNotice("");
                 }} />

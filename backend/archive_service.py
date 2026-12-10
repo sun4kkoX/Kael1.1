@@ -17,6 +17,7 @@ DELETE_BATCH_SIZE = 1000
 ANALYSIS_ENGINE_VERSION = "deterministic-v2"
 
 CSV_MIME_TYPE = "text/csv"
+XLS_MIME_TYPE = "application/vnd.ms-excel"
 XLSX_MIME_TYPE = (
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 )
@@ -393,11 +394,12 @@ def save_imported_document(
     safe_name = _safe_filename(filename)
     file_format = PurePosixPath(safe_name).suffix.lower().lstrip(".")
 
-    if file_format not in {"csv", "xlsx", "xlsm"}:
-        raise ArchiveError(400, "Formato não suportado. Envie XLSX, XLSM ou CSV.")
+    if file_format not in {"csv", "xls", "xlsx", "xlsm"}:
+        raise ArchiveError(400, "Formato não suportado. Envie XLS, XLSX, XLSM ou CSV.")
 
     mime_type = {
         "csv": CSV_MIME_TYPE,
+        "xls": XLS_MIME_TYPE,
         "xlsx": XLSX_MIME_TYPE,
         "xlsm": XLSM_MIME_TYPE,
     }[file_format]
@@ -507,8 +509,8 @@ def find_imported_document(
     safe_name = _safe_filename(filename)
     file_format = PurePosixPath(safe_name).suffix.lower().lstrip(".")
 
-    if file_format not in {"csv", "xlsx", "xlsm"}:
-        raise ArchiveError(400, "Formato não suportado. Envie XLSX, XLSM ou CSV.")
+    if file_format not in {"csv", "xls", "xlsx", "xlsm"}:
+        raise ArchiveError(400, "Formato não suportado. Envie XLS, XLSX, XLSM ou CSV.")
 
     resolved_org, _ = resolve_organization(
         user_id,

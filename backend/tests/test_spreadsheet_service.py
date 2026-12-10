@@ -1,6 +1,8 @@
+import gzip
 import unittest
 import zipfile
 from io import BytesIO
+from pathlib import Path
 
 import pandas as pd
 
@@ -89,6 +91,25 @@ class SpreadsheetServiceTests(unittest.TestCase):
         self.assertEqual(sheet["name"], "Estoque")
         self.assertEqual(sheet["row_count"], 3)
         self.assertEqual(sheet["rows"][0], ["Notebook", 2])
+
+    def test_legacy_xls_is_read_with_calamine(self):
+        fixture = Path(__file__).parent / "fixtures" / "legacy_sample.xls.gz"
+        content = gzip.decompress(fixture.read_bytes())
+
+        result = read_spreadsheet("estoque.xls", content)
+        sheet = result["sheets"][0]
+
+        self.assertEqual(result["format"], "xls")
+        self.assertEqual(sheet["name"], "Estoque")
+        self.assertEqual(sheet["columns"], ["Produto", "Quantidade"])
+        self.assertEqual(sheet["preview"][0], ["Notebook", 2])
+
+    def test_legacy_xls_content_with_xlsx_extension_gets_clear_feedback(self):
+        fixture = Path(__file__).parent / "fixtures" / "legacy_sample.xls.gz"
+        content = gzip.decompress(fixture.read_bytes())
+
+        with self.assertRaisesRegex(ValueError, "formato binário antigo.*xls"):
+            read_spreadsheet("estoque.xlsx", content)
 
     def test_external_workbook_links_are_rejected(self):
         with_external_link = rewrite_xlsx(

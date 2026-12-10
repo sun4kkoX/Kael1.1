@@ -4,7 +4,8 @@
 
 - All endpoints require a verified Supabase Bearer session.
 - Calculations run in the KAEL backend using the Python standard library and dependencies already installed in the project. No paid AI provider is called.
-- Spreadsheet import supports CSV, XLSX and XLSM files up to 10 MB.
+- Spreadsheet import supports CSV, legacy XLS, XLSX and XLSM files up to 10 MB.
+- Legacy XLS is parsed with pandas' Calamine engine; embedded macros are never executed.
 - XLSM VBA payloads are treated as inert archive data. KAEL reads workbook cells in read-only/data-only mode and never executes VBA. External workbook links, ActiveX, embedded OLE objects and Excel 4 macro sheets remain blocked.
 - Inputs are processed in memory. These endpoints do not write source rows or financial assumptions to the database.
 - Missing values are not silently changed to zero. For financial models, provide zero only when the value is known to be zero.

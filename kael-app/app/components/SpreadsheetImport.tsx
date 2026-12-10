@@ -151,9 +151,9 @@ export default function SpreadsheetImport() {
       return;
     }
 
-    if (!/\.(xlsx|xlsm|csv)$/i.test(selected.name)) {
+    if (!/\.(xls|xlsx|xlsm|csv)$/i.test(selected.name)) {
       setFile(null);
-      setError("Escolha um arquivo XLSX, XLSM ou CSV.");
+      setError("Escolha um arquivo XLS, XLSX, XLSM ou CSV.");
       return;
     }
 
@@ -305,7 +305,7 @@ export default function SpreadsheetImport() {
 
         <div className="siUploadText">
           <strong>Selecione sua planilha</strong>
-          <span>XLSX, XLSM ou CSV · Até 10 MB</span>
+          <span>XLS, XLSX, XLSM ou CSV · Até 10 MB</span>
           {file && <small>{file.name}</small>}
         </div>
 
@@ -313,7 +313,7 @@ export default function SpreadsheetImport() {
           ref={inputRef}
           className="siHiddenInput"
           type="file"
-          accept=".xlsx,.xlsm,.csv"
+          accept=".xls,.xlsx,.xlsm,.csv"
           onChange={(event) => {
             selectFile(event.target.files?.[0] ?? null);
             event.currentTarget.value = "";
