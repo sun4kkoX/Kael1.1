@@ -92,7 +92,7 @@ function hasTrustedOrigin(request: Request): boolean {
   }
 }
 
-type Action = "import" | "analyze";
+type Action = "import" | "analyze" | "intelligence";
 
 async function readBoundedBody(
   request: Request,
@@ -307,10 +307,10 @@ export async function forwardSpreadsheetUpload(
   }
 
   try {
-    const endpoint = new URL(
-      `/api/spreadsheets/${action}`,
-      backendBaseUrl,
-    );
+    const backendPath = action === "intelligence"
+      ? "/api/intelligence/file/analyze"
+      : `/api/spreadsheets/${action}`;
+    const endpoint = new URL(backendPath, backendBaseUrl);
 
     const localDevelopment =
       process.env.NODE_ENV === "development" &&
@@ -328,6 +328,31 @@ export async function forwardSpreadsheetUpload(
     // 6. Encaminhar arquivo e token validado.
     const outgoing = new FormData();
     outgoing.append("file", file, file.name);
+
+    if (action === "intelligence") {
+      const allowedFields = [
+        "analysis_type",
+        "sheet_name",
+        "date_column",
+        "value_column",
+        "category_column",
+        "ranking_limit",
+        "ranking_direction",
+        "organization_id",
+      ] as const;
+
+      for (const field of allowedFields) {
+        const values = incoming.getAll(field);
+        if (values.length > 1 || values.some((value) => typeof value !== "string")) {
+          return NextResponse.json(
+            { detail: "O formulário contém campos duplicados ou inválidos." },
+            { status: 400 },
+          );
+        }
+        const value = values[0];
+        if (typeof value === "string") outgoing.set(field, value);
+      }
+    }
 
     const response = await fetch(endpoint, {
       method: "POST",
