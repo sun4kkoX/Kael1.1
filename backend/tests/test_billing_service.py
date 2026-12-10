@@ -28,7 +28,7 @@ class AsaasBillingServiceTests(unittest.TestCase):
             "id": "evt_checkout_paid_1",
             "event": "CHECKOUT_PAID",
             "dateCreated": "2026-12-10 10:30:00",
-            "checkout": {"id": "checkout_123"},
+            "checkout": {"id": "checkout_123", "customer": "cus_123"},
         })
 
         self.assertEqual(result, "activated")
@@ -39,6 +39,7 @@ class AsaasBillingServiceTests(unittest.TestCase):
         payload = rpc.call_args.args[1]
         self.assertEqual(payload["p_checkout_id"], "checkout_123")
         self.assertIsNone(payload["p_external_reference"])
+        self.assertEqual(payload["p_customer_id"], "cus_123")
 
     @patch("billing_service._supabase_rpc", return_value="recorded")
     def test_subscription_created_maps_external_reference_and_subscription(self, rpc):
@@ -50,6 +51,7 @@ class AsaasBillingServiceTests(unittest.TestCase):
                 "id": "sub_123",
                 "status": "ACTIVE",
                 "externalReference": SESSION_ID,
+                "customer": "cus_123",
             },
         })
 
@@ -58,6 +60,7 @@ class AsaasBillingServiceTests(unittest.TestCase):
         self.assertEqual(payload["p_external_reference"], SESSION_ID)
         self.assertEqual(payload["p_subscription_id"], "sub_123")
         self.assertEqual(payload["p_subscription_status"], "ACTIVE")
+        self.assertEqual(payload["p_customer_id"], "cus_123")
 
     @patch("billing_service._supabase_rpc", return_value="activated")
     def test_recurring_payment_maps_subscription_id(self, rpc):
