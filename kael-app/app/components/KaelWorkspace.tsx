@@ -36,11 +36,13 @@ import type { LucideIcon } from "lucide-react";
 import SpreadsheetImport from "./SpreadsheetImport";
 import DocumentCreator from "./DocumentCreator";
 import AuthAccess from "./AuthAccess";
+import BusinessIntelligence from "./BusinessIntelligence";
 import "./kael-workspace.css";
 
 type ModuleId =
   | "dashboard"
   | "sheets"
+  | "intelligence"
   | "calendar"
   | "notifications"
   | "results"
@@ -103,6 +105,7 @@ type NavItem = {
 const navItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "sheets", label: "Planilhas", icon: FileSpreadsheet },
+  { id: "intelligence", label: "Inteligência", icon: BarChart3 },
   { id: "calendar", label: "Calendário", icon: CalendarDays },
   { id: "notifications", label: "Notificações", icon: Bell },
   { id: "results", label: "Resultados", icon: BarChart3 },
@@ -1023,6 +1026,7 @@ export default function KaelWorkspace() {
                   />
                 )}
                 {activeModule === "sheets" && <SheetsModule />}
+                {activeModule === "intelligence" && <BusinessIntelligence />}
                 {activeModule === "calendar" && (
                   <CalendarModule
                     today={today}
