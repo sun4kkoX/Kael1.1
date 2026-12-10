@@ -451,6 +451,13 @@ def _create_explicit_records_plan(instruction: str) -> SpreadsheetPlan | None:
             else len(instruction)
         )
         record_text = header.group(1) + "\n" + instruction[header.end():next_start]
+        # Stop at a separate instruction section after the final data record.
+        trailing_rules = re.search(
+            r"(?im)^\s*(?:regras(?:\s+obrigat[oó]rias)?|observa[cç][oõ]es)\s*:\s*$",
+            record_text,
+        )
+        if trailing_rules:
+            record_text = record_text[:trailing_rules.start()]
         values: dict[str, str] = {}
 
         for line in record_text.splitlines():
