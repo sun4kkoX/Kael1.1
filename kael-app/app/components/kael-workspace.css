@@ -1309,3 +1309,21 @@ button:active:not(:disabled) {
     transform: scale(.97);
   }
 }
+
+
+/* Entrada discreta da conta — permanece dentro do workspace */
+.kw-account-access {
+  min-width: auto;
+  gap: 7px;
+  padding: 0 10px;
+}
+.kw-account-access span {
+  color: #bed8c6;
+  font-size: 9px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .kw-account-access { width: 35px; min-width: 35px; padding: 0; }
+  .kw-account-access span { display: none; }
+}
