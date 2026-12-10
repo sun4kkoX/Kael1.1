@@ -1284,3 +1284,24 @@
 @media (prefers-reduced-motion: reduce) {
   .kw-leaf, .kw-background-glow { animation: none !important; }
 }
+
+
+/* Feedback tátil consistente nos controles dos módulos */
+button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button:active:not(:disabled) {
+  transform: scale(.985);
+  filter: brightness(1.06);
+  transition-duration: .1s !important;
+}
+.kw-switch:active:not(:disabled) {
+  transform: scale(.96);
+}
+@media (hover: none) and (pointer: coarse) {
+  .kw-week-day:active, .kw-month-day:active,
+  .kw-mobile-nav button:active, .kw-theme-options button:active {
+    transform: scale(.97);
+  }
+}
