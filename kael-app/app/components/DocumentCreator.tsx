@@ -104,6 +104,11 @@ export default function DocumentCreator() {
     };
 
     if (!response.ok) {
+      if (response.status === 401) {
+        window.dispatchEvent(new Event("kael-auth-required"));
+        throw new Error("Entre no painel de acesso que foi aberto e clique novamente em Gerar prévia.");
+      }
+
       throw new Error(data.detail || `Erro HTTP ${response.status}`);
     }
 
