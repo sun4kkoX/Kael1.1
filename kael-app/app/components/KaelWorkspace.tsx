@@ -617,7 +617,37 @@ type ResultsSheet = {
 
 type SavedResults = {
   filename?: string;
-  sheets: ResultsSheet[];
+  sheets?: ResultsSheet[];
+  engine?: string;
+  analysis_type?: "time" | "pareto" | "ranking";
+  sheet_name?: string;
+  row_count?: number;
+  columns?: string[];
+  result?: {
+    metric_column?: string;
+    date_column?: string;
+    category_column?: string;
+    value_column?: string;
+    unit?: string;
+    grain?: string;
+    total?: string;
+    category_count?: number;
+    categories_to_reach_80_percent?: number;
+    periods?: Array<{
+      period: string;
+      value: string;
+      mom_change_percent?: string | null;
+      yoy_change_percent?: string | null;
+    }>;
+    data?: Array<{
+      rank: number;
+      category: string;
+      value: string;
+      share_percent?: string | null;
+      cumulative_percent?: string | null;
+    }>;
+    notes?: string[];
+  };
 };
 
 type LoadedResults = {
@@ -714,13 +744,20 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
             const latestAnalysis = detail?.analyses?.[0];
             const analysisResult = latestAnalysis?.result;
 
-            if (!analysisResult || !Array.isArray(analysisResult.sheets) || !analysisResult.sheets.length) {
+            const hasSpreadsheetAnalysis =
+              Array.isArray(analysisResult?.sheets) && analysisResult.sheets.length > 0;
+            const hasBusinessIntelligenceAnalysis =
+              analysisResult?.engine === "kael_business_intelligence_v1" &&
+              ["time", "pareto", "ranking"].includes(analysisResult.analysis_type ?? "") &&
+              Boolean(analysisResult.result);
+
+            if (!analysisResult || (!hasSpreadsheetAnalysis && !hasBusinessIntelligenceAnalysis)) {
               return null;
             }
 
             return {
               documentId: document.id,
-              filename: document.original_filename,
+              filename: analysisResult.filename || document.original_filename,
               analyzedAt: latestAnalysis.created_at,
               result: analysisResult,
             } satisfies LoadedResults;
@@ -754,21 +791,47 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
   }, [reloadKey]);
 
   const selectedResult = results.find((item) => item.documentId === selectedDocumentId) ?? results[0] ?? null;
-  const totalSheets = results.reduce((count, item) => count + item.result.sheets.length, 0);
+  const totalSheets = results.reduce(
+    (count, item) => count + (item.result.sheets?.length ?? (item.result.engine ? 1 : 0)),
+    0,
+  );
   const totalIndicators = results.reduce(
-    (count, item) => count + item.result.sheets.reduce(
-      (sheetCount, sheet) => sheetCount + (sheet.dashboard?.numeric_metrics?.length ?? 0),
-      0,
+    (count, item) => count + (
+      item.result.sheets
+        ? item.result.sheets.reduce(
+            (sheetCount, sheet) => sheetCount + (sheet.dashboard?.numeric_metrics?.length ?? 0),
+            0,
+          )
+        : item.result.result?.periods?.length ?? item.result.result?.data?.length ?? 0
     ),
     0,
   );
   const totalRecords = results.reduce(
-    (count, item) => count + item.result.sheets.reduce(
-      (sheetCount, sheet) => sheetCount + (sheet.dashboard?.kpis?.total_records ?? sheet.row_count ?? 0),
-      0,
+    (count, item) => count + (
+      item.result.sheets
+        ? item.result.sheets.reduce(
+            (sheetCount, sheet) => sheetCount + (sheet.dashboard?.kpis?.total_records ?? sheet.row_count ?? 0),
+            0,
+          )
+        : item.result.row_count ?? 0
     ),
     0,
   );
+  const selectedBIData =
+    selectedResult?.result.engine === "kael_business_intelligence_v1"
+      ? selectedResult.result.result
+      : undefined;
+  const selectedBIItems = selectedBIData && selectedResult?.result.analysis_type === "time"
+    ? (selectedBIData.periods ?? []).map((item) => ({
+        label: item.period,
+        value: Number(item.value),
+        secondary: item.mom_change_percent ? "MoM " + item.mom_change_percent + "%" : "",
+      }))
+    : (selectedBIData?.data ?? []).map((item) => ({
+        label: item.category,
+        value: Number(item.value),
+        secondary: item.share_percent ? item.share_percent + "%" : "",
+      }));
 
   return (
     <div className="kw-module">
@@ -864,7 +927,7 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
             </label>
           </section>
 
-          {selectedResult.result.sheets.map((sheet, sheetIndex) => {
+          {selectedResult.result.sheets?.map((sheet, sheetIndex) => {
             const kpis = sheet.dashboard?.kpis;
             const charts = sheet.dashboard?.charts ?? [];
             const numericMetrics = sheet.dashboard?.numeric_metrics ?? [];
@@ -963,6 +1026,98 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
               </section>
             );
           })}
+          {selectedBIData && selectedResult.result.analysis_type && (
+            <section className="kw-results-sheet">
+              <div className="kw-results-sheet-heading">
+                <div>
+                  <span className="kw-kicker">INTELIGÊNCIA EMPRESARIAL</span>
+                  <h2>{selectedResult.result.sheet_name || "Análise de dados"}</h2>
+                  <p>
+                    {selectedResult.result.analysis_type === "time"
+                      ? "Evolução por período"
+                      : selectedResult.result.analysis_type === "pareto"
+                        ? "Análise de Pareto"
+                        : "Ranking por valor"}
+                    {" · "}
+                    {selectedBIData.value_column || selectedBIData.metric_column || "Métrica analisada"}
+                  </p>
+                </div>
+                <span className="kw-results-sheet-records">
+                  {(selectedResult.result.row_count ?? 0).toLocaleString("pt-BR")} registros de origem
+                </span>
+              </div>
+
+              <div className="kw-results-kpis">
+                <article>
+                  <span>{selectedResult.result.analysis_type === "time" ? "Períodos" : "Categorias"}</span>
+                  <strong>{selectedBIItems.length.toLocaleString("pt-BR")}</strong>
+                </article>
+                <article>
+                  <span>Coluna de valor</span>
+                  <strong className="kw-results-kpi-text">{selectedBIData.value_column || selectedBIData.metric_column || "—"}</strong>
+                </article>
+                <article>
+                  <span>Unidade</span>
+                  <strong>{selectedBIData.unit || "—"}</strong>
+                </article>
+                <article>
+                  <span>{selectedResult.result.analysis_type === "pareto" ? "Categorias até 80%" : "Tipo de análise"}</span>
+                  <strong>{selectedResult.result.analysis_type === "pareto"
+                    ? (selectedBIData.categories_to_reach_80_percent ?? "—")
+                    : selectedResult.result.analysis_type === "time" ? "Temporal" : "Ranking"}</strong>
+                </article>
+              </div>
+
+              {selectedBIItems.length > 0 ? (
+                <article className="glass-card kw-results-data-chart kw-results-bi-chart">
+                  <span className="kw-kicker">
+                    {selectedResult.result.analysis_type === "time" ? "SÉRIE TEMPORAL" : selectedResult.result.analysis_type === "pareto" ? "DISTRIBUIÇÃO ACUMULADA" : "ORDENAÇÃO POR VALOR"}
+                  </span>
+                  <h3>
+                    {selectedResult.result.analysis_type === "time"
+                      ? "Valores por período"
+                      : selectedResult.result.analysis_type === "pareto"
+                        ? "Contribuição por categoria"
+                        : "Valores por categoria"}
+                  </h3>
+                  <p>Valores calculados a partir das linhas do arquivo importado.</p>
+                  <div className="kw-results-bars">
+                    {selectedBIItems.map((item, index) => {
+                      const maximum = Math.max(1, ...selectedBIItems.map((entry) => Math.abs(entry.value)));
+                      return (
+                        <div className="kw-results-bar-row" key={item.label + ":" + index}>
+                          <span title={item.label}>{item.label}</span>
+                          <div className="kw-results-bar-track">
+                            <i style={{ width: (Math.abs(item.value) / maximum) * 100 + "%" }} />
+                          </div>
+                          <strong>{formatResultsMetric(item.value, selectedBIData.unit || "number")}</strong>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </article>
+              ) : (
+                <div className="kw-results-feedback">
+                  <strong>A análise arquivada não possui pontos para exibir.</strong>
+                  <p>Confira as colunas e os registros usados para gerar esta análise.</p>
+                </div>
+              )}
+
+              {selectedBIData.total && (
+                <div className="kw-results-bi-total">
+                  <span>Total calculado na análise</span>
+                  <strong>{formatResultsMetric(Number(selectedBIData.total), selectedBIData.unit || "number")}</strong>
+                </div>
+              )}
+
+              {selectedBIData.notes && selectedBIData.notes.length > 0 && (
+                <div className="kw-results-insights">
+                  <span className="kw-kicker">CONTEXTO E LIMITAÇÕES</span>
+                  {selectedBIData.notes.map((note, index) => <p key={index}>{note}</p>)}
+                </div>
+              )}
+            </section>
+          )}
         </>
       )}
 
