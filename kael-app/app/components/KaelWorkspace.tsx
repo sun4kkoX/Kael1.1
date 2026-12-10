@@ -567,7 +567,7 @@ function NotificationsModule({
   );
 }
 
-function ResultsModule({ onNavigate }: { onNavigate: (module: ModuleId) => void }) {
+function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: ModuleId) => void; reduceMotion: boolean }) {
   const indicators = [
     { label: "Fontes analisadas", icon: Database },
     { label: "Relatórios gerados", icon: FileText },
@@ -591,7 +591,8 @@ function ResultsModule({ onNavigate }: { onNavigate: (module: ModuleId) => void 
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.07, duration: 0.35 }}
-            whileHover={{ y: -4 }}
+            whileHover={reduceMotion ? undefined : { y: -4 }}
+            whileTap={reduceMotion ? undefined : { scale: 0.985, transition: { duration: 0.12 } }}
           >
             <span className="kw-result-metric-icon"><Icon size={17} /></span>
             <div><strong>—</strong><small>{label}</small></div>
@@ -638,7 +639,7 @@ function ResultsModule({ onNavigate }: { onNavigate: (module: ModuleId) => void 
   );
 }
 
-function LibraryModule({ onNavigate }: { onNavigate: (module: ModuleId) => void }) {
+function LibraryModule({ onNavigate, reduceMotion }: { onNavigate: (module: ModuleId) => void; reduceMotion: boolean }) {
   const collections = [
     { title: "Planilhas e bases", description: "Arquivos de origem, tabelas e conjuntos de dados.", icon: FileSpreadsheet, action: "Abrir planilhas", target: "sheets" as const, tag: "DADOS" },
     { title: "Relatórios", description: "Análises exportadas e documentos de acompanhamento.", icon: FileText, action: "Ver resultados", target: "results" as const, tag: "ANÁLISES" },
@@ -689,7 +690,8 @@ function LibraryModule({ onNavigate }: { onNavigate: (module: ModuleId) => void 
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.06, duration: 0.35 }}
-            whileHover={{ y: -5 }}
+            whileHover={reduceMotion ? undefined : { y: -5 }}
+            whileTap={reduceMotion ? undefined : { scale: 0.985, transition: { duration: 0.12 } }}
           >
             <div className="kw-library-card-top"><span className="kw-library-card-icon"><Icon size={19} /></span><span>{tag}</span></div>
             <h3>{title}</h3>
@@ -1023,8 +1025,8 @@ export default function KaelWorkspace() {
                 {activeModule === "notifications" && (
                   <NotificationsModule reminders={reminders} onDelete={removeReminder} onNavigate={navigate} />
                 )}
-                {activeModule === "results" && <ResultsModule onNavigate={navigate} />}
-                {activeModule === "library" && <LibraryModule onNavigate={navigate} />}
+                {activeModule === "results" && <ResultsModule onNavigate={navigate} reduceMotion={reduceMotion} />}
+                {activeModule === "library" && <LibraryModule onNavigate={navigate} reduceMotion={reduceMotion} />}
                 {activeModule === "team" && <TeamModule onNavigate={navigate} ambientStyle={ambientStyle} setAmbientStyle={updateAmbientStyle} ambientMotion={ambientMotion} setAmbientMotion={updateAmbientMotion} />}
               </PageMotion>
             </AnimatePresence>
