@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -203,7 +203,7 @@ function matchesEveryTerm(value: string, terms: string[]) {
 }
 
 function highlightSearchText(value: string, query: string) {
-  const terms = Array.from(new Set(normalizeSearchText(query).split(/\\s+/).filter(Boolean)));
+  const terms = Array.from(new Set(normalizeSearchText(query).split(/\s+/).filter(Boolean)));
   if (!value || terms.length === 0) return value;
 
   const normalizedCharacters: string[] = [];
@@ -215,7 +215,7 @@ function highlightSearchText(value: string, query: string) {
     originalOffset += character.length;
     const normalizedCharacter = character
       .normalize("NFD")
-      .replace(/[\\u0300-\\u036f]/g, "")
+      .replace(/[\u0300-\u036f]/g, "")
       .toLocaleLowerCase("pt-BR");
     for (const normalizedUnit of normalizedCharacter) {
       normalizedCharacters.push(normalizedUnit);
@@ -251,7 +251,7 @@ function highlightSearchText(value: string, query: string) {
     }
   }
 
-  const parts: Array<string | JSX.Element> = [];
+  const parts: ReactNode[] = [];
   let cursor = 0;
   merged.forEach((range, index) => {
     if (range.start > cursor) parts.push(value.slice(cursor, range.start));
