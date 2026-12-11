@@ -6,6 +6,7 @@ from archive_service import (
     delete_all_documents,
     delete_document,
     get_document,
+    get_document_summary,
     list_documents,
 )
 from auth import bearer, require_authenticated_user
@@ -64,6 +65,26 @@ def list_archived_documents(
                 "has_more": has_more,
             },
         }
+    except ArchiveError as error:
+        raise _archive_http_error(error) from error
+
+
+@router.get("/summary")
+def read_document_summary(
+    response: Response,
+    organization_id: str | None = Query(default=None),
+    current_user: dict = Depends(require_authenticated_user),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+):
+    response.headers["Cache-Control"] = "no-store"
+
+    try:
+        access_token = _require_access_token(credentials)
+        return get_document_summary(
+            current_user["id"],
+            access_token,
+            organization_id,
+        )
     except ArchiveError as error:
         raise _archive_http_error(error) from error
 
