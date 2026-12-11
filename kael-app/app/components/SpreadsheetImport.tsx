@@ -346,7 +346,7 @@ export default function SpreadsheetImport({
   const [activeSheet, setActiveSheet] = useState(0);
   const [archivedDocuments, setArchivedDocuments] = useState<ArchivedDocument[]>([]);
   const [archiveOrganizationId, setArchiveOrganizationId] = useState("");
-  const autoRestoreAttempted = useRef(false);
+  const autoRestoreAttemptedForOrganization = useRef("");
   const [libraryBusy, setLibraryBusy] = useState(false);
   const [libraryError, setLibraryError] = useState("");
   const [selectedArchivedDocument, setSelectedArchivedDocument] =
@@ -760,12 +760,12 @@ export default function SpreadsheetImport({
     if (
       libraryBusy ||
       !archiveOrganizationId ||
-      autoRestoreAttempted.current
+      autoRestoreAttemptedForOrganization.current === archiveOrganizationId
     ) {
       return;
     }
 
-    autoRestoreAttempted.current = true;
+    autoRestoreAttemptedForOrganization.current = archiveOrganizationId;
     const activeDocumentId =
       readActiveSpreadsheetDocumentId(archiveOrganizationId);
     if (!activeDocumentId) return;
@@ -776,7 +776,7 @@ export default function SpreadsheetImport({
     if (activeDocument) {
       void openArchivedDocument(activeDocument);
     }
-  }, [archiveOrganizationId, archivedDocuments, libraryBusy]);
+  }, [archiveOrganizationId, archivedDocuments, libraryBusy, openArchivedDocument]);
 
   function selectFile(selected: File | null) {
     onClearSearchFocus?.();
