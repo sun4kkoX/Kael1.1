@@ -378,6 +378,73 @@ def _upload_storage_object(
     )
 
 
+
+def _download_storage_object(
+    storage_path: str,
+    access_token: str,
+) -> bytes:
+    base_url, api_key = _require_supabase_config()
+
+    if not access_token or len(access_token) > 8192:
+        raise ArchiveError(401, "Sessão inválida ou expirada.")
+
+    if (
+        not isinstance(storage_path, str)
+        or not storage_path
+        or storage_path.startswith("/")
+        or ".." in PurePosixPath(storage_path).parts
+    ):
+        raise ArchiveError(400, "O caminho de armazenamento é inválido.")
+
+    encoded_path = quote(storage_path, safe="/")
+    url = (
+        f"{base_url}/storage/v1/object/"
+        f"{BUCKET_NAME}/{encoded_path}"
+    )
+    request = Request(
+        url,
+        headers={
+            "apikey": api_key,
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/octet-stream",
+        },
+        method="GET",
+    )
+
+    try:
+        with urlopen(request, timeout=20) as response:
+            content = response.read(MAX_FILE_SIZE + 1)
+
+        if len(content) > MAX_FILE_SIZE:
+            raise ArchiveError(
+                502,
+                "O arquivo original ultrapassou o limite permitido.",
+            )
+        if not content:
+            raise ArchiveError(
+                502,
+                "O armazenamento retornou um arquivo vazio.",
+            )
+        return content
+
+    except HTTPError as error:
+        if error.code in (401, 403):
+            raise ArchiveError(
+                403,
+                "O acesso ao arquivo não foi autorizado pela organização.",
+            ) from error
+        raise ArchiveError(
+            502,
+            "Não foi possível recuperar o arquivo original do armazenamento.",
+        ) from error
+
+    except (URLError, TimeoutError, OSError):
+        raise ArchiveError(
+            503,
+            "O armazenamento da KAEL está temporariamente indisponível.",
+        )
+
+
 def remove_storage_objects(
     storage_paths: list[str],
     access_token: str,
@@ -749,6 +816,92 @@ def get_document(
     )
 
     return documents[0], analyses
+
+
+
+def get_document_file(
+    document_id: str,
+    user_id: str,
+    access_token: str,
+    organization_id: str | None = None,
+) -> tuple[dict, bytes]:
+    safe_document_id = _canonical_uuid(document_id, "Documento")
+    resolved_org, _ = resolve_organization(
+        user_id,
+        access_token,
+        organization_id,
+    )
+
+    documents = _rest_rows(
+        "GET",
+        "kael_documents",
+        [
+            (
+                "select",
+                "id,organization_id,uploaded_by,original_filename,file_format,mime_type,size_bytes,sha256,storage_path,status,created_at",
+            ),
+            ("id", f"eq.{safe_document_id}"),
+            ("organization_id", f"eq.{resolved_org}"),
+            ("status", "eq.ready"),
+            ("limit", "1"),
+        ],
+        access_token,
+    )
+
+    if not documents:
+        raise ArchiveError(404, "Documento não encontrado.")
+
+    document = documents[0]
+    uploader_id = _canonical_uuid(
+        document.get("uploaded_by"),
+        "Responsável pelo envio",
+    )
+    file_format = document.get("file_format")
+    expected_mime_types = {
+        "csv": CSV_MIME_TYPE,
+        "xls": XLS_MIME_TYPE,
+        "xlsx": XLSX_MIME_TYPE,
+        "xlsm": XLSM_MIME_TYPE,
+    }
+
+    if file_format not in expected_mime_types:
+        raise ArchiveError(502, "O formato arquivado do documento é inválido.")
+    if document.get("mime_type") != expected_mime_types[file_format]:
+        raise ArchiveError(502, "O tipo do arquivo arquivado é inválido.")
+
+    expected_path = (
+        f"{resolved_org}/{uploader_id}/"
+        f"{safe_document_id}.{file_format}"
+    )
+    if document.get("storage_path") != expected_path:
+        raise ArchiveError(502, "O caminho do arquivo arquivado é inválido.")
+
+    expected_size = document.get("size_bytes")
+    if (
+        isinstance(expected_size, bool)
+        or not isinstance(expected_size, int)
+        or not 1 <= expected_size <= MAX_FILE_SIZE
+    ):
+        raise ArchiveError(502, "O tamanho do arquivo arquivado é inválido.")
+
+    expected_digest = document.get("sha256")
+    if not isinstance(expected_digest, str) or not re.fullmatch(
+        r"[0-9a-f]{64}",
+        expected_digest,
+    ):
+        raise ArchiveError(502, "A integridade do arquivo arquivado é inválida.")
+
+    content = _download_storage_object(expected_path, access_token)
+    if (
+        len(content) != expected_size
+        or hashlib.sha256(content).hexdigest() != expected_digest
+    ):
+        raise ArchiveError(
+            502,
+            "A integridade do arquivo original não pôde ser confirmada.",
+        )
+
+    return document, content
 
 
 def _mark_document_deleting(
