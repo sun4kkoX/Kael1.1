@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import SpreadsheetImport from "./SpreadsheetImport";
+import GlobalSearch from "./GlobalSearch";
 import DocumentCreator from "./DocumentCreator";
 import AuthAccess from "./AuthAccess";
 import BusinessIntelligence from "./BusinessIntelligence";
@@ -508,7 +509,20 @@ function DashboardModule({
   );
 }
 
-function SheetsModule() {
+type SearchArchiveDocument = {
+  id: string;
+  filename: string;
+  format: string;
+  createdAt: string;
+};
+
+function SheetsModule({
+  onSearchFileChange,
+  onSearchDocumentsChange,
+}: {
+  onSearchFileChange: (file: File | null) => void;
+  onSearchDocumentsChange: (documents: SearchArchiveDocument[]) => void;
+}) {
   return (
     <div className="kw-module">
       <ModuleHeading
@@ -520,7 +534,12 @@ function SheetsModule() {
         <span className="kw-sheet-intro-icon"><FileSpreadsheet size={22} /></span>
         <div><strong>Seu espaço de planilhas</strong><p>Os dados importados serão apresentados sem completar lacunas ou criar valores que não existam no arquivo.</p></div>
       </div>
-      <div className="kw-existing-tool"><SpreadsheetImport /></div>
+      <div className="kw-existing-tool">
+        <SpreadsheetImport
+          onSearchFileChange={onSearchFileChange}
+          onSearchDocumentsChange={onSearchDocumentsChange}
+        />
+      </div>
       <div className="kw-existing-tool"><DocumentCreator /></div>
     </div>
   );
@@ -1684,6 +1703,8 @@ export default function KaelWorkspace() {
   const [authOpen, setAuthOpen] = useState(false);
   const [authConnected, setAuthConnected] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchWorkbookFile, setSearchWorkbookFile] = useState<File | null>(null);
+  const [searchArchivedDocuments, setSearchArchivedDocuments] = useState<SearchArchiveDocument[]>([]);
   const today = useSyncExternalStore(
     subscribeToLocalDate,
     getLocalDateSnapshot,
@@ -1816,6 +1837,12 @@ export default function KaelWorkspace() {
             <button className="kw-mobile-menu-button" type="button" aria-label="Abrir navegação" onClick={() => setMobileMenuOpen(true)}><Menu size={20} /></button>
             <div className="kw-breadcrumb"><span>KAEL</span><ChevronRight size={14} /><strong>{activeNav.label}</strong></div>
             <div className="kw-topbar-actions">
+              <GlobalSearch
+                onNavigate={navigate}
+                reminders={reminders}
+                workbookFile={searchWorkbookFile}
+                archivedDocuments={searchArchivedDocuments}
+              />
               <span className="kw-live-chip"><i /> PRÉVIA INTERATIVA</span>
               <button className="kw-top-action" type="button" onClick={() => navigate("notifications")} aria-label="Abrir notificações">
                 <Bell size={18} />{reminders.length > 0 && <i />}
@@ -1868,7 +1895,10 @@ export default function KaelWorkspace() {
                 style={{ display: activeModule === "sheets" ? "block" : "none" }}
                 aria-hidden={activeModule !== "sheets"}
               >
-                <SheetsModule />
+                <SheetsModule
+                  onSearchFileChange={setSearchWorkbookFile}
+                  onSearchDocumentsChange={setSearchArchivedDocuments}
+                />
               </div>
             )}
             {intelligenceMounted && (
