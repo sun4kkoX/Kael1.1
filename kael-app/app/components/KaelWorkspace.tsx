@@ -1107,7 +1107,7 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
                       <div className="kw-results-row-audit-examples">
                         {rowAudit.examples.map((item) => (
                           <article key={item.row_number + ":" + item.kind}>
-                            <b>Linha {item.row_number}</b>
+                            <b>Registro {item.row_number}</b>
                             <span>{item.reason}</span>
                           </article>
                         ))}
