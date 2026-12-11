@@ -771,3 +771,104 @@
     transition: none;
   }
 }
+
+
+/* Result opened from global search */
+.siSearchFocusNotice {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border: 1px solid rgba(228, 190, 87, .5);
+  border-radius: 11px;
+  color: var(--text, #edf7ef);
+  background: linear-gradient(110deg, rgba(230, 190, 74, .14), rgba(66, 189, 136, .055));
+}
+.siSearchFocusIcon {
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid rgba(228, 190, 87, .42);
+  border-radius: 10px;
+  color: #edca69;
+  background: rgba(228, 190, 87, .11);
+}
+.siSearchFocusNotice > div {
+  flex: 1;
+  min-width: 0;
+}
+.siSearchFocusNotice strong {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+}
+.siSearchFocusNotice p {
+  margin: 4px 0 0;
+  color: var(--muted, #8b9c94);
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.siSearchFocusNotice > button {
+  display: grid;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid rgba(228, 190, 87, .25);
+  border-radius: 8px;
+  color: var(--text, #edf7ef);
+  background: rgba(0, 0, 0, .08);
+  cursor: pointer;
+}
+.siSearchFocusLoading,
+.siSearchFocusError {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--muted, #8b9c94);
+  background: rgba(128, 150, 137, .055);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.siSearchFocusError {
+  color: #c77c70;
+  background: rgba(220, 104, 104, .07);
+}
+.siTable tr.is-search-match td {
+  background: rgba(231, 191, 76, .14);
+}
+.siTable th.is-search-cell,
+.siTable td.is-search-cell {
+  color: var(--text, #edf7ef);
+  background: rgba(231, 191, 76, .25);
+  box-shadow: inset 0 0 0 1px rgba(231, 191, 76, .26);
+  font-weight: 750;
+}
+.siTable td.is-search-cell {
+  color: #f6e5b2;
+}
+.siTable .siRowNumberHead,
+.siTable .siRowNumber {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 46px;
+  color: #e5c96f;
+  background: rgba(38, 43, 29, .96);
+  text-align: center;
+  font-size: 9px;
+}
+.siTable .siRowNumberHead { z-index: 2; }
+.siSearchMatchText {
+  padding: 0 2px;
+  border-radius: 3px;
+  color: #1b2415;
+  background: #f1d36e;
+  font: inherit;
+  font-weight: 850;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
