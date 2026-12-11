@@ -516,12 +516,23 @@ type SearchArchiveDocument = {
   createdAt: string;
 };
 
+type SpreadsheetSearchFocus = {
+  query: string;
+  sheetName: string;
+  rowNumber: number;
+  matchingColumnIndexes: number[];
+};
+
 function SheetsModule({
   onSearchFileChange,
   onSearchDocumentsChange,
+  searchFocus,
+  onClearSearchFocus,
 }: {
   onSearchFileChange: (file: File | null) => void;
   onSearchDocumentsChange: (documents: SearchArchiveDocument[]) => void;
+  searchFocus: SpreadsheetSearchFocus | null;
+  onClearSearchFocus: () => void;
 }) {
   return (
     <div className="kw-module">
@@ -538,6 +549,8 @@ function SheetsModule({
         <SpreadsheetImport
           onSearchFileChange={onSearchFileChange}
           onSearchDocumentsChange={onSearchDocumentsChange}
+          searchFocus={searchFocus}
+          onClearSearchFocus={onClearSearchFocus}
         />
       </div>
       <div className="kw-existing-tool"><DocumentCreator /></div>
@@ -1705,6 +1718,7 @@ export default function KaelWorkspace() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchWorkbookFile, setSearchWorkbookFile] = useState<File | null>(null);
   const [searchArchivedDocuments, setSearchArchivedDocuments] = useState<SearchArchiveDocument[]>([]);
+  const [spreadsheetSearchFocus, setSpreadsheetSearchFocus] = useState<SpreadsheetSearchFocus | null>(null);
   const today = useSyncExternalStore(
     subscribeToLocalDate,
     getLocalDateSnapshot,
@@ -1757,7 +1771,8 @@ export default function KaelWorkspace() {
     });
   }, [today]);
 
-  function navigate(module: ModuleId) {
+  function navigate(module: ModuleId, searchFocus?: SpreadsheetSearchFocus) {
+    setSpreadsheetSearchFocus(searchFocus ?? null);
     if (module === "sheets") setSheetsMounted(true);
     if (module === "intelligence") setIntelligenceMounted(true);
     setActiveModule(module);
@@ -1898,6 +1913,8 @@ export default function KaelWorkspace() {
                 <SheetsModule
                   onSearchFileChange={setSearchWorkbookFile}
                   onSearchDocumentsChange={setSearchArchivedDocuments}
+                  searchFocus={spreadsheetSearchFocus}
+                  onClearSearchFocus={() => setSpreadsheetSearchFocus(null)}
                 />
               </div>
             )}
