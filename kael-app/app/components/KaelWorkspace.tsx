@@ -1219,18 +1219,6 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
                   </div>
                 )}
 
-                {sheet.dashboard?.chart_exclusions?.length
-                        ? "Campos técnicos ou temporais foram preservados fora dos gráficos."
-                        : "Esta aba não gerou gráfico categórico."}
-                    </strong>
-                    <p>
-                      {sheet.dashboard?.chart_exclusions?.length
-                        ? "A KAEL não transforma códigos, datas ou colunas com valores quase todos únicos em rankings artificiais."
-                        : "A análise encontrou " + numericMetrics.length.toLocaleString("pt-BR") + " indicadores numéricos. Não foi criada uma tendência temporal sem dados adequados."}
-                    </p>
-                  </div>
-                )}
-
                 {sheet.dashboard?.chart_exclusions && sheet.dashboard.chart_exclusions.length > 0 && (
                   <section className="kw-results-chart-notes">
                     <div>

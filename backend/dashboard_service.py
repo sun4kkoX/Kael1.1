@@ -267,6 +267,7 @@ def _build_time_series(
         "data": [buckets[key] for key in sorted(buckets)],
     }
 
+
 def _build_category_chart(
     column_name: str,
     values: Sequence[Any],
