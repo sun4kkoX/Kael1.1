@@ -692,6 +692,21 @@ type ResultsChartExclusion = {
   populated_values?: number;
 };
 
+type ResultsRowAudit = {
+  source_rows: number;
+  empty_rows: number;
+  repeated_header_rows: number;
+  possible_summary_rows: number;
+  rows_flagged_for_review: number;
+  examples: Array<{
+    row_number: number;
+    kind: "empty" | "repeated_header" | "possible_summary";
+    reason: string;
+  }>;
+  examples_truncated: boolean;
+  policy: string;
+};
+
 type ResultsSheet = {
   name: string;
   row_count?: number;
@@ -711,6 +726,7 @@ type ResultsSheet = {
     numeric_metrics?: ResultsNumericMetric[];
     charts?: ResultsChart[];
     chart_exclusions?: ResultsChartExclusion[];
+    row_audit?: ResultsRowAudit;
     limitations?: string[];
   };
 };
@@ -1039,6 +1055,7 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
             const kpis = sheet.dashboard?.kpis;
             const charts = sheet.dashboard?.charts ?? [];
             const numericMetrics = sheet.dashboard?.numeric_metrics ?? [];
+            const rowAudit = sheet.dashboard?.row_audit;
 
             return (
               <section className="kw-results-sheet" key={sheet.name + ":" + sheetIndex}>
@@ -1060,6 +1077,51 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
                     <article><span>Linhas repetidas</span><strong>{kpis.duplicate_rows.toLocaleString("pt-BR")}</strong></article>
                     <article><span>Colunas</span><strong>{kpis.total_columns.toLocaleString("pt-BR")}</strong></article>
                   </div>
+                )}
+
+                {rowAudit && (
+                  <section className="kw-results-row-audit">
+                    <div className="kw-results-row-audit-heading">
+                      <div>
+                        <span className="kw-kicker">CONFERÊNCIA DA ORIGEM</span>
+                        <strong>Auditoria das linhas</strong>
+                      </div>
+                      <span>{rowAudit.source_rows.toLocaleString("pt-BR")} linhas lidas</span>
+                    </div>
+                    <div className="kw-results-row-audit-stats">
+                      <article>
+                        <strong>{rowAudit.empty_rows.toLocaleString("pt-BR")}</strong>
+                        <span>Linhas vazias</span>
+                      </article>
+                      <article>
+                        <strong>{rowAudit.repeated_header_rows.toLocaleString("pt-BR")}</strong>
+                        <span>Cabeçalhos repetidos</span>
+                      </article>
+                      <article>
+                        <strong>{rowAudit.possible_summary_rows.toLocaleString("pt-BR")}</strong>
+                        <span>Possíveis totais/resumos</span>
+                      </article>
+                    </div>
+                    <p>{rowAudit.policy}</p>
+                    {rowAudit.examples.length > 0 && (
+                      <div className="kw-results-row-audit-examples">
+                        {rowAudit.examples.map((item) => (
+                          <article key={item.row_number + ":" + item.kind}>
+                            <b>Linha {item.row_number}</b>
+                            <span>{item.reason}</span>
+                          </article>
+                        ))}
+                        {rowAudit.examples_truncated && (
+                          <span className="kw-results-row-audit-more">Há outras linhas sinalizadas que não foram listadas individualmente.</span>
+                        )}
+                      </div>
+                    )}
+                    {rowAudit.rows_flagged_for_review === 0 && (
+                      <p className="kw-results-row-audit-clean">
+                        Nenhuma linha auxiliar foi reconhecida por estes critérios. A diferença entre a quantidade de linhas e a quantidade declarada de pedidos depende de uma regra de negócio ou coluna de identificação que precisa ser validada.
+                      </p>
+                    )}
+                  </section>
                 )}
 
                 {charts.length > 0 ? (
