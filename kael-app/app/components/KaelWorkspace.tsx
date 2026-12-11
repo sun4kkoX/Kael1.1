@@ -1653,7 +1653,7 @@ export default function KaelWorkspace() {
             )}
             <footer className="kw-footer">
               <span><strong>KAEL</strong> INTELLIGENCE PLATFORM</span>
-              <span>PRÉVIA VISUAL · DADOS REAIS NÃO CONECTADOS</span>
+              <span>DADOS ARQUIVADOS · ACESSO PROTEGIDO POR ORGANIZAÇÃO</span>
             </footer>
           </div>
         </section>
