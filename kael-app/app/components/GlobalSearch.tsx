@@ -57,6 +57,13 @@ type SearchSheet = {
   rows: SearchSheetRow[];
 };
 
+type SpreadsheetSearchFocus = {
+  query: string;
+  sheetName: string;
+  rowNumber: number;
+  matchingColumnIndexes: number[];
+};
+
 type SearchResult = {
   id: string;
   title: string;
@@ -64,10 +71,11 @@ type SearchResult = {
   category: "kael" | "sheets" | "reminders";
   target: ModuleId;
   icon: LucideIcon;
+  searchFocus?: SpreadsheetSearchFocus;
 };
 
 type GlobalSearchProps = {
-  onNavigate: (module: ModuleId) => void;
+  onNavigate: (module: ModuleId, focus?: SpreadsheetSearchFocus) => void;
   reminders: ReminderSearchItem[];
   workbookFile: File | null;
   archivedDocuments: ArchiveSearchItem[];
@@ -193,6 +201,71 @@ function matchesEveryTerm(value: string, terms: string[]) {
   const normalized = normalizeSearchText(value);
   return terms.every((term) => normalized.includes(term));
 }
+
+function highlightSearchText(value: string, query: string) {
+  const terms = Array.from(new Set(normalizeSearchText(query).split(/\\s+/).filter(Boolean)));
+  if (!value || terms.length === 0) return value;
+
+  const normalizedCharacters: string[] = [];
+  const originalRanges: Array<{ start: number; end: number }> = [];
+  let originalOffset = 0;
+
+  for (const character of value) {
+    const start = originalOffset;
+    originalOffset += character.length;
+    const normalizedCharacter = character
+      .normalize("NFD")
+      .replace(/[\\u0300-\\u036f]/g, "")
+      .toLocaleLowerCase("pt-BR");
+    for (const normalizedUnit of normalizedCharacter) {
+      normalizedCharacters.push(normalizedUnit);
+      originalRanges.push({ start, end: originalOffset });
+    }
+  }
+
+  const normalizedValue = normalizedCharacters.join("");
+  const ranges: Array<{ start: number; end: number }> = [];
+
+  for (const term of terms) {
+    let searchFrom = 0;
+    while (searchFrom < normalizedValue.length) {
+      const matchIndex = normalizedValue.indexOf(term, searchFrom);
+      if (matchIndex < 0) break;
+      const first = originalRanges[matchIndex];
+      const last = originalRanges[matchIndex + term.length - 1];
+      if (first && last) ranges.push({ start: first.start, end: last.end });
+      searchFrom = matchIndex + Math.max(1, term.length);
+    }
+  }
+
+  if (ranges.length === 0) return value;
+  ranges.sort((a, b) => a.start - b.start || b.end - a.end);
+
+  const merged: Array<{ start: number; end: number }> = [];
+  for (const range of ranges) {
+    const previous = merged[merged.length - 1];
+    if (previous && range.start <= previous.end) {
+      previous.end = Math.max(previous.end, range.end);
+    } else {
+      merged.push({ ...range });
+    }
+  }
+
+  const parts: Array<string | JSX.Element> = [];
+  let cursor = 0;
+  merged.forEach((range, index) => {
+    if (range.start > cursor) parts.push(value.slice(cursor, range.start));
+    parts.push(
+      <mark className="kw-global-search-match" key={index}>
+        {value.slice(range.start, range.end)}
+      </mark>
+    );
+    cursor = range.end;
+  });
+  if (cursor < value.length) parts.push(value.slice(cursor));
+  return parts;
+}
+
 
 function formatReminderDate(value: string) {
   if (!value) return "Data não informada";
@@ -381,6 +454,7 @@ export default function GlobalSearch({
           const matchingCells = sheet.columns
             .map((column, index) => ({
               column,
+              index,
               value: row.values[index] ?? "",
             }))
             .filter((cell) =>
@@ -388,11 +462,11 @@ export default function GlobalSearch({
               queryTerms.some((term) =>
                 normalizeSearchText(cell.column + " " + cell.value).includes(term)
               )
-            )
-            .slice(0, 3);
+            );
+          const excerptCells = matchingCells.slice(0, 3);
 
-          const excerpt = matchingCells.length
-            ? matchingCells
+          const excerpt = excerptCells.length
+            ? excerptCells
                 .map((cell) => cell.column + ": " + cell.value)
                 .join(" · ")
             : rowText;
@@ -411,6 +485,12 @@ export default function GlobalSearch({
             category: "sheets",
             target: "sheets",
             icon: FileSpreadsheet,
+            searchFocus: {
+              query: searchText.trim(),
+              sheetName: sheet.name,
+              rowNumber: row.rowNumber,
+              matchingColumnIndexes: matchingCells.map((cell) => cell.index),
+            },
           });
 
           rowMatches += 1;
@@ -458,7 +538,7 @@ export default function GlobalSearch({
     resultGroups.reminders.length;
 
   function openResult(result: SearchResult) {
-    onNavigate(result.target);
+    onNavigate(result.target, result.searchFocus);
     setIsOpen(false);
     setSearchText("");
     setActiveFilter("all");
@@ -566,8 +646,8 @@ export default function GlobalSearch({
                           >
                             <span className="kw-global-search-result-icon"><Icon size={17} /></span>
                             <span className="kw-global-search-result-copy">
-                              <strong>{result.title}</strong>
-                              <small>{result.description}</small>
+                              <strong>{highlightSearchText(result.title, searchText)}</strong>
+                              <small>{highlightSearchText(result.description, searchText)}</small>
                             </span>
                             <ArrowUpRight size={15} />
                           </button>
@@ -590,8 +670,8 @@ export default function GlobalSearch({
                           >
                             <span className="kw-global-search-result-icon"><Icon size={17} /></span>
                             <span className="kw-global-search-result-copy">
-                              <strong>{result.title}</strong>
-                              <small>{result.description}</small>
+                              <strong>{highlightSearchText(result.title, searchText)}</strong>
+                              <small>{highlightSearchText(result.description, searchText)}</small>
                             </span>
                             <ArrowUpRight size={15} />
                           </button>
@@ -625,8 +705,8 @@ export default function GlobalSearch({
                           >
                             <span className="kw-global-search-result-icon"><Icon size={17} /></span>
                             <span className="kw-global-search-result-copy">
-                              <strong>{result.title}</strong>
-                              <small>{result.description}</small>
+                              <strong>{highlightSearchText(result.title, searchText)}</strong>
+                              <small>{highlightSearchText(result.description, searchText)}</small>
                             </span>
                             <ArrowUpRight size={15} />
                           </button>
