@@ -335,7 +335,14 @@ export default function GlobalSearch({
           queryTerms
         )
       ) {
-        const { keywords: _keywords, ...result } = feature;
+        const result: SearchResult = {
+          id: feature.id,
+          title: feature.title,
+          description: feature.description,
+          category: feature.category,
+          target: feature.target,
+          icon: feature.icon,
+        };
         if (result.category === "sheets") sheets.push(result);
         else kael.push(result);
       }
