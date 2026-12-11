@@ -694,6 +694,25 @@ type ResultsTimeSeries = {
   data: Array<{ period: string; count: number }>;
 };
 
+type ResultsTemporalMetricSeries = {
+  title: string;
+  date_column: string;
+  metric_column: string;
+  unit: string;
+  aggregation: "sum" | "average";
+  granularity: "day" | "month" | "year";
+  dated_records: number;
+  undated_records: number;
+  aggregated_records: number;
+  missing_metric_values: number;
+  data: Array<{
+    period: string;
+    value: number | null;
+    records: number;
+    missing_values: number;
+  }>;
+};
+
 type ResultsChartExclusion = {
   column: string;
   reason: string;
@@ -735,6 +754,8 @@ type ResultsSheet = {
     numeric_metrics?: ResultsNumericMetric[];
     charts?: ResultsChart[];
     time_series?: ResultsTimeSeries[];
+    temporal_metric_series?: ResultsTemporalMetricSeries[];
+    temporal_metric_series_truncated?: boolean;
     chart_exclusions?: ResultsChartExclusion[];
     row_audit?: ResultsRowAudit;
     limitations?: string[];
@@ -1065,6 +1086,7 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
             const kpis = sheet.dashboard?.kpis;
             const charts = sheet.dashboard?.charts ?? [];
             const timeSeries = sheet.dashboard?.time_series ?? [];
+            const temporalMetricSeries = sheet.dashboard?.temporal_metric_series ?? [];
             const numericMetrics = sheet.dashboard?.numeric_metrics ?? [];
             const rowAudit = sheet.dashboard?.row_audit;
 
@@ -1204,7 +1226,65 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
                   </section>
                 )}
 
-                {charts.length === 0 && timeSeries.length === 0 && (
+                {temporalMetricSeries.length > 0 && (
+                  <section className="kw-results-time-series">
+                    <div className="kw-results-section-heading">
+                      <span className="kw-kicker">INDICADORES POR PERÍODO</span>
+                      <h3>Evolução dos valores</h3>
+                    </div>
+                    <div className="kw-results-chart-grid">
+                      {temporalMetricSeries.map((series, seriesIndex) => {
+                        const validValues = series.data
+                          .map((item) => item.value)
+                          .filter((value): value is number => value !== null && Number.isFinite(value));
+                        const maximum = Math.max(1, ...validValues.map((value) => Math.abs(value)));
+                        const aggregationLabel = series.aggregation === "average" ? "Média" : "Soma";
+                        const granularityLabel = series.granularity === "day"
+                          ? "dia"
+                          : series.granularity === "month" ? "mês" : "ano";
+                        return (
+                          <article className="glass-card kw-results-data-chart" key={series.date_column + ":" + series.metric_column + ":" + seriesIndex}>
+                            <span className="kw-kicker">{aggregationLabel.toUpperCase()} POR {granularityLabel.toUpperCase()}</span>
+                            <h3>{series.metric_column}</h3>
+                            <p>
+                              Data: {series.date_column} · {series.aggregated_records.toLocaleString("pt-BR")} valores utilizados
+                            </p>
+                            <div className="kw-results-bars">
+                              {series.data.map((item) => (
+                                <div className="kw-results-bar-row" key={item.period}>
+                                  <span title={item.period}>{item.period}</span>
+                                  <div className="kw-results-bar-track">
+                                    <i style={{ width: item.value === null ? "0%" : (Math.abs(item.value) / maximum) * 100 + "%" }} />
+                                  </div>
+                                  <strong>{formatResultsMetric(item.value, series.unit)}</strong>
+                                </div>
+                              ))}
+                            </div>
+                            <small className="kw-results-time-series-note">
+                              {series.aggregation === "average"
+                                ? "Percentuais são apresentados pela média dos valores preenchidos."
+                                : "Valores preenchidos são somados sem misturar unidades."}
+                              {series.missing_metric_values > 0
+                                ? " " + series.missing_metric_values.toLocaleString("pt-BR") + " registros datados não tinham valor numérico válido."
+                                : ""}
+                              {series.undated_records > 0
+                                ? " " + series.undated_records.toLocaleString("pt-BR") + " registros não tinham data reconhecida."
+                                : ""}
+                              {" "}Apenas períodos presentes na fonte são exibidos.
+                            </small>
+                          </article>
+                        );
+                      })}
+                    </div>
+                    {sheet.dashboard?.temporal_metric_series_truncated && (
+                      <p className="kw-results-time-series-note">
+                        A exibição foi limitada para manter o painel legível. Algumas combinações entre datas e indicadores não foram listadas.
+                      </p>
+                    )}
+                  </section>
+                )}
+
+                {charts.length === 0 && timeSeries.length === 0 && temporalMetricSeries.length === 0 && (
                   <div className="kw-results-feedback">
                     <strong>
                       {sheet.dashboard?.chart_exclusions?.length

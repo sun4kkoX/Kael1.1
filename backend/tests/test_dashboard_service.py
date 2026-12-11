@@ -317,5 +317,88 @@ class DashboardServiceTests(unittest.TestCase):
         self.assertEqual(dashboard["charts"], [])
 
 
+    def test_temporal_metric_series_sums_currency_by_month_using_source_values(self):
+        columns = ["Data do pedido", "Vendas"]
+        rows = [
+            ["2026-01-05", "R$ 100,00"],
+            ["2026-01-20", "R$ 50,00"],
+            ["2026-02-03", "R$ 75,00"],
+            ["2026-02-18", None],
+            ["data inválida", "R$ 90,00"],
+        ]
+
+        dashboard = build_dashboard(analyze_table(columns, rows), rows)
+        series = dashboard["temporal_metric_series"][0]
+
+        self.assertEqual(series["metric_column"], "Vendas")
+        self.assertEqual(series["date_column"], "Data do pedido")
+        self.assertEqual(series["unit"], "BRL")
+        self.assertEqual(series["aggregation"], "sum")
+        self.assertEqual(series["aggregated_records"], 3)
+        self.assertEqual(series["undated_records"], 1)
+        self.assertEqual(series["missing_metric_values"], 1)
+        self.assertEqual(
+            series["data"],
+            [
+                {"period": "01/2026", "value": 150, "records": 2, "missing_values": 0},
+                {"period": "02/2026", "value": 75, "records": 1, "missing_values": 1},
+            ],
+        )
+
+    def test_temporal_metric_series_averages_percentages_instead_of_summing(self):
+        columns = ["Data", "Margem"]
+        rows = [
+            ["2026-01-01", "10%"],
+            ["2026-01-15", "20%"],
+            ["2026-02-01", "30%"],
+            ["2026-02-15", "50%"],
+        ]
+
+        dashboard = build_dashboard(analyze_table(columns, rows), rows)
+        series = dashboard["temporal_metric_series"][0]
+
+        self.assertEqual(series["aggregation"], "average")
+        self.assertEqual(series["unit"], "percent")
+        self.assertEqual(
+            [item["value"] for item in series["data"]],
+            [15, 40],
+        )
+
+    def test_temporal_metric_series_keeps_currency_units_separate(self):
+        columns = ["Data", "Vendas BRL", "Receita USD"]
+        rows = [
+            ["2026-01-01", "R$ 10,00", "US$ 20.00"],
+            ["2026-02-01", "R$ 30,00", "US$ 40.00"],
+        ]
+
+        dashboard = build_dashboard(analyze_table(columns, rows), rows)
+        series_by_metric = {
+            item["metric_column"]: item
+            for item in dashboard["temporal_metric_series"]
+        }
+
+        self.assertEqual(series_by_metric["Vendas BRL"]["unit"], "BRL")
+        self.assertEqual(series_by_metric["Receita USD"]["unit"], "USD")
+        self.assertEqual(
+            [item["value"] for item in series_by_metric["Vendas BRL"]["data"]],
+            [10, 30],
+        )
+        self.assertEqual(
+            [item["value"] for item in series_by_metric["Receita USD"]["data"]],
+            [20, 40],
+        )
+
+    def test_temporal_metric_series_omits_metric_without_valid_numeric_values(self):
+        columns = ["Data", "Observação"]
+        rows = [
+            ["2026-01-01", "A"],
+            ["2026-02-01", "B"],
+        ]
+
+        dashboard = build_dashboard(analyze_table(columns, rows), rows)
+
+        self.assertEqual(dashboard["temporal_metric_series"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

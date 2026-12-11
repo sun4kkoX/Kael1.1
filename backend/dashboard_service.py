@@ -8,6 +8,8 @@ from analysis_service import (
     MAX_ROWS,
     is_missing,
     normalize_column_name,
+    parse_number,
+    json_number,
 )
 
 
@@ -26,6 +28,7 @@ SUMMARY_ROW_MARKERS = {
 }
 MAX_ROW_AUDIT_EXAMPLES = 30
 MIN_DATE_PARSE_RATIO = 0.8
+MAX_TEMPORAL_METRIC_SERIES = 12
 
 
 def _category_label(value: Any) -> str:
@@ -268,6 +271,103 @@ def _build_time_series(
     }
 
 
+
+def _period_key_label(value: date, granularity: str) -> tuple[str, str]:
+    if granularity == "day":
+        return value.isoformat(), value.strftime("%d/%m/%Y")
+    if granularity == "month":
+        return value.strftime("%Y-%m"), value.strftime("%m/%Y")
+    key = value.strftime("%Y")
+    return key, key
+
+
+def _build_temporal_metric_series(
+    date_column_name: str,
+    date_values: Sequence[Any],
+    granularity: str,
+    metric_column_name: str,
+    metric_unit: str,
+    metric_values: Sequence[Any],
+) -> dict | None:
+    aggregation = "average" if metric_unit == "percent" else "sum"
+    buckets: dict[str, dict] = {}
+    dated_records = 0
+    undated_records = 0
+
+    for date_value, metric_value in zip(date_values, metric_values):
+        parsed_date = _parse_date_value(date_value)
+        if parsed_date is None:
+            undated_records += 1
+            continue
+
+        dated_records += 1
+        key, label = _period_key_label(parsed_date, granularity)
+        if key not in buckets:
+            buckets[key] = {
+                "period": label,
+                "sum": 0,
+                "records": 0,
+                "missing_values": 0,
+            }
+
+        parsed_metric = parse_number(metric_value)
+        if parsed_metric is None or parsed_metric[1] != metric_unit:
+            buckets[key]["missing_values"] += 1
+            continue
+
+        buckets[key]["sum"] += parsed_metric[0]
+        buckets[key]["records"] += 1
+
+    if len(buckets) < 2:
+        return None
+
+    data = []
+    aggregated_records = 0
+    missing_metric_values = 0
+
+    for key in sorted(buckets):
+        bucket = buckets[key]
+        records = bucket["records"]
+        missing_metric_values += bucket["missing_values"]
+        aggregated_records += records
+
+        value = None
+        if records:
+            aggregate = (
+                bucket["sum"] / records
+                if aggregation == "average"
+                else bucket["sum"]
+            )
+            value = json_number(aggregate)
+
+        data.append({
+            "period": bucket["period"],
+            "value": value,
+            "records": records,
+            "missing_values": bucket["missing_values"],
+        })
+
+    if aggregated_records == 0:
+        return None
+
+    aggregation_label = "Média" if aggregation == "average" else "Soma"
+    return {
+        "title": (
+            f"{aggregation_label} de {metric_column_name} por período "
+            f"({date_column_name})"
+        ),
+        "date_column": date_column_name,
+        "metric_column": metric_column_name,
+        "unit": metric_unit,
+        "aggregation": aggregation,
+        "granularity": granularity,
+        "dated_records": dated_records,
+        "undated_records": undated_records,
+        "aggregated_records": aggregated_records,
+        "missing_metric_values": missing_metric_values,
+        "data": data,
+    }
+
 def _build_category_chart(
     column_name: str,
     values: Sequence[Any],
@@ -394,6 +494,45 @@ def build_dashboard(
         if chart is not None:
             categorical_charts.append(chart)
 
+    numeric_units = {
+        metric["column"]: metric["unit"]
+        for metric in summaries
+    }
+    temporal_columns = [
+        (index, series)
+        for index, column in enumerate(columns)
+        for series in time_series
+        if str(column.get("name") or f"Coluna {index + 1}") == series["source_column"]
+    ]
+    numeric_columns = [
+        (index, str(column.get("name") or f"Coluna {index + 1}"), numeric_units.get(str(column.get("name") or f"Coluna {index + 1}")))
+        for index, column in enumerate(columns)
+        if column.get("type") == "numeric"
+    ]
+
+    temporal_metric_series = []
+    temporal_pairs = [
+        (date_index, date_series, metric_index, metric_name, metric_unit)
+        for date_index, date_series in temporal_columns
+        for metric_index, metric_name, metric_unit in numeric_columns
+        if metric_unit is not None
+    ]
+    for date_index, date_series, metric_index, metric_name, metric_unit in temporal_pairs[:MAX_TEMPORAL_METRIC_SERIES]:
+        metric_series = _build_temporal_metric_series(
+            date_series["source_column"],
+            [row[date_index] for row in rows],
+            date_series["granularity"],
+            metric_name,
+            metric_unit,
+            [row[metric_index] for row in rows],
+        )
+        if metric_series is not None:
+            temporal_metric_series.append(metric_series)
+
+    temporal_metric_series_truncated = (
+        len(temporal_pairs) > MAX_TEMPORAL_METRIC_SERIES
+    )
+
     outlier_metrics = [
         {
             "column": metric["column"],
@@ -440,6 +579,8 @@ def build_dashboard(
         "outlier_metrics": outlier_metrics,
         "charts": categorical_charts,
         "time_series": time_series,
+        "temporal_metric_series": temporal_metric_series,
+        "temporal_metric_series_truncated": temporal_metric_series_truncated,
         "chart_exclusions": chart_exclusions,
         "row_audit": _build_row_audit(columns, rows),
         "data_quality": {
@@ -451,7 +592,7 @@ def build_dashboard(
         "limitations": [
             "Os indicadores representam somente os dados importados.",
             "Valores de unidades diferentes não são misturados.",
-            "A evolução temporal conta registros por período; valores numéricos não são somados automaticamente nessa série.",
+            "Métricas numéricas são agregadas por período apenas quando a coluna é reconhecida como numérica; percentuais usam média e outras unidades usam soma.",
             "Valores fora do intervalo IQR exigem revisão contextual e não são automaticamente erros.",
             "Gráficos categóricos usam contagens dos registros.",
         ],
