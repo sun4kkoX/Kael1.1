@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from urllib.error import HTTPError, URLError
@@ -54,6 +55,7 @@ def _request(
     extra_headers: dict[str, str] | None = None,
     allow_not_found: bool = False,
     api_key_override: str | None = None,
+    include_headers: bool = False,
 ):
     base_url, default_api_key = _require_supabase_config()
     api_key = api_key_override or default_api_key
@@ -88,6 +90,7 @@ def _request(
 
     try:
         with urlopen(request, timeout=20) as response:
+            response_headers = dict(response.headers.items())
             raw = response.read(4 * 1024 * 1024 + 1)
 
         if len(raw) > 4 * 1024 * 1024:
@@ -97,12 +100,14 @@ def _request(
             )
 
         if not raw:
-            return None
+            return (None, response_headers) if include_headers else None
 
         try:
-            return json.loads(raw.decode("utf-8"))
+            result = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
-            return None
+            result = None
+
+        return (result, response_headers) if include_headers else result
 
     except HTTPError as error:
         if error.code == 404 and allow_not_found:
@@ -212,6 +217,41 @@ def _rest_rows(
         )
 
     return result
+
+
+def _rest_count(
+    table: str,
+    params: list[tuple[str, str]],
+    access_token: str,
+) -> int:
+    result, response_headers = _request(
+        "HEAD",
+        _rest_url(table, params),
+        access_token,
+        extra_headers={
+            "Prefer": "count=exact",
+            "Range": "0-0",
+        },
+        include_headers=True,
+    )
+    del result
+
+    content_range = next(
+        (
+            value
+            for key, value in response_headers.items()
+            if key.lower() == "content-range"
+        ),
+        "",
+    )
+    match = re.fullmatch(r"(?:\\d+-\\d+|\\*)/(\\d+|\\*)", content_range.strip())
+    if not match or match.group(1) == "*":
+        raise ArchiveError(
+            502,
+            "O armazenamento não retornou a contagem exata dos registros.",
+        )
+
+    return int(match.group(1))
 
 
 def _canonical_uuid(value: str, field_name: str) -> str:
@@ -589,6 +629,42 @@ def save_analysis(
         )
 
     return rows[0]
+
+
+def get_document_summary(
+    user_id: str,
+    access_token: str,
+    organization_id: str | None = None,
+) -> dict:
+    resolved_org, _ = resolve_organization(
+        user_id,
+        access_token,
+        organization_id,
+    )
+
+    source_count = _rest_count(
+        "kael_documents",
+        [
+            ("select", "id"),
+            ("organization_id", f"eq.{resolved_org}"),
+            ("status", "eq.ready"),
+        ],
+        access_token,
+    )
+    analysis_count = _rest_count(
+        "kael_document_analyses",
+        [
+            ("select", "id"),
+            ("organization_id", f"eq.{resolved_org}"),
+        ],
+        access_token,
+    )
+
+    return {
+        "organization_id": resolved_org,
+        "source_count": source_count,
+        "analysis_count": analysis_count,
+    }
 
 
 def list_documents(
