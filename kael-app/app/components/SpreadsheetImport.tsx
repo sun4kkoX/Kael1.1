@@ -198,6 +198,39 @@ function formatArchiveDate(value: string) {
   }).format(date);
 }
 
+const ACTIVE_SPREADSHEET_STORAGE_PREFIX = "kael-active-spreadsheet:v1:";
+
+function activeSpreadsheetStorageKey(organizationId: string) {
+  return ACTIVE_SPREADSHEET_STORAGE_PREFIX + organizationId;
+}
+
+function readActiveSpreadsheetDocumentId(organizationId: string) {
+  if (!organizationId) return null;
+  try {
+    return window.localStorage.getItem(activeSpreadsheetStorageKey(organizationId));
+  } catch {
+    return null;
+  }
+}
+
+function rememberActiveSpreadsheetDocument(organizationId: string, documentId?: string) {
+  if (!organizationId || !documentId) return;
+  try {
+    window.localStorage.setItem(activeSpreadsheetStorageKey(organizationId), documentId);
+  } catch {
+    // The current workbook remains usable if browser storage is unavailable.
+  }
+}
+
+function forgetActiveSpreadsheetDocument(organizationId: string) {
+  if (!organizationId) return;
+  try {
+    window.localStorage.removeItem(activeSpreadsheetStorageKey(organizationId));
+  } catch {
+    // The archive remains available through the server even if local storage is unavailable.
+  }
+}
+
 function formatMetric(value: number | null, unit = "number") {
   if (value === null || !Number.isFinite(value)) return "—";
 
@@ -312,6 +345,8 @@ export default function SpreadsheetImport({
   );
   const [activeSheet, setActiveSheet] = useState(0);
   const [archivedDocuments, setArchivedDocuments] = useState<ArchivedDocument[]>([]);
+  const [archiveOrganizationId, setArchiveOrganizationId] = useState("");
+  const autoRestoreAttempted = useRef(false);
   const [libraryBusy, setLibraryBusy] = useState(false);
   const [libraryError, setLibraryError] = useState("");
   const [selectedArchivedDocument, setSelectedArchivedDocument] =
@@ -439,6 +474,7 @@ export default function SpreadsheetImport({
       });
       const result = await readApiResponse<DocumentListResponse>(response);
       const documents = Array.isArray(result.documents) ? result.documents : [];
+      setArchiveOrganizationId(result.organization_id);
       setArchivedDocuments(documents);
       setSelectedArchivedIds((current) =>
         current.filter((id) => documents.some((document) => document.id === id))
@@ -524,6 +560,12 @@ export default function SpreadsheetImport({
       }
 
       if (deletedIds.length) {
+        const activeDocumentId =
+          readActiveSpreadsheetDocumentId(archiveOrganizationId);
+        if (activeDocumentId && deletedIds.includes(activeDocumentId)) {
+          forgetActiveSpreadsheetDocument(archiveOrganizationId);
+        }
+
         setArchivedDocuments((current) =>
           current.filter((document) => !deletedIds.includes(document.id))
         );
@@ -670,6 +712,7 @@ export default function SpreadsheetImport({
       const latestAnalysis = detail.analyses?.[0];
       const savedResult = latestAnalysis?.result;
 
+      rememberActiveSpreadsheetDocument(detail.organization_id, detail.document.id);
       onClearSearchFocus?.();
       setFile(restoredFile);
       setImportResult(restoredImportResult);
@@ -712,6 +755,28 @@ export default function SpreadsheetImport({
     }
   }
 
+
+  useEffect(() => {
+    if (
+      libraryBusy ||
+      !archiveOrganizationId ||
+      autoRestoreAttempted.current
+    ) {
+      return;
+    }
+
+    autoRestoreAttempted.current = true;
+    const activeDocumentId =
+      readActiveSpreadsheetDocumentId(archiveOrganizationId);
+    if (!activeDocumentId) return;
+
+    const activeDocument = archivedDocuments.find(
+      (document) => document.id === activeDocumentId
+    );
+    if (activeDocument) {
+      void openArchivedDocument(activeDocument);
+    }
+  }, [archiveOrganizationId, archivedDocuments, libraryBusy]);
 
   function selectFile(selected: File | null) {
     onClearSearchFocus?.();
@@ -776,6 +841,10 @@ export default function SpreadsheetImport({
       }
 
       setImportResult(result);
+      rememberActiveSpreadsheetDocument(
+        result.organization_id || archiveOrganizationId,
+        result.document_id
+      );
       setSelectedArchivedDocument(null);
       setActiveSheet(0);
       setNotice("Leitura concluída com sucesso. O arquivo foi arquivado na sua organização.");
@@ -830,6 +899,10 @@ export default function SpreadsheetImport({
       }
 
       setAnalysisResult(result);
+      rememberActiveSpreadsheetDocument(
+        importResult.organization_id || archiveOrganizationId,
+        result.document_id || importResult.document_id
+      );
       setSelectedArchivedDocument(
         result.document_id
           ? archivedDocuments.find((item) => item.id === result.document_id) ?? selectedArchivedDocument
