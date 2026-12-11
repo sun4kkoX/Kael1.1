@@ -584,7 +584,7 @@ export default function SpreadsheetImport({
 
     setDetailBusy(true);
     setLibraryError("");
-    setNotice("Abrindo o arquivo salvo...");
+    setNotice("Recuperando o arquivo original e sua análise...");
     setError("");
 
     try {
@@ -597,25 +597,98 @@ export default function SpreadsheetImport({
         }
       );
       const detail = await readApiResponse<ArchivedDocumentDetail>(response);
+
+      const fileResponse = await fetch(
+        `/api/kael/documents/${encodeURIComponent(document.id)}/file`,
+        {
+          method: "GET",
+          credentials: "same-origin",
+          cache: "no-store",
+        }
+      );
+
+      if (!fileResponse.ok) {
+        const payload: unknown = await fileResponse.json().catch(() => null);
+        const detailText =
+          typeof payload === "object" &&
+          payload !== null &&
+          "detail" in payload &&
+          typeof payload.detail === "string"
+            ? payload.detail
+            : "Não foi possível recuperar o arquivo original.";
+        const downloadError = new Error(detailText) as Error & { status: number };
+        downloadError.status = fileResponse.status;
+        throw downloadError;
+      }
+
+      const originalBlob = await fileResponse.blob();
+      if (
+        originalBlob.size !== detail.document.size_bytes ||
+        originalBlob.size === 0 ||
+        originalBlob.size > 10 * 1024 * 1024
+      ) {
+        throw new Error(
+          "O arquivo recuperado não corresponde ao tamanho registrado no histórico."
+        );
+      }
+
+      const restoredFile = new File(
+        [originalBlob],
+        detail.document.original_filename,
+        {
+          type:
+            detail.document.mime_type ||
+            originalBlob.type ||
+            "application/octet-stream",
+          lastModified:
+            Date.parse(detail.document.created_at) || Date.now(),
+        }
+      );
+
+      const restoredForm = new FormData();
+      restoredForm.append("file", restoredFile);
+
+      const importResponse = await fetch("/api/kael/spreadsheets/import", {
+        method: "POST",
+        headers: {
+          "X-KAEL-Upload-Intent": "kael-ui-v1",
+        },
+        body: restoredForm,
+      });
+      const restoredImportResult =
+        await readApiResponse<ImportResult>(importResponse);
+
+      if (
+        restoredImportResult.document_id !== detail.document.id ||
+        !restoredImportResult.sheets?.length
+      ) {
+        throw new Error(
+          "A KAEL não conseguiu confirmar que o arquivo recuperado corresponde ao documento selecionado."
+        );
+      }
+
       const latestAnalysis = detail.analyses?.[0];
       const savedResult = latestAnalysis?.result;
 
-      setFile(null);
-      setImportResult(null);
+      onClearSearchFocus?.();
+      setFile(restoredFile);
+      setImportResult(restoredImportResult);
       setActiveSheet(0);
       setSelectedArchivedDocument(detail.document);
 
       if (savedResult && Array.isArray(savedResult.sheets)) {
         setAnalysisResult(savedResult);
         setNotice(
-          `Arquivo e análise recuperados do histórico. Última análise: ${formatArchiveDate(latestAnalysis.created_at)}.`
+          `Arquivo original e última análise recuperados. Última análise: ${formatArchiveDate(latestAnalysis.created_at)}.`
         );
       } else {
         setAnalysisResult(null);
         setNotice(
-          "Arquivo recuperado do armazenamento. Ainda não existe uma análise salva para ele."
+          "Arquivo original recuperado e pronto para prévia e análise. Ainda não existe uma análise salva para ele."
         );
       }
+
+      await loadArchivedDocuments();
     } catch (cause) {
       const requiresAuthentication =
         typeof cause === "object" &&
