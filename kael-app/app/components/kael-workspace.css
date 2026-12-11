@@ -1411,3 +1411,23 @@ button:active:not(:disabled) {
   .kw-results-bi-total { align-items: flex-start; flex-direction: column; gap: 6px; }
   .kw-results-bi-total strong { font-size: 15px; text-align: left; }
 }
+
+
+/* Estado de erro da consulta agregada do Dashboard */
+.kw-dashboard-summary-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid rgba(248,150,130,.25);
+  border-radius: 13px;
+  color: #efb5a9;
+  background: rgba(106,39,32,.12);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.kw-dashboard-summary-error .kw-text-link { flex: 0 0 auto; margin: 0; color: #a8e6c2; }
+@media (max-width: 760px) {
+  .kw-dashboard-summary-error { align-items: flex-start; flex-direction: column; }
+}
