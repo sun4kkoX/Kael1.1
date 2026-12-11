@@ -1489,29 +1489,125 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
   );
 }
 
+type LibraryDocument = {
+  id: string;
+  original_filename: string;
+  file_format: string;
+  size_bytes: number;
+  status: string;
+  created_at: string;
+};
+
+function formatLibraryFileSize(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes < 0) return "Tamanho indisponível";
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+  return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+}
+
+function formatLibraryFileDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Data indisponível";
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+}
+
 function LibraryModule({ onNavigate, reduceMotion }: { onNavigate: (module: ModuleId) => void; reduceMotion: boolean }) {
-  const collections = [
-    { title: "Planilhas e bases", description: "Arquivos de origem, tabelas e conjuntos de dados.", icon: FileSpreadsheet, action: "Abrir planilhas", target: "sheets" as const, tag: "DADOS" },
-    { title: "Relatórios", description: "Análises exportadas e documentos de acompanhamento.", icon: FileText, action: "Ver resultados", target: "results" as const, tag: "ANÁLISES" },
-    { title: "Apresentações", description: "Materiais preparados para compartilhar decisões.", icon: Presentation, action: "Criar apresentação", target: "sheets" as const, tag: "APRESENTAÇÕES" },
-    { title: "Documentos", description: "PDFs e outros materiais produzidos no workspace.", icon: Folder, action: "Criar documento", target: "sheets" as const, tag: "ARQUIVOS" },
-  ];
+  const [documents, setDocuments] = useState<LibraryDocument[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refreshToken, setRefreshToken] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadDocuments() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const response = await fetch("/api/kael/documents?limit=100&offset=0", {
+          method: "GET",
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        const payload = await response.json().catch(() => null) as {
+          detail?: unknown;
+          documents?: unknown;
+        } | null;
+
+        if (response.status === 401) {
+          window.dispatchEvent(new Event("kael-auth-required"));
+          throw new Error("Entre na sua conta para consultar os arquivos salvos.");
+        }
+
+        if (!response.ok) {
+          throw new Error(
+            typeof payload?.detail === "string"
+              ? payload.detail
+              : "Não foi possível carregar os arquivos da Biblioteca."
+          );
+        }
+
+        const nextDocuments = Array.isArray(payload?.documents)
+          ? payload.documents as LibraryDocument[]
+          : [];
+
+        if (!cancelled) setDocuments(nextDocuments);
+      } catch (cause) {
+        if (!cancelled) {
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Não foi possível carregar os arquivos da Biblioteca."
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    const refreshAfterAuthentication = () => {
+      void loadDocuments();
+    };
+
+    void loadDocuments();
+    window.addEventListener("kael-session-ready", refreshAfterAuthentication);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("kael-session-ready", refreshAfterAuthentication);
+    };
+  }, [refreshToken]);
 
   return (
     <div className="kw-module">
       <ModuleHeading
         eyebrow="ARQUIVOS DA OPERAÇÃO"
         title={<>Biblioteca <em>inteligente.</em></>}
-        description="Um acervo organizado para encontrar rapidamente planilhas, documentos e materiais da sua operação."
-        action={<button className="kw-button kw-button-outline" type="button" onClick={() => onNavigate("sheets")}><Plus size={16} /> Criar arquivo</button>}
+        description="Seu acervo conectado aos arquivos realmente armazenados na organização."
+        action={<button className="kw-button kw-button-outline" type="button" onClick={() => setRefreshToken((value) => value + 1)}><Database size={15} /> Atualizar acervo</button>}
       />
 
       <section className="kw-library-hero glass-card">
         <div className="kw-library-hero-copy">
           <span className="kw-eyebrow"><span /> ACERVO DIGITAL</span>
           <h2>Seus arquivos,<br /><em>em um só lugar.</em></h2>
-          <p>A biblioteca ainda não recebeu arquivos nesta prévia. Comece importando uma planilha ou criando um documento para preparar seu acervo.</p>
-          <button className="kw-button kw-button-accent" type="button" onClick={() => onNavigate("sheets")}>Adicionar primeiro arquivo <ArrowRight size={15} /></button>
+          <p>
+            {loading
+              ? "Consultando os arquivos salvos da sua organização..."
+              : error
+                ? error
+                : documents.length
+                  ? documents.length + (documents.length === 1 ? " arquivo está" : " arquivos estão") + " armazenado(s) no acervo da sua organização."
+                  : "Ainda não há arquivos salvos. Importe uma planilha para iniciar seu acervo."}
+          </p>
+          <button className="kw-button kw-button-accent" type="button" onClick={() => onNavigate("sheets")}>
+            {documents.length ? "Abrir planilhas" : "Adicionar primeiro arquivo"} <ArrowRight size={15} />
+          </button>
         </div>
         <div className="kw-library-visual" aria-hidden="true">
           <div className="kw-library-halo" />
@@ -1524,38 +1620,68 @@ function LibraryModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
           </div>
           <span className="kw-library-visual-caption">KAEL LIBRARY</span>
         </div>
-        <div className="kw-library-hero-foot"><span><i /> ORGANIZAÇÃO POR TIPO</span><span>ACERVO DA OPERAÇÃO</span></div>
+        <div className="kw-library-hero-foot"><span><i /> ARQUIVOS DA ORGANIZAÇÃO</span><span>ACESSO PROTEGIDO</span></div>
       </section>
 
       <div className="kw-library-heading">
-        <div><span className="kw-kicker">COLEÇÕES</span><h2>Explore seu acervo</h2><p>Cada tipo de arquivo terá seu espaço e seus próprios filtros.</p></div>
-        <span className="kw-library-empty-count">Nenhum arquivo adicionado</span>
+        <div>
+          <span className="kw-kicker">ACERVO PERSISTENTE</span>
+          <h2>Arquivos salvos</h2>
+          <p>Os itens abaixo são carregados do armazenamento da sua organização.</p>
+        </div>
+        <span className="kw-library-empty-count">
+          {loading ? "Carregando..." : error ? "Indisponível" : documents.length + (documents.length === 1 ? " arquivo" : " arquivos")}
+        </span>
       </div>
 
-      <div className="kw-library-grid">
-        {collections.map(({ title, description, icon: Icon, action, target, tag }, index) => (
-          <motion.article
-            className="kw-library-card glass-card"
-            key={title}
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.06, duration: 0.35 }}
-            whileHover={reduceMotion ? undefined : { y: -5 }}
-            whileTap={reduceMotion ? undefined : { scale: 0.985, transition: { duration: 0.12 } }}
-          >
-            <div className="kw-library-card-top"><span className="kw-library-card-icon"><Icon size={19} /></span><span>{tag}</span></div>
-            <h3>{title}</h3>
-            <p>{description}</p>
-            <div className="kw-library-card-status"><i /> Aguardando arquivos</div>
-            <button className="kw-text-link" type="button" onClick={() => onNavigate(target)}>{action} <ChevronRight size={14} /></button>
-          </motion.article>
-        ))}
-      </div>
+      {error ? (
+        <section className="kw-library-bottom glass-card">
+          <span className="kw-library-bottom-icon"><LockKeyhole size={18} /></span>
+          <div><strong>Não foi possível consultar o acervo</strong><p>{error}</p></div>
+          <button className="kw-button kw-button-outline" type="button" onClick={() => setRefreshToken((value) => value + 1)}>Tentar novamente</button>
+        </section>
+      ) : loading ? (
+        <section className="kw-library-bottom glass-card">
+          <span className="kw-library-bottom-icon"><Database size={18} /></span>
+          <div><strong>Carregando arquivos</strong><p>A KAEL está consultando os registros salvos no servidor.</p></div>
+        </section>
+      ) : documents.length ? (
+        <div className="kw-library-grid">
+          {documents.map((document, index) => (
+            <motion.article
+              className="kw-library-card glass-card"
+              key={document.id}
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: Math.min(index, 6) * 0.04, duration: 0.3 }}
+              whileHover={reduceMotion ? undefined : { y: -5 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.985, transition: { duration: 0.12 } }}
+            >
+              <div className="kw-library-card-top">
+                <span className="kw-library-card-icon"><FileSpreadsheet size={19} /></span>
+                <span>{document.file_format.toUpperCase()}</span>
+              </div>
+              <h3>{document.original_filename}</h3>
+              <p>{formatLibraryFileSize(document.size_bytes)} · {formatLibraryFileDate(document.created_at)}</p>
+              <div className="kw-library-card-status"><i /> Arquivo salvo</div>
+              <button className="kw-text-link" type="button" onClick={() => onNavigate("sheets")}>
+                Abrir em Planilhas <ChevronRight size={14} />
+              </button>
+            </motion.article>
+          ))}
+        </div>
+      ) : (
+        <section className="kw-library-bottom glass-card">
+          <span className="kw-library-bottom-icon"><Folder size={18} /></span>
+          <div><strong>Seu acervo ainda está vazio</strong><p>Quando você importar uma planilha em Planilhas, ela aparecerá aqui e continuará disponível após atualizar a página.</p></div>
+          <button className="kw-button kw-button-outline" type="button" onClick={() => onNavigate("sheets")}>Importar arquivo <ArrowUpRight size={15} /></button>
+        </section>
+      )}
 
       <section className="kw-library-bottom glass-card">
         <span className="kw-library-bottom-icon"><LockKeyhole size={18} /></span>
-        <div><strong>Arquivos com contexto e origem</strong><p>Quando o acervo estiver conectado, cada item poderá apresentar formato, data, origem e histórico. Esta prévia não finge armazenar arquivos que ainda não foram salvos.</p></div>
-        <button className="kw-button kw-button-outline" type="button" onClick={() => onNavigate("sheets")}>Ir para ferramentas <ArrowUpRight size={15} /></button>
+        <div><strong>Origem e integridade preservadas</strong><p>A Biblioteca consulta os registros do servidor. Os arquivos originais permanecem no armazenamento privado e são verificados antes da restauração.</p></div>
+        <button className="kw-button kw-button-outline" type="button" onClick={() => onNavigate("sheets")}>Ir para Planilhas <ArrowUpRight size={15} /></button>
       </section>
     </div>
   );
