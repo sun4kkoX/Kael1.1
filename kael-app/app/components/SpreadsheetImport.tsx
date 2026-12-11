@@ -621,7 +621,7 @@ export default function SpreadsheetImport({
     };
   }, [loadArchivedDocuments]);
 
-  async function openArchivedDocument(document: ArchivedDocument) {
+  const openArchivedDocument = useCallback(async (document: ArchivedDocument) => {
     if (detailBusy) return;
 
     setDetailBusy(true);
@@ -753,7 +753,7 @@ export default function SpreadsheetImport({
     } finally {
       setDetailBusy(false);
     }
-  }
+  }, [detailBusy, loadArchivedDocuments, onClearSearchFocus]);
 
 
   useEffect(() => {
