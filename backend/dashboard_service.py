@@ -1,15 +1,25 @@
+import re
 from collections import Counter
+from datetime import date, datetime
 from typing import Any, Sequence
 
 from analysis_service import (
     MAX_COLUMNS,
     MAX_ROWS,
     is_missing,
+    normalize_column_name,
 )
 
 
 MAX_CHART_CATEGORIES = 10
 MAX_CATEGORY_LABEL_LENGTH = 120
+MIN_ROWS_FOR_HIGH_CARDINALITY_FILTER = 20
+HIGH_CARDINALITY_RATIO = 0.8
+DATE_COLUMN_WORDS = {
+    "data", "date", "dt", "datetime", "timestamp",
+    "created", "updated", "criado", "criada",
+    "atualizado", "atualizada",
+}
 
 
 def _category_label(value: Any) -> str:
@@ -22,6 +32,94 @@ def _category_label(value: Any) -> str:
         label = label[:MAX_CATEGORY_LABEL_LENGTH - 1] + "…"
 
     return label
+
+
+def _is_date_value(value: Any) -> bool:
+    if isinstance(value, (date, datetime)):
+        return True
+
+    if not isinstance(value, str):
+        return False
+
+    raw = value.strip()
+    if not raw:
+        return False
+
+    for pattern, date_format in (
+        (r"^\d{4}-\d{1,2}-\d{1,2}$", "%Y-%m-%d"),
+        (r"^\d{1,2}/\d{1,2}/\d{2,4}$", "%d/%m/%Y"),
+        (r"^\d{1,2}-\d{1,2}-\d{2,4}$", "%d-%m-%Y"),
+    ):
+        if re.fullmatch(pattern, raw):
+            try:
+                datetime.strptime(raw, date_format)
+                return True
+            except ValueError:
+                return False
+
+    for date_format in ("%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M:%S"):
+        try:
+            datetime.strptime(raw, date_format)
+            return True
+        except ValueError:
+            continue
+
+    return False
+
+
+def _chart_exclusion_reason(
+    column_name: str,
+    column_type: str,
+    values: Sequence[Any],
+    row_count: int,
+) -> dict | None:
+    normalized_name = normalize_column_name(column_name)
+    name_words = set(re.findall(r"[a-z0-9]+", normalized_name))
+    populated_values = [value for value in values if not is_missing(value)]
+
+    if column_type == "identifier":
+        return {
+            "column": column_name,
+            "reason": "Campo identificado como código ou identificador; não representa uma categoria de negócio.",
+        }
+
+    if name_words & DATE_COLUMN_WORDS:
+        return {
+            "column": column_name,
+            "reason": "Campo temporal; use uma análise por período em vez de uma distribuição categórica.",
+        }
+
+    if len(populated_values) >= 3:
+        date_like_count = sum(
+            1 for value in populated_values if _is_date_value(value)
+        )
+        if date_like_count / len(populated_values) >= 0.8:
+            return {
+                "column": column_name,
+                "reason": "Os valores têm formato de data; o campo foi reservado para análise temporal.",
+            }
+
+    distinct_count = len({
+        _category_label(value) for value in populated_values
+    })
+    if (
+        row_count >= MIN_ROWS_FOR_HIGH_CARDINALITY_FILTER
+        and len(populated_values) >= MIN_ROWS_FOR_HIGH_CARDINALITY_FILTER
+        and distinct_count >= MAX_CHART_CATEGORIES
+        and distinct_count / len(populated_values) >= HIGH_CARDINALITY_RATIO
+    ):
+        return {
+            "column": column_name,
+            "reason": (
+                "Muitos valores são únicos "
+                f"({distinct_count} categorias em {len(populated_values)} registros); "
+                "o campo pode identificar linhas e não gera uma distribuição útil."
+            ),
+            "distinct_values": distinct_count,
+            "populated_values": len(populated_values),
+        }
+
+    return None
 
 
 def _build_category_chart(
@@ -113,15 +211,28 @@ def build_dashboard(
             )
 
     categorical_charts = []
+    chart_exclusions = []
 
     for index, column in enumerate(columns):
-        if column.get("type") != "text":
-            continue
-
+        column_name = str(column.get("name") or f"Coluna {index + 1}")
+        column_type = str(column.get("type") or "unknown")
         values = [row[index] for row in rows]
 
+        exclusion = _chart_exclusion_reason(
+            column_name,
+            column_type,
+            values,
+            row_count,
+        )
+        if exclusion is not None:
+            chart_exclusions.append(exclusion)
+            continue
+
+        if column_type != "text":
+            continue
+
         chart = _build_category_chart(
-            column["name"],
+            column_name,
             values,
         )
 
@@ -173,6 +284,7 @@ def build_dashboard(
         "numeric_metrics": numeric_metrics,
         "outlier_metrics": outlier_metrics,
         "charts": categorical_charts,
+        "chart_exclusions": chart_exclusions,
         "data_quality": {
             "missing_by_column": analysis["missing_by_column"],
             "duplicate_rows": analysis["duplicate_rows"],
