@@ -244,7 +244,7 @@ def _rest_count(
         ),
         "",
     )
-    match = re.fullmatch(r"(?:\\d+-\\d+|\\*)/(\\d+|\\*)", content_range.strip())
+    match = re.fullmatch(r"(?:\d+-\d+|\*)/(\d+|\*)", content_range.strip())
     if not match or match.group(1) == "*":
         raise ArchiveError(
             502,
