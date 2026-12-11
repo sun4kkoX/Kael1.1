@@ -1243,7 +1243,7 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
                           ? "dia"
                           : series.granularity === "month" ? "mês" : "ano";
                         return (
-                          <article className="glass-card kw-results-data-chart" key={series.date_column + ":" + series.metric_column + ":" + seriesIndex}>
+                          <article className="glass-card kw-results-data-chart kw-results-temporal-metric" key={series.date_column + ":" + series.metric_column + ":" + seriesIndex}>
                             <span className="kw-kicker">{aggregationLabel.toUpperCase()} POR {granularityLabel.toUpperCase()}</span>
                             <h3>{series.metric_column}</h3>
                             <p>

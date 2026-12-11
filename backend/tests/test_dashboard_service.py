@@ -322,8 +322,8 @@ class DashboardServiceTests(unittest.TestCase):
         rows = [
             ["2026-01-05", "R$ 100,00"],
             ["2026-01-20", "R$ 50,00"],
-            ["2026-02-03", "R$ 75,00"],
-            ["2026-02-18", None],
+            ["2026-02-24", "R$ 75,00"],
+            ["2026-02-28", None],
             ["data inválida", "R$ 90,00"],
         ]
 
@@ -349,9 +349,9 @@ class DashboardServiceTests(unittest.TestCase):
         columns = ["Data", "Margem"]
         rows = [
             ["2026-01-01", "10%"],
-            ["2026-01-15", "20%"],
-            ["2026-02-01", "30%"],
-            ["2026-02-15", "50%"],
+            ["2026-01-20", "20%"],
+            ["2026-02-15", "30%"],
+            ["2026-02-28", "50%"],
         ]
 
         dashboard = build_dashboard(analyze_table(columns, rows), rows)

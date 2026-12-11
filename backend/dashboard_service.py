@@ -368,6 +368,7 @@ def _build_temporal_metric_series(
         "data": data,
     }
 
+
 def _build_category_chart(
     column_name: str,
     values: Sequence[Any],
