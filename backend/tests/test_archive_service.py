@@ -1,3 +1,4 @@
+import hashlib
 import unittest
 from unittest.mock import call, patch
 
@@ -7,6 +8,7 @@ from archive_service import (
     delete_document,
     find_imported_document,
     get_document_summary,
+    get_document_file,
     save_imported_document,
 )
 
@@ -367,6 +369,110 @@ class ArchiveServiceTests(unittest.TestCase):
             ORG_ID,
             TOKEN,
         )
+
+
+    @patch("archive_service._download_storage_object", return_value=b"csv,data\\n1,2\\n")
+    @patch("archive_service._rest_rows")
+    @patch("archive_service.resolve_organization", return_value=(ORG_ID, "member"))
+    def test_get_document_file_is_tenant_scoped_and_checks_integrity(
+        self,
+        resolve_mock,
+        rest_mock,
+        download_mock,
+    ):
+        content = b"csv,data\\n1,2\\n"
+        expected_path = f"{ORG_ID}/{USER_ID}/{DOC_ID}.csv"
+        document = {
+            "id": DOC_ID,
+            "organization_id": ORG_ID,
+            "uploaded_by": USER_ID,
+            "original_filename": "dados.csv",
+            "file_format": "csv",
+            "mime_type": "text/csv",
+            "size_bytes": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(),
+            "storage_path": expected_path,
+            "status": "ready",
+        }
+        rest_mock.return_value = [document]
+
+        result_document, result_content = get_document_file(
+            DOC_ID,
+            USER_ID,
+            TOKEN,
+            ORG_ID,
+        )
+
+        self.assertEqual(result_document, document)
+        self.assertEqual(result_content, content)
+        params = rest_mock.call_args.args[2]
+        self.assertIn(("organization_id", f"eq.{ORG_ID}"), params)
+        self.assertIn(("status", "eq.ready"), params)
+        download_mock.assert_called_once_with(expected_path, TOKEN)
+        resolve_mock.assert_called_once_with(USER_ID, TOKEN, ORG_ID)
+
+    @patch("archive_service._download_storage_object", return_value=b"tampered")
+    @patch("archive_service._rest_rows")
+    @patch("archive_service.resolve_organization", return_value=(ORG_ID, "member"))
+    def test_get_document_file_rejects_digest_mismatch(
+        self,
+        resolve_mock,
+        rest_mock,
+        download_mock,
+    ):
+        content = b"original"
+        document = {
+            "id": DOC_ID,
+            "organization_id": ORG_ID,
+            "uploaded_by": USER_ID,
+            "original_filename": "dados.csv",
+            "file_format": "csv",
+            "mime_type": "text/csv",
+            "size_bytes": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(),
+            "storage_path": f"{ORG_ID}/{USER_ID}/{DOC_ID}.csv",
+            "status": "ready",
+        }
+        rest_mock.return_value = [document]
+
+        with self.assertRaises(ArchiveError) as raised:
+            get_document_file(DOC_ID, USER_ID, TOKEN, ORG_ID)
+
+        self.assertEqual(raised.exception.status_code, 502)
+        self.assertIn("integridade", raised.exception.detail.lower())
+        download_mock.assert_called_once()
+
+    @patch("archive_service._download_storage_object")
+    @patch("archive_service._rest_rows")
+    @patch("archive_service.resolve_organization", return_value=(ORG_ID, "member"))
+    def test_get_document_file_rejects_storage_path_outside_document_identity(
+        self,
+        resolve_mock,
+        rest_mock,
+        download_mock,
+    ):
+        content = b"original"
+        document = {
+            "id": DOC_ID,
+            "organization_id": ORG_ID,
+            "uploaded_by": OTHER_USER_ID,
+            "original_filename": "dados.csv",
+            "file_format": "csv",
+            "mime_type": "text/csv",
+            "size_bytes": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(),
+            "storage_path": f"{ORG_ID}/{USER_ID}/{DOC_ID}.csv",
+            "status": "ready",
+        }
+        rest_mock.return_value = [document]
+
+        with self.assertRaises(ArchiveError) as raised:
+            get_document_file(DOC_ID, USER_ID, TOKEN, ORG_ID)
+
+        self.assertEqual(raised.exception.status_code, 502)
+        self.assertIn("caminho", raised.exception.detail.lower())
+        download_mock.assert_not_called()
+
 
 
 if __name__ == "__main__":
