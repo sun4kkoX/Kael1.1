@@ -20,6 +20,11 @@ DATE_COLUMN_WORDS = {
     "created", "updated", "criado", "criada",
     "atualizado", "atualizada",
 }
+SUMMARY_ROW_MARKERS = {
+    "total", "total geral", "total de vendas", "total de pedidos",
+    "subtotal", "resumo", "grand total", "soma total",
+}
+MAX_ROW_AUDIT_EXAMPLES = 30
 
 
 def _category_label(value: Any) -> str:
@@ -120,6 +125,71 @@ def _chart_exclusion_reason(
         }
 
     return None
+
+
+def _build_row_audit(
+    columns: Sequence[dict],
+    rows: Sequence[Sequence[Any]],
+) -> dict:
+    headers = tuple(
+        normalize_column_name(str(column.get("name") or "").strip())
+        for column in columns
+    )
+
+    counts = {
+        "empty_rows": 0,
+        "repeated_header_rows": 0,
+        "possible_summary_rows": 0,
+    }
+    examples = []
+
+    for row_number, row in enumerate(rows, start=1):
+        kind = None
+        reason = None
+
+        if all(is_missing(value) for value in row):
+            kind = "empty"
+            reason = "Linha completamente vazia."
+            counts["empty_rows"] += 1
+        else:
+            normalized_values = tuple(
+                normalize_column_name(str(value).strip())
+                if not is_missing(value) else ""
+                for value in row
+            )
+
+            if normalized_values == headers:
+                kind = "repeated_header"
+                reason = "Linha igual ao cabeçalho da aba."
+                counts["repeated_header_rows"] += 1
+            elif any(
+                value in SUMMARY_ROW_MARKERS
+                for value in normalized_values
+                if value
+            ):
+                kind = "possible_summary"
+                reason = "Contém um rótulo comum de total ou resumo; precisa de validação."
+                counts["possible_summary_rows"] += 1
+
+        if kind and len(examples) < MAX_ROW_AUDIT_EXAMPLES:
+            examples.append({
+                "row_number": row_number,
+                "kind": kind,
+                "reason": reason,
+            })
+
+    flagged_rows = sum(counts.values())
+    return {
+        "source_rows": len(rows),
+        **counts,
+        "rows_flagged_for_review": flagged_rows,
+        "examples": examples,
+        "examples_truncated": flagged_rows > len(examples),
+        "policy": (
+            "As linhas sinalizadas permanecem na análise. "
+            "A KAEL não exclui registros automaticamente."
+        ),
+    }
 
 
 def _build_category_chart(
@@ -285,6 +355,7 @@ def build_dashboard(
         "outlier_metrics": outlier_metrics,
         "charts": categorical_charts,
         "chart_exclusions": chart_exclusions,
+        "row_audit": _build_row_audit(columns, rows),
         "data_quality": {
             "missing_by_column": analysis["missing_by_column"],
             "duplicate_rows": analysis["duplicate_rows"],
