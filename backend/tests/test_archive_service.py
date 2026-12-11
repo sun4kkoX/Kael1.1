@@ -7,6 +7,7 @@ from archive_service import (
     delete_document,
     find_imported_document,
     save_imported_document,
+    get_document_summary,
 )
 
 USER_ID = "21000000-0000-4000-8000-000000000001"
@@ -17,6 +18,27 @@ TOKEN = "test-access-token"
 
 
 class ArchiveServiceTests(unittest.TestCase):
+    @patch("archive_service._rest_count", side_effect=[12, 7])
+    @patch("archive_service.resolve_organization", return_value=(ORG_ID, "owner"))
+    def test_dashboard_summary_counts_ready_sources_and_saved_analyses(
+        self,
+        resolve_mock,
+        count_mock,
+    ):
+        summary = get_document_summary(USER_ID, TOKEN)
+
+        self.assertEqual(
+            summary,
+            {
+                "organization_id": ORG_ID,
+                "source_count": 12,
+                "analysis_count": 7,
+            },
+        )
+        self.assertEqual(count_mock.call_count, 2)
+        self.assertEqual(count_mock.call_args_list[0].args[0], "kael_documents")
+        self.assertEqual(count_mock.call_args_list[1].args[0], "kael_document_analyses")
+
     @patch("archive_service._rest_rows")
     @patch("archive_service._upload_storage_object")
     @patch("archive_service._document_by_hash", return_value=None)
