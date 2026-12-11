@@ -284,32 +284,32 @@ export default function GlobalSearch({
   useEffect(() => {
     let cancelled = false;
 
-    setWorkbookIndex([]);
-    setIndexError("");
+    async function prepareWorkbookIndex() {
+      setWorkbookIndex([]);
+      setIndexError("");
 
-    if (!workbookFile) {
-      setIsIndexing(false);
-      return () => {
-        cancelled = true;
-      };
-    }
+      if (!workbookFile) {
+        setIsIndexing(false);
+        return;
+      }
 
-    setIsIndexing(true);
+      setIsIndexing(true);
 
-    void workbookFile
-      .arrayBuffer()
-      .then((buffer) => {
+      try {
+        const buffer = await workbookFile.arrayBuffer();
         const nextIndex = buildWorkbookIndex(buffer);
         if (!cancelled) setWorkbookIndex(nextIndex);
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) {
           setIndexError("Não foi possível preparar a pesquisa deste arquivo.");
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setIsIndexing(false);
-      });
+      }
+    }
+
+    // Move the state transition out of the synchronous effect body.
+    void Promise.resolve().then(prepareWorkbookIndex);
 
     return () => {
       cancelled = true;
