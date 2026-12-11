@@ -127,6 +127,10 @@ class DashboardServiceTests(unittest.TestCase):
             dashboard["chart_exclusions"][0]["column"],
             "Registro",
         )
+        self.assertEqual(
+            dashboard["time_series"][0]["source_column"],
+            "Registro",
+        )
 
     def test_high_cardinality_text_column_is_excluded(self):
         columns = ["Pedido", "Categoria"]
@@ -233,6 +237,83 @@ class DashboardServiceTests(unittest.TestCase):
             rows,
         )
 
+        self.assertEqual(dashboard["charts"], [])
+
+
+    def test_time_series_counts_valid_dates_and_reports_undated_records(self):
+        columns = ["Data do pedido", "Categoria"]
+        rows = [
+            ["2026-12-01", "A"],
+            ["2026-12-02", "B"],
+            ["2026-12-02", "A"],
+            ["2026-12-03", "B"],
+            [None, "A"],
+            ["data inválida", "B"],
+        ]
+
+        dashboard = build_dashboard(analyze_table(columns, rows), rows)
+        series = dashboard["time_series"][0]
+
+        self.assertEqual(series["source_column"], "Data do pedido")
+        self.assertEqual(series["granularity"], "day")
+        self.assertEqual(series["total_records"], 4)
+        self.assertEqual(series["undated_records"], 2)
+        self.assertEqual(
+            series["data"],
+            [
+                {"period": "01/12/2026", "count": 1},
+                {"period": "02/12/2026", "count": 2},
+                {"period": "03/12/2026", "count": 1},
+            ],
+        )
+
+    def test_time_series_groups_iso_timestamps_by_month(self):
+        columns = ["Data de venda"]
+        rows = [
+            ["2026-01-05T10:30:00"],
+            ["2026-03-05T12:30:00"],
+            ["2026-03-28T08:00:00"],
+            ["2026-04-05T00:00:00Z"],
+        ]
+
+        dashboard = build_dashboard(analyze_table(columns, rows), rows)
+        series = dashboard["time_series"][0]
+
+        self.assertEqual(series["granularity"], "month")
+        self.assertEqual(
+            series["data"],
+            [
+                {"period": "01/2026", "count": 1},
+                {"period": "03/2026", "count": 2},
+                {"period": "04/2026", "count": 1},
+            ],
+        )
+
+    def test_time_series_does_not_infer_dates_from_insufficient_or_invalid_values(self):
+        columns = ["Data"]
+        rows = [
+            ["2026-01-01"],
+            ["sem data"],
+            ["2026-02-01"],
+        ]
+
+        dashboard = build_dashboard(analyze_table(columns, rows), rows)
+
+        self.assertEqual(dashboard["time_series"], [])
+        self.assertEqual(dashboard["charts"], [])
+        self.assertEqual(dashboard["chart_exclusions"][0]["column"], "Data")
+
+    def test_time_series_requires_more_than_one_distinct_date(self):
+        columns = ["Data"]
+        rows = [
+            ["2026-01-01"],
+            ["2026-01-01"],
+            ["2026-01-01"],
+        ]
+
+        dashboard = build_dashboard(analyze_table(columns, rows), rows)
+
+        self.assertEqual(dashboard["time_series"], [])
         self.assertEqual(dashboard["charts"], [])
 
 

@@ -25,6 +25,7 @@ SUMMARY_ROW_MARKERS = {
     "subtotal", "resumo", "grand total", "soma total",
 }
 MAX_ROW_AUDIT_EXAMPLES = 30
+MIN_DATE_PARSE_RATIO = 0.8
 
 
 def _category_label(value: Any) -> str:
@@ -39,37 +40,46 @@ def _category_label(value: Any) -> str:
     return label
 
 
-def _is_date_value(value: Any) -> bool:
-    if isinstance(value, (date, datetime)):
-        return True
+def _parse_date_value(value: Any) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+
+    if isinstance(value, date):
+        return value
 
     if not isinstance(value, str):
-        return False
+        return None
 
     raw = value.strip()
     if not raw:
-        return False
+        return None
 
-    for pattern, date_format in (
-        (r"^\d{4}-\d{1,2}-\d{1,2}$", "%Y-%m-%d"),
-        (r"^\d{1,2}/\d{1,2}/\d{2,4}$", "%d/%m/%Y"),
-        (r"^\d{1,2}-\d{1,2}-\d{2,4}$", "%d-%m-%Y"),
+    iso_value = raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw
+
+    try:
+        return datetime.fromisoformat(iso_value).date()
+    except ValueError:
+        pass
+
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        pass
+
+    for date_format in (
+        "%d/%m/%Y",
+        "%d-%m-%Y",
+        "%Y-%m-%d",
+        "%d/%m/%Y %H:%M:%S",
+        "%d-%m-%Y %H:%M:%S",
+        "%Y-%m-%d %H:%M:%S",
     ):
-        if re.fullmatch(pattern, raw):
-            try:
-                datetime.strptime(raw, date_format)
-                return True
-            except ValueError:
-                return False
-
-    for date_format in ("%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M:%S"):
         try:
-            datetime.strptime(raw, date_format)
-            return True
+            return datetime.strptime(raw, date_format).date()
         except ValueError:
             continue
 
-    return False
+    return None
 
 
 def _chart_exclusion_reason(
@@ -96,7 +106,7 @@ def _chart_exclusion_reason(
 
     if len(populated_values) >= 3:
         date_like_count = sum(
-            1 for value in populated_values if _is_date_value(value)
+            1 for value in populated_values if _parse_date_value(value) is not None
         )
         if date_like_count / len(populated_values) >= 0.8:
             return {
@@ -192,6 +202,71 @@ def _build_row_audit(
     }
 
 
+def _build_time_series(
+    column_name: str,
+    column_type: str,
+    values: Sequence[Any],
+) -> dict | None:
+    if column_type == "identifier":
+        return None
+
+    populated_values = [value for value in values if not is_missing(value)]
+    if not populated_values:
+        return None
+
+    normalized_name = normalize_column_name(column_name)
+    name_words = set(re.findall(r"[a-z0-9]+", normalized_name))
+    is_date_named = bool(name_words & DATE_COLUMN_WORDS)
+
+    # Generic column names need at least three populated values before they
+    # can be treated as dates. Explicit date columns may contain two values.
+    if not is_date_named and len(populated_values) < 3:
+        return None
+
+    parsed_dates = [
+        parsed for value in populated_values
+        if (parsed := _parse_date_value(value)) is not None
+    ]
+    if len(parsed_dates) / len(populated_values) < MIN_DATE_PARSE_RATIO:
+        return None
+
+    distinct_dates = sorted(set(parsed_dates))
+    if len(distinct_dates) < 2:
+        return None
+
+    span_days = (distinct_dates[-1] - distinct_dates[0]).days
+    if span_days <= 45:
+        granularity = "day"
+    elif span_days <= 1095:
+        granularity = "month"
+    else:
+        granularity = "year"
+
+    buckets: dict[str, dict] = {}
+    for parsed_date in parsed_dates:
+        if granularity == "day":
+            key = parsed_date.isoformat()
+            label = parsed_date.strftime("%d/%m/%Y")
+        elif granularity == "month":
+            key = parsed_date.strftime("%Y-%m")
+            label = parsed_date.strftime("%m/%Y")
+        else:
+            key = parsed_date.strftime("%Y")
+            label = key
+
+        if key not in buckets:
+            buckets[key] = {"period": label, "count": 0}
+        buckets[key]["count"] += 1
+
+    return {
+        "title": f"Registros por período — {column_name}",
+        "source_column": column_name,
+        "granularity": granularity,
+        "total_records": len(parsed_dates),
+        "undated_records": len(values) - len(parsed_dates),
+        "data": [buckets[key] for key in sorted(buckets)],
+    }
+
 def _build_category_chart(
     column_name: str,
     values: Sequence[Any],
@@ -281,12 +356,21 @@ def build_dashboard(
             )
 
     categorical_charts = []
+    time_series = []
     chart_exclusions = []
 
     for index, column in enumerate(columns):
         column_name = str(column.get("name") or f"Coluna {index + 1}")
         column_type = str(column.get("type") or "unknown")
         values = [row[index] for row in rows]
+
+        temporal_chart = _build_time_series(
+            column_name,
+            column_type,
+            values,
+        )
+        if temporal_chart is not None:
+            time_series.append(temporal_chart)
 
         exclusion = _chart_exclusion_reason(
             column_name,
@@ -354,6 +438,7 @@ def build_dashboard(
         "numeric_metrics": numeric_metrics,
         "outlier_metrics": outlier_metrics,
         "charts": categorical_charts,
+        "time_series": time_series,
         "chart_exclusions": chart_exclusions,
         "row_audit": _build_row_audit(columns, rows),
         "data_quality": {
@@ -365,7 +450,7 @@ def build_dashboard(
         "limitations": [
             "Os indicadores representam somente os dados importados.",
             "Valores de unidades diferentes não são misturados.",
-            "Tendências temporais ainda não são calculadas.",
+            "A evolução temporal conta registros por período; valores numéricos não são somados automaticamente nessa série.",
             "Valores fora do intervalo IQR exigem revisão contextual e não são automaticamente erros.",
             "Gráficos categóricos usam contagens dos registros.",
         ],

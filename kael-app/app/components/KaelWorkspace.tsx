@@ -685,6 +685,15 @@ type ResultsChart = {
   data: Array<{ category: string; count: number }>;
 };
 
+type ResultsTimeSeries = {
+  title: string;
+  source_column: string;
+  granularity: "day" | "month" | "year";
+  total_records: number;
+  undated_records: number;
+  data: Array<{ period: string; count: number }>;
+};
+
 type ResultsChartExclusion = {
   column: string;
   reason: string;
@@ -725,6 +734,7 @@ type ResultsSheet = {
     };
     numeric_metrics?: ResultsNumericMetric[];
     charts?: ResultsChart[];
+    time_series?: ResultsTimeSeries[];
     chart_exclusions?: ResultsChartExclusion[];
     row_audit?: ResultsRowAudit;
     limitations?: string[];
@@ -1054,6 +1064,7 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
           {selectedResult.result.sheets?.map((sheet, sheetIndex) => {
             const kpis = sheet.dashboard?.kpis;
             const charts = sheet.dashboard?.charts ?? [];
+            const timeSeries = sheet.dashboard?.time_series ?? [];
             const numericMetrics = sheet.dashboard?.numeric_metrics ?? [];
             const rowAudit = sheet.dashboard?.row_audit;
 
@@ -1124,7 +1135,7 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
                   </section>
                 )}
 
-                {charts.length > 0 ? (
+                {charts.length > 0 && (
                   <div className="kw-results-chart-grid">
                     {charts.map((chart, chartIndex) => {
                       const maximum = Math.max(1, ...chart.data.map((item) => item.count));
@@ -1148,10 +1159,67 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
                       );
                     })}
                   </div>
-                ) : (
+                )}
+
+                {timeSeries.length > 0 && (
+                  <section className="kw-results-time-series">
+                    <div className="kw-results-section-heading">
+                      <span className="kw-kicker">EVOLUÇÃO TEMPORAL</span>
+                      <h3>Registros ao longo do tempo</h3>
+                    </div>
+                    <div className="kw-results-chart-grid">
+                      {timeSeries.map((series, seriesIndex) => {
+                        const maximum = Math.max(1, ...series.data.map((item) => item.count));
+                        const granularityLabel = series.granularity === "day"
+                          ? "dia"
+                          : series.granularity === "month" ? "mês" : "ano";
+                        return (
+                          <article className="glass-card kw-results-data-chart" key={series.source_column + ":" + seriesIndex}>
+                            <span className="kw-kicker">CONTAGEM POR {granularityLabel.toUpperCase()}</span>
+                            <h3>{series.title}</h3>
+                            <p>
+                              {series.total_records.toLocaleString("pt-BR")} registros com data reconhecida
+                              {series.undated_records > 0
+                                ? " · " + series.undated_records.toLocaleString("pt-BR") + " sem data válida"
+                                : ""}
+                            </p>
+                            <div className="kw-results-bars">
+                              {series.data.map((item) => (
+                                <div className="kw-results-bar-row" key={item.period}>
+                                  <span title={item.period}>{item.period}</span>
+                                  <div className="kw-results-bar-track">
+                                    <i style={{ width: (item.count / maximum) * 100 + "%" }} />
+                                  </div>
+                                  <strong>{item.count.toLocaleString("pt-BR")}</strong>
+                                </div>
+                              ))}
+                            </div>
+                            <small className="kw-results-time-series-note">
+                              Apenas períodos presentes na planilha são exibidos; lacunas não são preenchidas.
+                            </small>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {charts.length === 0 && timeSeries.length === 0 && (
                   <div className="kw-results-feedback">
                     <strong>
                       {sheet.dashboard?.chart_exclusions?.length
+                        ? "Campos técnicos ou temporais foram preservados fora dos gráficos categóricos."
+                        : "Esta aba não gerou gráfico categórico ou temporal."}
+                    </strong>
+                    <p>
+                      {sheet.dashboard?.chart_exclusions?.length
+                        ? "A KAEL não transforma códigos, datas ou colunas com valores quase todos únicos em rankings artificiais. A evolução temporal só aparece quando há datas reconhecíveis em pelo menos dois períodos."
+                        : "A análise encontrou " + numericMetrics.length.toLocaleString("pt-BR") + " indicadores numéricos. Não foi criada uma tendência sem dados adequados."}
+                    </p>
+                  </div>
+                )}
+
+                {sheet.dashboard?.chart_exclusions?.length
                         ? "Campos técnicos ou temporais foram preservados fora dos gráficos."
                         : "Esta aba não gerou gráfico categórico."}
                     </strong>
@@ -1167,7 +1235,7 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
                   <section className="kw-results-chart-notes">
                     <div>
                       <span className="kw-kicker">FILTRO DE RELEVÂNCIA</span>
-                      <strong>Campos mantidos fora dos gráficos</strong>
+                      <strong>Campos fora dos gráficos categóricos</strong>
                     </div>
                     {sheet.dashboard.chart_exclusions.map((item) => (
                       <article key={item.column}>

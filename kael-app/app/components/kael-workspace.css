@@ -1369,6 +1369,8 @@ button:active:not(:disabled) {
 .kw-results-data-chart h3 { margin: 7px 0 3px; color: #effaf2; font: 600 15px/1.35 "Manrope",sans-serif; }
 .kw-results-data-chart > p { margin: 0 0 15px; color: #789481; font-size: 9px; }
 .kw-results-bars { display: flex; flex-direction: column; gap: 12px; }
+.kw-results-time-series { display: flex; flex-direction: column; gap: 10px; }
+.kw-results-time-series-note { display: block; margin-top: 12px; color: #789481; font-size: 9px; line-height: 1.55; }
 .kw-results-bar-row { display: grid; grid-template-columns: minmax(75px,1fr) minmax(70px,1.5fr) 30px; align-items: center; gap: 9px; }
 .kw-results-bar-row > span { overflow: hidden; color: #b2c9b9; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .kw-results-bar-track { height: 9px; overflow: hidden; border: 1px solid rgba(185,224,187,.08); border-radius: 99px; background: rgba(255,255,255,.055); }
