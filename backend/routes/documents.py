@@ -1,11 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials
+from urllib.parse import quote
 
 from archive_service import (
     ArchiveError,
     delete_all_documents,
     delete_document,
     get_document,
+    get_document_file,
     get_document_summary,
     list_documents,
 )
@@ -112,6 +114,36 @@ def read_archived_document(
             "document": document,
             "analyses": analyses,
         }
+    except ArchiveError as error:
+        raise _archive_http_error(error) from error
+
+
+@router.get("/{document_id}/file")
+def download_archived_document(
+    document_id: str,
+    organization_id: str | None = Query(default=None),
+    current_user: dict = Depends(require_authenticated_user),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+):
+    try:
+        access_token = _require_access_token(credentials)
+        document, file_content = get_document_file(
+            document_id,
+            current_user["id"],
+            access_token,
+            organization_id,
+        )
+        filename = quote(document["original_filename"], safe="")
+        return Response(
+            content=file_content,
+            media_type=document["mime_type"],
+            headers={
+                "Content-Disposition": f"attachment; filename*=UTF-8''{filename}",
+                "Content-Length": str(len(file_content)),
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
     except ArchiveError as error:
         raise _archive_http_error(error) from error
 
