@@ -170,6 +170,48 @@ class DashboardServiceTests(unittest.TestCase):
         self.assertEqual(dashboard["chart_exclusions"][0]["column"], "CPF")
         self.assertIn("identificador", dashboard["chart_exclusions"][0]["reason"])
 
+    def test_row_audit_reports_empty_repeated_header_and_summary_rows(self):
+        columns = ["Pedido", "Produto", "Valor"]
+        rows = [
+            ["001", "Caderno", 10],
+            ["002", "Caneta", 5],
+            ["Pedido", "Produto", "Valor"],
+            [None, None, None],
+            ["Total geral", None, 15],
+        ]
+
+        analysis = analyze_table(columns, rows)
+        dashboard = build_dashboard(analysis, rows)
+        audit = dashboard["row_audit"]
+
+        self.assertEqual(analysis["row_count"], 5)
+        self.assertEqual(dashboard["kpis"]["total_records"], 5)
+        self.assertEqual(audit["source_rows"], 5)
+        self.assertEqual(audit["empty_rows"], 1)
+        self.assertEqual(audit["repeated_header_rows"], 1)
+        self.assertEqual(audit["possible_summary_rows"], 1)
+        self.assertEqual(audit["rows_flagged_for_review"], 3)
+        self.assertEqual(
+            [item["kind"] for item in audit["examples"]],
+            ["repeated_header", "empty", "possible_summary"],
+        )
+        self.assertIn("não exclui", audit["policy"])
+
+    def test_row_audit_does_not_flag_normal_business_values_or_remove_rows(self):
+        columns = ["Categoria", "Valor"]
+        rows = [
+            ["Totalizadores elétricos", 10],
+            ["Produto A", 15],
+            ["Produto B", 20],
+        ]
+
+        analysis = analyze_table(columns, rows)
+        dashboard = build_dashboard(analysis, rows)
+
+        self.assertEqual(dashboard["row_audit"]["source_rows"], 3)
+        self.assertEqual(dashboard["row_audit"]["rows_flagged_for_review"], 0)
+        self.assertEqual(dashboard["kpis"]["total_records"], 3)
+
     def test_mismatched_row_count_is_rejected(self):
         analysis = analyze_table(["Vendas"], [[100], [200]])
 
