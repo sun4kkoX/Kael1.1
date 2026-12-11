@@ -81,6 +81,95 @@ class DashboardServiceTests(unittest.TestCase):
             12,
         )
 
+    def test_date_columns_are_excluded_from_category_charts(self):
+        columns = ["Data do pedido", "Categoria"]
+        rows = [
+            ["2026-01-01", "A"],
+            ["2026-01-02", "B"],
+            ["2026-01-03", "A"],
+            ["2026-01-04", "B"],
+        ]
+
+        dashboard = build_dashboard(
+            analyze_table(columns, rows),
+            rows,
+        )
+
+        self.assertEqual(
+            [chart["source_column"] for chart in dashboard["charts"]],
+            ["Categoria"],
+        )
+        self.assertEqual(
+            dashboard["chart_exclusions"][0]["column"],
+            "Data do pedido",
+        )
+        self.assertIn("temporal", dashboard["chart_exclusions"][0]["reason"])
+
+    def test_date_values_are_excluded_even_when_column_name_is_generic(self):
+        columns = ["Registro", "Categoria"]
+        rows = [
+            ["01/12/2026", "A"],
+            ["02/12/2026", "B"],
+            ["03/12/2026", "A"],
+            ["04/12/2026", "B"],
+        ]
+
+        dashboard = build_dashboard(
+            analyze_table(columns, rows),
+            rows,
+        )
+
+        self.assertEqual(
+            [chart["source_column"] for chart in dashboard["charts"]],
+            ["Categoria"],
+        )
+        self.assertEqual(
+            dashboard["chart_exclusions"][0]["column"],
+            "Registro",
+        )
+
+    def test_high_cardinality_text_column_is_excluded(self):
+        columns = ["Pedido", "Categoria"]
+        rows = [
+            [f"PED-{index:04d}", "A" if index % 2 == 0 else "B"]
+            for index in range(100)
+        ]
+
+        dashboard = build_dashboard(
+            analyze_table(columns, rows),
+            rows,
+        )
+
+        self.assertEqual(
+            [chart["source_column"] for chart in dashboard["charts"]],
+            ["Categoria"],
+        )
+        exclusion = dashboard["chart_exclusions"][0]
+        self.assertEqual(exclusion["column"], "Pedido")
+        self.assertEqual(exclusion["distinct_values"], 100)
+        self.assertEqual(exclusion["populated_values"], 100)
+
+    def test_identifier_columns_are_reported_as_excluded(self):
+        columns = ["CPF", "Categoria"]
+        rows = [
+            ["12345678901", "A"],
+            ["98765432100", "B"],
+            ["11122233344", "A"],
+            ["55566677788", "B"],
+        ]
+
+        dashboard = build_dashboard(
+            analyze_table(columns, rows),
+            rows,
+        )
+
+        self.assertEqual(
+            [chart["source_column"] for chart in dashboard["charts"]],
+            ["Categoria"],
+        )
+        self.assertEqual(dashboard["chart_exclusions"][0]["column"], "CPF")
+        self.assertIn("identificador", dashboard["chart_exclusions"][0]["reason"])
+
     def test_mismatched_row_count_is_rejected(self):
         analysis = analyze_table(["Vendas"], [[100], [200]])
 
