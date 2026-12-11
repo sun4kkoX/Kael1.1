@@ -44,8 +44,10 @@ export async function GET(request: Request) {
   const limitValue = url.searchParams.get("limit") ?? "100";
   const offsetValue = url.searchParams.get("offset") ?? "0";
   const organizationId = url.searchParams.get("organization_id");
+  const summary = url.searchParams.get("summary");
 
   if (
+    (summary !== null && summary !== "true") ||
     !/^\d{1,3}$/.test(limitValue) ||
     Number(limitValue) < 1 ||
     Number(limitValue) > 200 ||
@@ -95,9 +97,14 @@ export async function GET(request: Request) {
     );
   }
 
-  const endpoint = new URL("/api/documents", baseUrl);
-  endpoint.searchParams.set("limit", limitValue);
-  endpoint.searchParams.set("offset", offsetValue);
+  const endpoint = new URL(
+    summary === "true" ? "/api/documents/summary" : "/api/documents",
+    baseUrl,
+  );
+  if (summary !== "true") {
+    endpoint.searchParams.set("limit", limitValue);
+    endpoint.searchParams.set("offset", offsetValue);
+  }
   if (organizationId) {
     endpoint.searchParams.set("organization_id", organizationId);
   }
