@@ -309,3 +309,16 @@
   .kw-global-search-result { transition: none; }
   .kw-global-search-result:hover { transform: none; }
 }
+
+
+/* Precise match highlight in the global search results */
+.kw-global-search-match {
+  padding: 0 2px;
+  border-radius: 3px;
+  color: #10291d;
+  background: #c4f17d;
+  font: inherit;
+  font-weight: 800;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
