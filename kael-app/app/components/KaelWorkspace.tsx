@@ -685,6 +685,13 @@ type ResultsChart = {
   data: Array<{ category: string; count: number }>;
 };
 
+type ResultsChartExclusion = {
+  column: string;
+  reason: string;
+  distinct_values?: number;
+  populated_values?: number;
+};
+
 type ResultsSheet = {
   name: string;
   row_count?: number;
@@ -703,6 +710,7 @@ type ResultsSheet = {
     };
     numeric_metrics?: ResultsNumericMetric[];
     charts?: ResultsChart[];
+    chart_exclusions?: ResultsChartExclusion[];
     limitations?: string[];
   };
 };
@@ -1080,9 +1088,32 @@ function ResultsModule({ onNavigate, reduceMotion }: { onNavigate: (module: Modu
                   </div>
                 ) : (
                   <div className="kw-results-feedback">
-                    <strong>Esta aba não gerou gráfico categórico.</strong>
-                    <p>A análise encontrou {numericMetrics.length.toLocaleString("pt-BR")} indicadores numéricos. Não foi criada uma tendência temporal sem dados adequados.</p>
+                    <strong>
+                      {sheet.dashboard?.chart_exclusions?.length
+                        ? "Campos técnicos ou temporais foram preservados fora dos gráficos."
+                        : "Esta aba não gerou gráfico categórico."}
+                    </strong>
+                    <p>
+                      {sheet.dashboard?.chart_exclusions?.length
+                        ? "A KAEL não transforma códigos, datas ou colunas com valores quase todos únicos em rankings artificiais."
+                        : "A análise encontrou " + numericMetrics.length.toLocaleString("pt-BR") + " indicadores numéricos. Não foi criada uma tendência temporal sem dados adequados."}
+                    </p>
                   </div>
+                )}
+
+                {sheet.dashboard?.chart_exclusions && sheet.dashboard.chart_exclusions.length > 0 && (
+                  <section className="kw-results-chart-notes">
+                    <div>
+                      <span className="kw-kicker">FILTRO DE RELEVÂNCIA</span>
+                      <strong>Campos mantidos fora dos gráficos</strong>
+                    </div>
+                    {sheet.dashboard.chart_exclusions.map((item) => (
+                      <article key={item.column}>
+                        <b>{item.column}</b>
+                        <p>{item.reason}</p>
+                      </article>
+                    ))}
+                  </section>
                 )}
 
                 {numericMetrics.length > 0 && (
