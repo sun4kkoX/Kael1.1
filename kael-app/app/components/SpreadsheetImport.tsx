@@ -765,17 +765,27 @@ export default function SpreadsheetImport({
       return;
     }
 
-    autoRestoreAttemptedForOrganization.current = archiveOrganizationId;
     const activeDocumentId =
       readActiveSpreadsheetDocumentId(archiveOrganizationId);
-    if (!activeDocumentId) return;
+    if (!activeDocumentId) {
+      autoRestoreAttemptedForOrganization.current = archiveOrganizationId;
+      return;
+    }
 
     const activeDocument = archivedDocuments.find(
       (document) => document.id === activeDocumentId
     );
-    if (activeDocument) {
-      void openArchivedDocument(activeDocument);
+    if (!activeDocument) {
+      autoRestoreAttemptedForOrganization.current = archiveOrganizationId;
+      return;
     }
+
+    const scheduledRestore = window.setTimeout(() => {
+      autoRestoreAttemptedForOrganization.current = archiveOrganizationId;
+      void openArchivedDocument(activeDocument);
+    }, 0);
+
+    return () => window.clearTimeout(scheduledRestore);
   }, [archiveOrganizationId, archivedDocuments, libraryBusy, openArchivedDocument]);
 
   function selectFile(selected: File | null) {
