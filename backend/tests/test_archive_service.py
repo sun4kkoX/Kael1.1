@@ -18,6 +18,29 @@ TOKEN = "test-access-token"
 
 
 class ArchiveServiceTests(unittest.TestCase):
+    @patch("archive_service._rest_url", return_value="https://example.test/rest/v1/kael_documents?select=id")
+    @patch("archive_service._request", return_value=(None, {"content-range": "*/34"}))
+    def test_rest_count_reads_exact_postgrest_content_range(
+        self,
+        request_mock,
+        url_mock,
+    ):
+        from archive_service import _rest_count
+
+        count = _rest_count(
+            "kael_documents",
+            [("select", "id")],
+            TOKEN,
+        )
+
+        self.assertEqual(count, 34)
+        self.assertEqual(request_mock.call_args.args[0], "HEAD")
+        self.assertEqual(
+            request_mock.call_args.kwargs["extra_headers"],
+            {"Prefer": "count=exact", "Range": "0-0"},
+        )
+        self.assertTrue(request_mock.call_args.kwargs["include_headers"])
+
     @patch("archive_service._rest_count", side_effect=[12, 7])
     @patch("archive_service.resolve_organization", return_value=(ORG_ID, "owner"))
     def test_dashboard_summary_counts_ready_sources_and_saved_analyses(
