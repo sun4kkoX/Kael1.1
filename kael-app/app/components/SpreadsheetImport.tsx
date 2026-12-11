@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import * as XLSX from "xlsx";
 import {
   FileSpreadsheet,
   Upload,
@@ -10,7 +11,9 @@ import {
   BarChart3,
   Clock3,
   FolderOpen,
+  Search,
   Trash2,
+  X,
 } from "lucide-react";
 
 import "./spreadsheet-import.css";
@@ -50,9 +53,25 @@ type SearchArchiveDocument = {
   createdAt: string;
 };
 
+type SpreadsheetSearchFocus = {
+  query: string;
+  sheetName: string;
+  rowNumber: number;
+  matchingColumnIndexes: number[];
+};
+
+type FocusedSearchPreview = {
+  sheetName: string;
+  columns: string[];
+  rows: Cell[][];
+  rowNumbers: number[];
+};
+
 type SpreadsheetImportProps = {
   onSearchFileChange?: (file: File | null) => void;
   onSearchDocumentsChange?: (documents: SearchArchiveDocument[]) => void;
+  searchFocus?: SpreadsheetSearchFocus | null;
+  onClearSearchFocus?: () => void;
 };
 
 type DocumentListResponse = {
@@ -196,9 +215,88 @@ function formatMetric(value: number | null, unit = "number") {
   return numberFormat.format(value);
 }
 
+function spreadsheetCellToDisplay(value: unknown): Cell {
+  if (value === null || value === undefined || value === "") return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return new Intl.DateTimeFormat("pt-BR").format(value);
+  }
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return value;
+  }
+  return String(value);
+}
+
+function normalizeHighlightText(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR");
+}
+
+function highlightSpreadsheetText(value: string, query: string) {
+  const terms = Array.from(new Set(normalizeHighlightText(query).trim().split(/\\s+/).filter(Boolean)));
+  if (!value || terms.length === 0) return value;
+
+  const normalizedCharacters: string[] = [];
+  const originalRanges: Array<{ start: number; end: number }> = [];
+  let originalOffset = 0;
+
+  for (const character of value) {
+    const start = originalOffset;
+    originalOffset += character.length;
+    const normalizedCharacter = normalizeHighlightText(character);
+    for (const normalizedUnit of normalizedCharacter) {
+      normalizedCharacters.push(normalizedUnit);
+      originalRanges.push({ start, end: originalOffset });
+    }
+  }
+
+  const normalizedValue = normalizedCharacters.join("");
+  const ranges: Array<{ start: number; end: number }> = [];
+  for (const term of terms) {
+    let searchFrom = 0;
+    while (searchFrom < normalizedValue.length) {
+      const matchIndex = normalizedValue.indexOf(term, searchFrom);
+      if (matchIndex < 0) break;
+      const first = originalRanges[matchIndex];
+      const last = originalRanges[matchIndex + term.length - 1];
+      if (first && last) ranges.push({ start: first.start, end: last.end });
+      searchFrom = matchIndex + Math.max(1, term.length);
+    }
+  }
+
+  if (!ranges.length) return value;
+  ranges.sort((a, b) => a.start - b.start || b.end - a.end);
+  const merged: Array<{ start: number; end: number }> = [];
+  for (const range of ranges) {
+    const previous = merged[merged.length - 1];
+    if (previous && range.start <= previous.end) {
+      previous.end = Math.max(previous.end, range.end);
+    } else {
+      merged.push({ ...range });
+    }
+  }
+
+  const parts: Array<string | JSX.Element> = [];
+  let cursor = 0;
+  merged.forEach((range, index) => {
+    if (range.start > cursor) parts.push(value.slice(cursor, range.start));
+    parts.push(
+      <mark className="siSearchMatchText" key={index}>
+        {value.slice(range.start, range.end)}
+      </mark>
+    );
+    cursor = range.end;
+  });
+  if (cursor < value.length) parts.push(value.slice(cursor));
+  return parts;
+}
+
 export default function SpreadsheetImport({
   onSearchFileChange,
   onSearchDocumentsChange,
+  searchFocus = null,
+  onClearSearchFocus,
 }: SpreadsheetImportProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -222,6 +320,8 @@ export default function SpreadsheetImport({
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedArchivedIds, setSelectedArchivedIds] = useState<string[]>([]);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [focusedSearchPreview, setFocusedSearchPreview] = useState<FocusedSearchPreview | null>(null);
+  const [searchPreviewError, setSearchPreviewError] = useState("");
 
   useEffect(() => {
     onSearchFileChange?.(importResult && file ? file : null);
@@ -237,6 +337,95 @@ export default function SpreadsheetImport({
       }))
     );
   }, [archivedDocuments, onSearchDocumentsChange]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function prepareFocusedSearchPreview() {
+      if (!searchFocus || !file || !importResult) {
+        setFocusedSearchPreview(null);
+        setSearchPreviewError("");
+        return;
+      }
+
+      setFocusedSearchPreview(null);
+      setSearchPreviewError("");
+
+      const sheetIndex = importResult.sheets.findIndex(
+        (sheet) => sheet.name === searchFocus.sheetName
+      );
+      if (sheetIndex < 0) {
+        setSearchPreviewError("A aba encontrada não está disponível nesta importação.");
+        return;
+      }
+
+      try {
+        const buffer = await file.arrayBuffer();
+        const workbook = XLSX.read(buffer, {
+          type: "array",
+          cellDates: true,
+          raw: false,
+        });
+        const worksheet = workbook.Sheets[searchFocus.sheetName];
+        if (!worksheet) {
+          throw new Error("A aba encontrada não existe no arquivo importado.");
+        }
+
+        const matrix = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
+          header: 1,
+          raw: false,
+          defval: "",
+          blankrows: true,
+        });
+        const targetRowIndex = searchFocus.rowNumber - 1;
+        if (!matrix[targetRowIndex]) {
+          throw new Error("A linha pesquisada não está disponível na prévia local.");
+        }
+
+        const header = matrix[0] ?? [];
+        let columnCount = header.length;
+        for (const row of matrix) {
+          if (row.length > columnCount) columnCount = row.length;
+        }
+        const columns = Array.from({ length: columnCount }, (_, index) =>
+          String(header[index] ?? "").trim() || "Coluna " + String(index + 1)
+        );
+
+        const previewStartIndex = Math.max(1, targetRowIndex - 3);
+        const previewEndIndex = Math.min(matrix.length, previewStartIndex + 8);
+        const rows = matrix
+          .slice(previewStartIndex, previewEndIndex)
+          .map((row) => columns.map((_, columnIndex) =>
+            spreadsheetCellToDisplay(row[columnIndex])
+          ));
+        const rowNumbers = Array.from(
+          { length: previewEndIndex - previewStartIndex },
+          (_, index) => previewStartIndex + index + 1
+        );
+
+        if (!cancelled) {
+          setActiveSheet(sheetIndex);
+          setFocusedSearchPreview({
+            sheetName: searchFocus.sheetName,
+            columns,
+            rows,
+            rowNumbers,
+          });
+        }
+      } catch {
+        if (!cancelled) {
+          setSearchPreviewError(
+            "A KAEL encontrou o resultado, mas não conseguiu abrir a linha correspondente. Reimporte o arquivo para atualizar a prévia."
+          );
+        }
+      }
+    }
+
+    void Promise.resolve().then(prepareFocusedSearchPreview);
+    return () => {
+      cancelled = true;
+    };
+  }, [file, importResult, searchFocus]);
 
   const loadArchivedDocuments = useCallback(async () => {
     setLibraryBusy(true);
@@ -452,6 +641,7 @@ export default function SpreadsheetImport({
 
 
   function selectFile(selected: File | null) {
+    onClearSearchFocus?.();
     setError("");
     setImportResult(null);
     setAnalysisResult(null);
@@ -600,6 +790,18 @@ export default function SpreadsheetImport({
 
 
   const preview = importResult?.sheets[activeSheet];
+  const focusPreview =
+    searchFocus &&
+    preview?.name === searchFocus.sheetName &&
+    focusedSearchPreview?.sheetName === searchFocus.sheetName
+      ? focusedSearchPreview
+      : null;
+  const searchPreviewReady =
+    Boolean(searchFocus && focusedSearchPreview?.sheetName === searchFocus.sheetName);
+  const tableColumns = focusPreview?.columns ?? preview?.columns ?? [];
+  const tableRows = focusPreview?.rows ?? preview?.preview.slice(0, 8) ?? [];
+  const tableRowNumbers =
+    focusPreview?.rowNumbers ?? tableRows.map((_, index) => index + 2);
   const analysis = analysisResult?.sheets[activeSheet];
   const dashboard = analysis?.dashboard;
   const kpis = dashboard?.kpis;
@@ -841,27 +1043,91 @@ export default function SpreadsheetImport({
             </div>
           )}
 
+          {searchFocus && (
+            <div className="siSearchFocusNotice" role="status">
+              <span className="siSearchFocusIcon"><Search size={16} /></span>
+              <div>
+                <strong>Resultado da pesquisa selecionado</strong>
+                <p>
+                  <mark className="siSearchMatchText">{searchFocus.query}</mark>
+                  {" · "}{searchFocus.sheetName}{" · "}linha {searchFocus.rowNumber}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onClearSearchFocus?.()}
+                aria-label="Remover destaque da pesquisa"
+                title="Remover destaque"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
+          {searchFocus && !searchPreviewReady && !searchPreviewError && (
+            <p className="siSearchFocusLoading">Localizando a linha correspondente na planilha...</p>
+          )}
+          {searchPreviewError && (
+            <p className="siSearchFocusError" role="status">{searchPreviewError}</p>
+          )}
+
           <div className="siTableWrap">
             <table className="siTable">
               <thead>
                 <tr>
-                  {preview.columns.map((column, index) => (
-                    <th key={index}>{column}</th>
+                  {focusPreview && <th className="siRowNumberHead">Linha</th>}
+                  {tableColumns.map((column, index) => (
+                    <th
+                      key={index}
+                      className={
+                        focusPreview && searchFocus?.matchingColumnIndexes.includes(index)
+                          ? "is-search-cell"
+                          : undefined
+                      }
+                    >
+                      {focusPreview && searchFocus
+                        ? highlightSpreadsheetText(column, searchFocus.query)
+                        : column}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {preview.preview.slice(0, 8).map((row, rowIndex) => (
-                  <tr key={rowIndex}>
-                    {preview.columns.map((_, columnIndex) => (
-                      <td key={columnIndex}>
-                        {row[columnIndex] == null || row[columnIndex] === ""
-                          ? "—"
-                          : String(row[columnIndex])}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                {tableRows.map((row, rowIndex) => {
+                  const rowNumber = tableRowNumbers[rowIndex];
+                  const isMatchingRow =
+                    Boolean(focusPreview && searchFocus && rowNumber === searchFocus.rowNumber);
+
+                  return (
+                    <tr
+                      key={rowNumber}
+                      className={isMatchingRow ? "is-search-match" : undefined}
+                    >
+                      {focusPreview && (
+                        <td className="siRowNumber">{rowNumber}</td>
+                      )}
+                      {tableColumns.map((_, columnIndex) => {
+                        const cellValue = row[columnIndex];
+                        const isMatchingCell = Boolean(
+                          isMatchingRow &&
+                          searchFocus?.matchingColumnIndexes.includes(columnIndex)
+                        );
+
+                        return (
+                          <td
+                            key={columnIndex}
+                            className={isMatchingCell ? "is-search-cell" : undefined}
+                          >
+                            {cellValue == null || cellValue === ""
+                              ? "—"
+                              : isMatchingCell && searchFocus
+                                ? highlightSpreadsheetText(String(cellValue), searchFocus.query)
+                                : String(cellValue)}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
