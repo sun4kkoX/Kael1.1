@@ -43,6 +43,18 @@ type ArchivedDocument = {
   created_at: string;
 };
 
+type SearchArchiveDocument = {
+  id: string;
+  filename: string;
+  format: string;
+  createdAt: string;
+};
+
+type SpreadsheetImportProps = {
+  onSearchFileChange?: (file: File | null) => void;
+  onSearchDocumentsChange?: (documents: SearchArchiveDocument[]) => void;
+};
+
 type DocumentListResponse = {
   organization_id: string;
   documents: ArchivedDocument[];
@@ -184,7 +196,10 @@ function formatMetric(value: number | null, unit = "number") {
   return numberFormat.format(value);
 }
 
-export default function SpreadsheetImport() {
+export default function SpreadsheetImport({
+  onSearchFileChange,
+  onSearchDocumentsChange,
+}: SpreadsheetImportProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
@@ -207,6 +222,21 @@ export default function SpreadsheetImport() {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedArchivedIds, setSelectedArchivedIds] = useState<string[]>([]);
   const [deleteBusy, setDeleteBusy] = useState(false);
+
+  useEffect(() => {
+    onSearchFileChange?.(importResult && file ? file : null);
+  }, [file, importResult, onSearchFileChange]);
+
+  useEffect(() => {
+    onSearchDocumentsChange?.(
+      archivedDocuments.map((document) => ({
+        id: document.id,
+        filename: document.original_filename,
+        format: document.file_format,
+        createdAt: document.created_at,
+      }))
+    );
+  }, [archivedDocuments, onSearchDocumentsChange]);
 
   const loadArchivedDocuments = useCallback(async () => {
     setLibraryBusy(true);
