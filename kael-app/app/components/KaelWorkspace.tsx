@@ -301,6 +301,75 @@ function DashboardModule({
   onSelectDate: (date: string) => void;
   onCreateReminder: () => void;
 }) {
+  const [summaryReloadKey, setSummaryReloadKey] = useState(0);
+  const [sourceSummary, setSourceSummary] = useState<{
+    sourceCount: number | null;
+    analysisCount: number | null;
+    loading: boolean;
+    error: string | null;
+  }>({ sourceCount: null, analysisCount: null, loading: true, error: null });
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadDashboardSummary() {
+      try {
+        const response = await fetch("/api/kael/documents?summary=true", {
+          method: "GET",
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const payload = await response.json().catch(() => null) as {
+          detail?: string;
+          source_count?: number;
+          analysis_count?: number;
+        } | null;
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            window.dispatchEvent(new Event("kael-auth-required"));
+          }
+          throw new Error(payload?.detail || "Não foi possível consultar o histórico da organização.");
+        }
+
+        if (
+          !Number.isSafeInteger(payload?.source_count) ||
+          !Number.isSafeInteger(payload?.analysis_count) ||
+          (payload?.source_count ?? -1) < 0 ||
+          (payload?.analysis_count ?? -1) < 0
+        ) {
+          throw new Error("O histórico retornou uma contagem inválida.");
+        }
+
+        if (controller.signal.aborted) return;
+        setSourceSummary({
+          sourceCount: payload!.source_count!,
+          analysisCount: payload!.analysis_count!,
+          loading: false,
+          error: null,
+        });
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        setSourceSummary({
+          sourceCount: null,
+          analysisCount: null,
+          loading: false,
+          error: cause instanceof Error ? cause.message : "Não foi possível carregar o resumo da organização.",
+        });
+      }
+    }
+
+    const scheduledLoad = window.setTimeout(() => {
+      void loadDashboardSummary();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(scheduledLoad);
+      controller.abort();
+    };
+  }, [summaryReloadKey]);
+
   const upcoming = sortReminders(reminders).filter((reminder) => !today || reminder.date >= today).slice(0, 3);
   const todayLabel = today ? formatDate(today, { weekday: "long", day: "numeric", month: "long" }) : "Carregando data";
   const quickActions = [
@@ -363,8 +432,18 @@ function DashboardModule({
 
       <section className="kw-stat-grid" aria-label="Indicadores da operação">
         {[
-          { label: "Fontes conectadas", value: "—", note: "Aguardando uma fonte válida", icon: Database },
-          { label: "Análises realizadas", value: "—", note: "Ainda não há análises", icon: Activity },
+          {
+            label: "Fontes conectadas",
+            value: sourceSummary.loading ? "…" : sourceSummary.error ? "—" : sourceSummary.sourceCount!.toLocaleString("pt-BR"),
+            note: sourceSummary.error ? "Histórico indisponível" : sourceSummary.loading ? "Consultando a organização…" : "Arquivos arquivados na organização",
+            icon: Database,
+          },
+          {
+            label: "Análises realizadas",
+            value: sourceSummary.loading ? "…" : sourceSummary.error ? "—" : sourceSummary.analysisCount!.toLocaleString("pt-BR"),
+            note: sourceSummary.error ? "Histórico indisponível" : sourceSummary.loading ? "Consultando análises…" : "Análises salvas no histórico",
+            icon: Activity,
+          },
           { label: "Lembretes salvos", value: String(reminders.length), note: "Neste navegador", icon: Bell },
         ].map((item, index) => {
           const Icon = item.icon;
@@ -376,6 +455,19 @@ function DashboardModule({
           </motion.article>;
         })}
       </section>
+
+      {sourceSummary.error && (
+        <div className="kw-dashboard-summary-error" role="alert">
+          <span>{sourceSummary.error}</span>
+          <button
+            className="kw-text-link"
+            type="button"
+            onClick={() => setSummaryReloadKey((value) => value + 1)}
+          >
+            Tentar novamente <ArrowRight size={13} />
+          </button>
+        </div>
+      )}
 
       <div className="kw-dashboard-lower">
         <section className="kw-dashboard-actions-panel glass-card">
