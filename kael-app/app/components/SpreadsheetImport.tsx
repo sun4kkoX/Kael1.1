@@ -1627,9 +1627,14 @@ export default function SpreadsheetImport({
     };
     const questionHistory = chatMessages
       .slice(-8)
-      .map((message) =>
-        (message.role === "user" ? "Usuário: " : "KAEL: ") + message.content
-      );
+      .map((message) => {
+        const prefix = message.role === "user" ? "Usuário: " : "KAEL: ";
+        const availableContentLength = 2000 - prefix.length;
+        const content = message.content.length > availableContentLength
+          ? "… " + message.content.slice(-(availableContentLength - 2))
+          : message.content;
+        return prefix + content;
+      });
 
     setChatMessages((current) => [...current, userMessage]);
     setChatInput("");
