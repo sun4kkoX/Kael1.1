@@ -51,6 +51,7 @@ type SpreadsheetColumnProfile = {
   business_definition?: string;
   date_min?: string | null;
   date_max?: string | null;
+  date_format?: string;
   ambiguous_date_count?: number;
 };
 
@@ -1667,6 +1668,7 @@ export default function SpreadsheetImport({
                 business_definition: column.business_definition,
                 date_min: hasDraftChanges ? undefined : column.date_min,
                 date_max: hasDraftChanges ? undefined : column.date_max,
+                date_format: hasDraftChanges ? undefined : column.date_format,
                 ambiguous_date_count: hasDraftChanges ? undefined : column.ambiguous_date_count,
               })),
               warnings: hasDraftChanges ? [] : (profile.warnings ?? []).slice(0, 12),
