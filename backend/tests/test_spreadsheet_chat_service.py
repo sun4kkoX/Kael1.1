@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from spreadsheet_chat_service import (
     SpreadsheetChatIntent,
@@ -9,6 +10,7 @@ from spreadsheet_chat_service import (
     _parse_date,
     _refine_intent_from_question,
     execute_spreadsheet_chat_intent,
+    chat_with_spreadsheet,
 )
 
 
@@ -615,6 +617,77 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertIn("Registro do maior", result["answer"])
         self.assertIn("Aluguel", result["answer"])
         self.assertIn("Maiores totais por Categoria", result["answer"])
+
+
+    def test_literal_record_listing_prompt_selects_show_records(self):
+        question = (
+            "Reproduza literalmente o conteúdo das 4 linhas da aba Observacoes, "
+            "incluindo todas as colunas. Organize em uma tabela."
+        )
+        refined = _refine_intent_from_question(
+            question,
+            SpreadsheetChatIntent(
+                status="needs_clarification",
+                operation="summary",
+                clarification="",
+            ),
+            columns=["Moeda", "Valores monetários estão em reais (R$)."],
+        )
+        self.assertEqual(refined.status, "ready")
+        self.assertEqual(refined.operation, "show_records")
+
+    def test_show_records_preserves_all_cells_and_non_data_rows(self):
+        columns = ["Tipo", "Observação"]
+        rows = [
+            ["Duplicidade", "A linha 11 repete exatamente a linha 6."],
+            ["Campo ausente", "A quantidade está vazia; não preencher."],
+            ["Totais", "TOTAL GERAL é uma fórmula de fechamento, não um registro novo."],
+            ["Período", "Datas abrangem março e abril de 2026."],
+        ]
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(status="ready", operation="show_records"),
+            "Observacoes",
+            columns,
+            rows,
+            "Reproduza literalmente as 4 linhas.",
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["used_rows"], 4)
+        self.assertIn("| Tipo | Observação |", result["answer"])
+        for row in rows:
+            for value in row:
+                self.assertIn(value, result["answer"])
+
+    def test_chat_literal_listing_does_not_filter_observation_or_summary_rows(self):
+        rows = [
+            ["Registro", "Valor"],
+            ["Total geral", "300"],
+            ["Observação", "Preservar esta linha."],
+        ]
+        intent = SpreadsheetChatIntent(status="ready", operation="show_records")
+        metadata = {
+            "non_data_rows": [
+                {"data_row_index": 1, "sheet_row_number": 4, "kind": "summary"},
+                {"data_row_index": 2, "sheet_row_number": 5, "kind": "observation"},
+            ],
+            "summary_row_indexes": [1],
+            "observation_row_indexes": [2],
+            "warnings": ["Aviso estrutural que não deve interromper a transcrição."],
+        }
+        with patch("spreadsheet_chat_service.parse_spreadsheet_chat_intent", return_value=intent):
+            result = chat_with_spreadsheet(
+                "Reproduza literalmente todas as linhas.",
+                "Observacoes",
+                ["Tipo", "Observação"],
+                rows,
+                metadata=metadata,
+            )
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["audit"]["non_data_rows_excluded"], 0)
+        self.assertIn("Total geral", result["answer"])
+        self.assertIn("Observação", result["answer"])
+        self.assertNotIn("Conferência da planilha", result["answer"])
+
 
 if __name__ == "__main__":
     unittest.main()
