@@ -1443,6 +1443,21 @@ export default function SpreadsheetImport({
     setNotice("Linha em branco adicionada. Preencha as células e salve a nova versão.");
   }
 
+  function clearEditableRows() {
+    const sheet = editableSheets[activeSheet];
+    if (!sheet || sheet.rows.length === 0) return;
+    if (!window.confirm("Remover todos os registros desta cópia de trabalho e manter apenas os cabeçalhos? O arquivo original continuará preservado.")) return;
+
+    setEditableSheets((current) => current.map((item, index) =>
+      index === activeSheet ? { ...item, rows: [] } : item
+    ));
+    setPreviewPage(0);
+    setEditingCell(null);
+    setHasDraftChanges(true);
+    setAnalysisResult(null);
+    setNotice("Registros removidos da cópia de trabalho. Os cabeçalhos foram mantidos; adicione novas linhas para preencher manualmente.");
+  }
+
   function removeEditableRow(rowIndex: number) {
     const sheet = editableSheets[activeSheet];
     if (!sheet || rowIndex < 0 || rowIndex >= sheet.rows.length) return;
@@ -2012,6 +2027,9 @@ export default function SpreadsheetImport({
               <div className="siEditorToolbarActions">
                 <button type="button" onClick={addBlankRow} disabled={busy || currentRowCount >= 5000}>
                   <Plus size={14} /> Nova linha
+                </button>
+                <button type="button" onClick={clearEditableRows} disabled={busy || currentRowCount === 0}>
+                  <Trash2 size={14} /> Limpar registros
                 </button>
                 <button
                   type="button"
