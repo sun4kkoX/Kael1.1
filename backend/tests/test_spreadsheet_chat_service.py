@@ -209,7 +209,7 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertIn("Registros:** 3", result["answer"])
         self.assertIn("Valor", result["answer"])
         self.assertIn("Quantidade", result["answer"])
-        self.assertIn("máximo", result["answer"])
+        self.assertIn("maior", result["answer"])
 
 
 
@@ -257,7 +257,7 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertEqual(result["operation"], "summary")
         self.assertIn("Coluna 2", result["answer"])
         self.assertIn("Coluna 18", result["answer"])
-        self.assertIn("não escolhi uma coluna ao acaso", result["answer"])
+        self.assertIn("Não escolhi uma coluna ao acaso", result["answer"])
 
     def test_currency_format_identifies_amount_column_with_generic_header(self):
         result = execute_spreadsheet_chat_intent(
