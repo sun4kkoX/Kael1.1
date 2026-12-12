@@ -3,7 +3,6 @@
 Gemini receives only the user's question and column names. Spreadsheet rows stay
 inside KAEL's authenticated backend and all numeric results are computed here.
 """
-import calendar
 import json
 import re
 from datetime import date, datetime, timedelta
@@ -183,7 +182,7 @@ def _parse_date(value: Any) -> date | None:
         "set": 9, "setembro": 9, "out": 10, "outubro": 10,
         "nov": 11, "novembro": 11, "dez": 12, "dezembro": 12,
     }
-    match = re.fullmatch(r"([a-z]+)[/ .-]+(\\d{4})", normalized)
+    match = re.fullmatch(r"([a-z]+)[/ .-]+(\d{4})", normalized)
     if match and match.group(1) in month_names:
         return date(int(match.group(2)), month_names[match.group(1)], 1)
     return None
@@ -233,10 +232,7 @@ def _parse_amounts(rows: Sequence[Sequence[Any]], value_index: int):
     for row in rows:
         amount = parse_number(row[value_index])
         if amount is None:
-            if not is_missing(row[value_index]):
-                ignored += 1
-            else:
-                ignored += 1
+            ignored += 1
             continue
         value, unit = amount
         if unit == "percent":
