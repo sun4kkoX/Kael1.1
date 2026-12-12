@@ -818,6 +818,7 @@ def _group_totals(
     rows: Sequence[Sequence[Any]],
     value_index: int,
     group_index: int,
+    unit_hint: str = "",
 ) -> tuple[list[tuple[str, Decimal]], set[str], int]:
     grouped: dict[str, Decimal] = {}
     units: set[str] = set()
@@ -828,6 +829,8 @@ def _group_totals(
             ignored += 1
             continue
         value, unit = amount
+        if unit == "number" and unit_hint in {"BRL", "USD", "EUR", "currency"}:
+            unit = unit_hint
         units.add(unit)
         label = "Sem preenchimento" if is_missing(row[group_index]) else str(row[group_index]).strip()
         grouped[label] = grouped.get(label, Decimal("0")) + value
@@ -842,8 +845,9 @@ def _format_group_answer(
     group_index: int,
     question: str,
     direction: str = "desc",
+    unit_hint: str = "",
 ) -> tuple[str | None, int]:
-    ordered, units, ignored = _group_totals(rows, value_index, group_index)
+    ordered, units, ignored = _group_totals(rows, value_index, group_index, unit_hint)
     error = _unit_error(columns[value_index], units)
     if error:
         return error, 0
@@ -882,7 +886,8 @@ def _summary_answer(
     ]
     summaries = []
     for index in candidates[:8]:
-        values, ignored, units = _parse_amounts(rows, index)
+        unit_hint = _metadata_unit_hint(metadata, columns[index])
+        values, ignored, units = _parse_amounts(rows, index, unit_hint)
         if not values:
             continue
         if len(units) > 1:
@@ -962,7 +967,8 @@ def _summary_answer(
             group_sections = []
             for group_index in group_indexes[:3]:
                 ordered, group_units, group_ignored = _group_totals(
-                    rows, value_index, group_index
+                    rows, value_index, group_index,
+                    _metadata_unit_hint(metadata, value_column),
                 )
                 if not ordered or len(group_units) != 1:
                     continue
@@ -1052,9 +1058,11 @@ def _spending_overview(
     columns: Sequence[str],
     rows: Sequence[Sequence[Any]],
     value_index: int,
+    metadata: dict | None = None,
 ) -> dict:
     value_column = columns[value_index]
-    values, ignored, units = _parse_amounts(rows, value_index)
+    unit_hint = _metadata_unit_hint(metadata, value_column)
+    values, ignored, units = _parse_amounts(rows, value_index, unit_hint)
     if not values:
         return {
             "status": "needs_clarification",
@@ -1100,7 +1108,9 @@ def _spending_overview(
     group_indexes = _group_column_candidates(columns, rows)
     group_sections = []
     for group_index in group_indexes[:3]:
-        ordered, group_units, group_ignored = _group_totals(rows, value_index, group_index)
+        ordered, group_units, group_ignored = _group_totals(
+            rows, value_index, group_index, unit_hint
+        )
         if not ordered:
             continue
         group_error = _unit_error(value_column, group_units)
@@ -1138,6 +1148,7 @@ def _execute_monthly_analysis(
     columns: Sequence[str],
     rows: Sequence[Sequence[Any]],
     question: str,
+    metadata: dict | None = None,
 ) -> dict:
     date_index = _find_date_column(columns, rows, intent.date_column)
     if date_index is None:
@@ -1241,6 +1252,7 @@ def _execute_monthly_analysis(
         monthly_totals: dict[int, dict[str, Decimal]] = {}
         monthly_counts: dict[int, dict[str, int]] = {}
         column_used_values = 0
+        unit_hint = _metadata_unit_hint(metadata, column)
         for month in months:
             month_rows = selected_by_month[month]
             totals: dict[str, Decimal] = {}
@@ -1252,6 +1264,8 @@ def _execute_monthly_analysis(
                 if amount is None or amount[1] == "percent":
                     continue
                 _, unit = amount
+                if unit == "number" and unit_hint in {"BRL", "USD", "EUR", "currency"}:
+                    unit = unit_hint
                 totals[unit] = totals.get(unit, Decimal("0")) + amount[0]
                 counts[unit] = counts.get(unit, 0) + 1
                 column_used_values += 1
@@ -1384,7 +1398,7 @@ def execute_spreadsheet_chat_intent(
 
     if intent.operation == "sum_by_month":
         return _execute_monthly_analysis(
-            intent, sheet_name, columns, rows, question
+            intent, sheet_name, columns, rows, question, metadata
         )
 
     value_index, error = _resolve_numeric_column(
@@ -1407,7 +1421,7 @@ def execute_spreadsheet_chat_intent(
     value_column = columns[value_index]
 
     if intent.operation == "spending_overview":
-        return _spending_overview(sheet_name, columns, rows, value_index)
+        return _spending_overview(sheet_name, columns, rows, value_index, metadata)
 
     if intent.operation in {"top_groups", "bottom_groups", "group_sum"}:
         group_index = _column_index(columns, intent.group_column) if intent.group_column else None
@@ -1422,7 +1436,8 @@ def execute_spreadsheet_chat_intent(
             }
         direction = "asc" if intent.operation == "bottom_groups" else "desc"
         answer, used_rows = _format_group_answer(
-            rows, columns, value_index, group_index, sheet_name, direction
+            rows, columns, value_index, group_index, sheet_name, direction,
+            _metadata_unit_hint(metadata, value_column),
         )
         if answer is None or answer.startswith("A coluna") or used_rows == 0:
             return {"status": "needs_clarification", "answer": answer or "Não foi possível montar o ranking."}
@@ -1561,6 +1576,9 @@ def execute_spreadsheet_chat_intent(
                 continue
             units.add(amount[1])
             records.append((amount[0], row))
+        unit_hint = _metadata_unit_hint(metadata, value_column)
+        if units == {"number"} and unit_hint in {"BRL", "USD", "EUR", "currency"}:
+            units = {unit_hint}
         units = _compatible_units(units)
         error = _unit_error(value_column, units)
         if error:
@@ -1588,7 +1606,9 @@ def execute_spreadsheet_chat_intent(
             "used_rows": len(records),
         }
 
-    values, ignored, units = _parse_amounts(rows, value_index)
+    values, ignored, units = _parse_amounts(
+        rows, value_index, _metadata_unit_hint(metadata, value_column)
+    )
     if not values:
         return {
             "status": "needs_clarification",
