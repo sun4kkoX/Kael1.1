@@ -199,6 +199,7 @@ function formatArchiveDate(value: string) {
 }
 
 const ACTIVE_SPREADSHEET_STORAGE_PREFIX = "kael-active-spreadsheet:v1:";
+const LAST_ACTIVE_SPREADSHEET_ORG_KEY = "kael-active-spreadsheet:last-org:v1:";
 
 function activeSpreadsheetStorageKey(organizationId: string) {
   return ACTIVE_SPREADSHEET_STORAGE_PREFIX + organizationId;
@@ -213,10 +214,40 @@ function readActiveSpreadsheetDocumentId(organizationId: string) {
   }
 }
 
+function readLastActiveSpreadsheetHint() {
+  try {
+    const markedOrganizationId = window.localStorage.getItem(LAST_ACTIVE_SPREADSHEET_ORG_KEY);
+    if (markedOrganizationId) {
+      const documentId = readActiveSpreadsheetDocumentId(markedOrganizationId);
+      if (documentId) return { organizationId: markedOrganizationId, documentId };
+    }
+
+    // Migrate existing installations that saved a document before the
+    // last-organization marker was introduced. Only use an unambiguous org.
+    const matches: Array<{ organizationId: string; documentId: string }> = [];
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (!key?.startsWith(ACTIVE_SPREADSHEET_STORAGE_PREFIX)) continue;
+      const organizationId = key.slice(ACTIVE_SPREADSHEET_STORAGE_PREFIX.length);
+      const documentId = window.localStorage.getItem(key);
+      if (
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(organizationId) &&
+        documentId
+      ) {
+        matches.push({ organizationId, documentId });
+      }
+    }
+    return matches.length === 1 ? matches[0] : null;
+  } catch {
+    return null;
+  }
+}
+
 function rememberActiveSpreadsheetDocument(organizationId: string, documentId?: string) {
   if (!organizationId || !documentId) return;
   try {
     window.localStorage.setItem(activeSpreadsheetStorageKey(organizationId), documentId);
+    window.localStorage.setItem(LAST_ACTIVE_SPREADSHEET_ORG_KEY, organizationId);
   } catch {
     // The current workbook remains usable if browser storage is unavailable.
   }
@@ -226,8 +257,11 @@ function forgetActiveSpreadsheetDocument(organizationId: string) {
   if (!organizationId) return;
   try {
     window.localStorage.removeItem(activeSpreadsheetStorageKey(organizationId));
+    if (window.localStorage.getItem(LAST_ACTIVE_SPREADSHEET_ORG_KEY) === organizationId) {
+      window.localStorage.removeItem(LAST_ACTIVE_SPREADSHEET_ORG_KEY);
+    }
   } catch {
-    // The archive remains available through the server even if local storage is unavailable.
+    // The archive remains available through the server even if browser storage is unavailable.
   }
 }
 
@@ -426,7 +460,7 @@ export default function SpreadsheetImport({
   const [activeSheet, setActiveSheet] = useState(0);
   const [archivedDocuments, setArchivedDocuments] = useState<ArchivedDocument[]>([]);
   const [archiveOrganizationId, setArchiveOrganizationId] = useState("");
-  const autoRestoreAttemptedForOrganization = useRef("");
+  const autoRestoreAttempted = useRef(false);
   const [libraryBusy, setLibraryBusy] = useState(true);
   const [libraryError, setLibraryError] = useState("");
   const [selectedArchivedDocument, setSelectedArchivedDocument] =
@@ -701,7 +735,7 @@ export default function SpreadsheetImport({
     };
   }, [loadArchivedDocuments]);
 
-  const openArchivedDocument = useCallback(async (document: ArchivedDocument) => {
+  const openArchivedDocument = useCallback(async (document: Pick<ArchivedDocument, "id">) => {
     if (detailBusy) return;
 
     setDetailBusy(true);
@@ -831,36 +865,20 @@ export default function SpreadsheetImport({
 
 
   useEffect(() => {
-    if (
-      libraryBusy ||
-      !archiveOrganizationId ||
-      autoRestoreAttemptedForOrganization.current === archiveOrganizationId
-    ) {
-      return;
-    }
+    if (autoRestoreAttempted.current) return;
 
-    const activeDocumentId =
-      readActiveSpreadsheetDocumentId(archiveOrganizationId);
-    if (!activeDocumentId) {
-      autoRestoreAttemptedForOrganization.current = archiveOrganizationId;
-      return;
-    }
+    const hint = readLastActiveSpreadsheetHint();
+    if (!hint) return;
 
-    const activeDocument = archivedDocuments.find(
-      (document) => document.id === activeDocumentId
-    );
-    if (!activeDocument) {
-      autoRestoreAttemptedForOrganization.current = archiveOrganizationId;
-      return;
-    }
-
+    autoRestoreAttempted.current = true;
     const scheduledRestore = window.setTimeout(() => {
-      autoRestoreAttemptedForOrganization.current = archiveOrganizationId;
-      void openArchivedDocument(activeDocument);
+      // Start the document request immediately. The archive list loads in
+      // parallel and must not block restoration of the last active workbook.
+      void openArchivedDocument({ id: hint.documentId });
     }, 0);
 
     return () => window.clearTimeout(scheduledRestore);
-  }, [archiveOrganizationId, archivedDocuments, libraryBusy, openArchivedDocument]);
+  }, [openArchivedDocument]);
 
   function selectFile(selected: File | null) {
     onClearSearchFocus?.();
