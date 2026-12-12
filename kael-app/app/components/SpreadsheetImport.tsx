@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import * as XLSX from "xlsx";
 import {
   FileSpreadsheet,
@@ -1605,6 +1605,117 @@ export default function SpreadsheetImport({
   const tableRowNumbers =
     focusPreview?.rowNumbers ?? tableRows.map((_, index) => pageOffset + index + 2);
   const canEditPreview = Boolean(currentEditableSheet && !focusPreview && !searchFocus);
+
+  const periodColumnCandidates = useMemo(() => {
+    if (!currentEditableSheet) return { date: [] as string[], numeric: [] as string[] };
+    const date: string[] = [];
+    const numeric: string[] = [];
+    currentEditableSheet.columns.forEach((column, columnIndex) => {
+      const values = currentEditableSheet.rows.map((row) => row[columnIndex]);
+      if (values.some((value) => parseSpreadsheetDate(value) !== null)) date.push(column);
+      if (values.some((value) => parseSpreadsheetAmount(value) !== null)) numeric.push(column);
+    });
+    return { date, numeric };
+  }, [currentEditableSheet]);
+
+  const periodDateIndex = currentEditableSheet?.columns.indexOf(periodDateColumn) ?? -1;
+  const periodValueIndex = currentEditableSheet?.columns.indexOf(periodValueColumn) ?? -1;
+  const availablePeriodYears = useMemo(() => {
+    if (!currentEditableSheet || periodDateIndex < 0) return [];
+    return Array.from(new Set(
+      currentEditableSheet.rows
+        .map((row) => parseSpreadsheetDate(row[periodDateIndex]))
+        .filter((date): date is Date => date !== null)
+        .map((date) => date.getFullYear())
+    )).sort((a, b) => a - b);
+  }, [currentEditableSheet, periodDateIndex]);
+
+  const dateCandidateKey = periodColumnCandidates.date.join("|");
+  const numericCandidateKey = periodColumnCandidates.numeric.join("|");
+  const availableYearsKey = availablePeriodYears.join("|");
+
+  useEffect(() => {
+    const columns = currentEditableSheet?.columns ?? [];
+    setPeriodDateColumn((current) =>
+      columns.includes(current)
+        ? current
+        : periodColumnCandidates.date.length === 1
+          ? periodColumnCandidates.date[0]
+          : ""
+    );
+    setPeriodValueColumn((current) =>
+      columns.includes(current)
+        ? current
+        : periodColumnCandidates.numeric.length === 1
+          ? periodColumnCandidates.numeric[0]
+          : ""
+    );
+  }, [activeSheet, currentEditableSheet?.name, dateCandidateKey, numericCandidateKey]);
+
+  useEffect(() => {
+    setPeriodYear((current) =>
+      availablePeriodYears.includes(Number(current))
+        ? current
+        : availablePeriodYears.length === 1
+          ? String(availablePeriodYears[0])
+          : ""
+    );
+  }, [activeSheet, periodDateColumn, availableYearsKey]);
+
+  const selectedMonthNumbers = selectedPeriodMonths
+    .map(Number)
+    .filter((month) => Number.isInteger(month) && month >= 1 && month <= 12)
+    .sort((a, b) => a - b);
+
+  const periodCalculation = useMemo(() => {
+    if (!currentEditableSheet || periodDateIndex < 0 || periodValueIndex < 0 ||
+      !availablePeriodYears.includes(Number(periodYear)) || !selectedMonthNumbers.length) {
+      return null;
+    }
+
+    const unitSet = new Set<ParsedSpreadsheetAmount["unit"]>();
+    const matchingRows = currentEditableSheet.rows.flatMap((row) => {
+      const date = parseSpreadsheetDate(row[periodDateIndex]);
+      if (!date || date.getFullYear() !== Number(periodYear) ||
+        !selectedMonthNumbers.includes(date.getMonth() + 1)) return [];
+      const amount = parseSpreadsheetAmount(row[periodValueIndex]);
+      if (amount) unitSet.add(amount.unit);
+      return [{ month: date.getMonth() + 1, amount }];
+    });
+
+    const months = selectedMonthNumbers.map((month) => {
+      const monthRows = matchingRows.filter((row) => row.month === month);
+      const values = monthRows.flatMap((row) => row.amount ? [row.amount] : []);
+      const monthUnits = new Set(values.map((value) => value.unit));
+      return {
+        month,
+        records: monthRows.length,
+        validAmounts: values.length,
+        missingAmounts: monthRows.length - values.length,
+        total: values.reduce((sum, item) => sum + item.value, 0),
+        unit: monthUnits.size === 1 ? Array.from(monthUnits)[0] : null,
+        mixedUnits: monthUnits.size > 1,
+      };
+    });
+
+    const selectedDateRows = currentEditableSheet.rows
+      .map((row) => parseSpreadsheetDate(row[periodDateIndex]))
+      .filter((date) => date !== null);
+    const invalidDateRows = currentEditableSheet.rows.length - selectedDateRows.length;
+    const mixedUnits = unitSet.size > 1;
+
+    return {
+      months,
+      records: matchingRows.length,
+      values: matchingRows.filter((row) => row.amount !== null).length,
+      missingAmounts: matchingRows.filter((row) => row.amount === null).length,
+      total: months.reduce((sum, item) => sum + item.total, 0),
+      unit: unitSet.size === 1 ? Array.from(unitSet)[0] : null,
+      mixedUnits,
+      invalidDateRows,
+    };
+  }, [currentEditableSheet, periodDateIndex, periodValueIndex, periodYear, availableYearsKey, selectedPeriodMonths.join("|")]);
+
   const analysis = analysisResult?.sheets[activeSheet];
   const dashboard = analysis?.dashboard;
   const kpis = dashboard?.kpis;
