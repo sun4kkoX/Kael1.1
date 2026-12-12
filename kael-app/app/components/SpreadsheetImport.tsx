@@ -377,7 +377,9 @@ function parseSpreadsheetDate(value: Cell): Date | null {
   if (typeof value === "number") {
     if (!Number.isFinite(value) || value < 20000 || value > 80000) return null;
     const date = new Date(Date.UTC(1899, 11, 30) + Math.round(value) * 86400000);
-    return Number.isNaN(date.getTime()) ? null : date;
+    return Number.isNaN(date.getTime())
+      ? null
+      : new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
   }
   if (typeof value !== "string" || !value.trim()) return null;
 
@@ -1630,7 +1632,6 @@ export default function SpreadsheetImport({
     )).sort((a, b) => a - b);
   }, [currentEditableSheet, periodDateIndex]);
 
-  const selectedPeriodMonthsKey = selectedPeriodMonths.join("|");
 
   useEffect(() => {
     const columns = currentEditableSheet?.columns ?? [];
@@ -1712,7 +1713,7 @@ export default function SpreadsheetImport({
       mixedUnits,
       invalidDateRows,
     };
-  }, [currentEditableSheet, periodDateIndex, periodValueIndex, periodYear, availablePeriodYears, selectedPeriodMonthsKey]);
+  }, [currentEditableSheet, periodDateIndex, periodValueIndex, periodYear, availablePeriodYears, selectedMonthNumbers]);
 
   const analysis = analysisResult?.sheets[activeSheet];
   const dashboard = analysis?.dashboard;
