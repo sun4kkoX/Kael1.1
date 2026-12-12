@@ -600,6 +600,17 @@ export default function SpreadsheetImport({
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [focusedSearchPreview, setFocusedSearchPreview] = useState<FocusedSearchPreview | null>(null);
   const [searchPreviewError, setSearchPreviewError] = useState("");
+  const [editableSheets, setEditableSheets] = useState<EditableSheet[]>([]);
+  const [originalEditableSheets, setOriginalEditableSheets] = useState<EditableSheet[]>([]);
+  const [hasDraftChanges, setHasDraftChanges] = useState(false);
+  const [editingCell, setEditingCell] = useState<{
+    sheetIndex: number;
+    rowIndex: number;
+    columnIndex: number;
+  } | null>(null);
+  const [previewPage, setPreviewPage] = useState(0);
+  const [addingColumn, setAddingColumn] = useState(false);
+  const [newColumnName, setNewColumnName] = useState("");
 
   useEffect(() => {
     onSearchFileChange?.(importResult && file ? file : null);
@@ -825,6 +836,11 @@ export default function SpreadsheetImport({
           setAnalysisResult(null);
           setImportResult(null);
           setFile(null);
+          setEditableSheets([]);
+          setOriginalEditableSheets([]);
+          setHasDraftChanges(false);
+          setEditingCell(null);
+          setPreviewPage(0);
         }
       }
 
@@ -870,6 +886,7 @@ export default function SpreadsheetImport({
 
   const openArchivedDocument = useCallback(async (document: Pick<ArchivedDocument, "id">) => {
     if (detailBusy) return;
+    if (hasDraftChanges && !window.confirm("Descartar as alterações não salvas antes de abrir outro arquivo?")) return;
 
     setDetailBusy(true);
     setLibraryError("");
@@ -951,6 +968,7 @@ export default function SpreadsheetImport({
         );
       }
 
+      const restoredEditableSheets = await readEditableSheets(restoredFile);
       const latestAnalysis = detail.analyses?.[0];
       const savedResult = latestAnalysis?.result;
 
@@ -958,6 +976,13 @@ export default function SpreadsheetImport({
       onClearSearchFocus?.();
       setFile(restoredFile);
       setImportResult(restoredImportResult);
+      setEditableSheets(restoredEditableSheets);
+      setOriginalEditableSheets(cloneEditableSheets(restoredEditableSheets));
+      setHasDraftChanges(false);
+      setEditingCell(null);
+      setPreviewPage(0);
+      setAddingColumn(false);
+      setNewColumnName("");
       setActiveSheet(0);
       setSelectedArchivedDocument(detail.document);
 
@@ -994,7 +1019,7 @@ export default function SpreadsheetImport({
     } finally {
       setDetailBusy(false);
     }
-  }, [detailBusy, onClearSearchFocus]);
+  }, [detailBusy, hasDraftChanges, onClearSearchFocus]);
 
 
   useEffect(() => {
@@ -1035,11 +1060,19 @@ export default function SpreadsheetImport({
   ]);
 
   function selectFile(selected: File | null) {
+    if (hasDraftChanges && !window.confirm("Descartar as alterações não salvas e selecionar outro arquivo?")) return;
     onClearSearchFocus?.();
     setError("");
     setImportResult(null);
     setAnalysisResult(null);
     setSelectedArchivedDocument(null);
+    setEditableSheets([]);
+    setOriginalEditableSheets([]);
+    setHasDraftChanges(false);
+    setEditingCell(null);
+    setPreviewPage(0);
+    setAddingColumn(false);
+    setNewColumnName("");
     setActiveSheet(0);
 
     if (!selected) {
@@ -1096,7 +1129,19 @@ export default function SpreadsheetImport({
         throw new Error("Nenhuma aba foi encontrada no arquivo.");
       }
 
+      const loadedEditableSheets = await readEditableSheets(file);
+      if (loadedEditableSheets.length !== result.sheets.length) {
+        throw new Error("A prévia local não corresponde à quantidade de abas recebida pela KAEL.");
+      }
+
       setImportResult(result);
+      setEditableSheets(loadedEditableSheets);
+      setOriginalEditableSheets(cloneEditableSheets(loadedEditableSheets));
+      setHasDraftChanges(false);
+      setEditingCell(null);
+      setPreviewPage(0);
+      setAddingColumn(false);
+      setNewColumnName("");
       rememberActiveSpreadsheetDocument(
         result.organization_id || archiveOrganizationId,
         result.document_id
