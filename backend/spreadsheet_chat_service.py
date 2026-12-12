@@ -246,7 +246,7 @@ def _refine_intent_from_question(
             name for name in columns
             if _contains_any(_normalized_text(name), ("data", "date"))
         ]
-        year_match = re.search(r"\\b(20\\d{2})\\b", text)
+        year_match = re.search(r"\b(20\d{2})\b", text)
         return intent.model_copy(update={
             "status": "ready",
             "operation": "sum_by_month",
@@ -363,7 +363,7 @@ def _extract_explicit_column_reference(
         "setenta": 70, "oitenta": 80, "noventa": 90, "cem": 100,
     }
     match = re.search(
-        r"\\bcoluna\\s+(?:numero\\s+)?(\\d{1,3}|[a-z]+)\\b",
+        r"\bcoluna\s+(?:numero\s+)?(\d{1,3}|[a-z]+)\b",
         text,
     )
     if not match:
@@ -400,7 +400,7 @@ def _extract_requested_months(question: str) -> list[int]:
     }
     return [
         month for month, names in aliases.items()
-        if any(re.search(rf"\\b{name}\\b", text) for name in names)
+        if any(re.search(rf"\b{name}\b", text) for name in names)
     ]
 
 
@@ -410,6 +410,90 @@ def _compatible_units(units: set[str]) -> set[str]:
     if "number" in units and len(explicit) == 1:
         return explicit
     return units
+
+
+def _find_date_column(
+    columns: Sequence[str],
+    rows: Sequence[Sequence[Any]],
+    requested: str = "",
+) -> int | None:
+    if requested:
+        return _column_index(columns, requested)
+
+    named = [
+        index for index, name in enumerate(columns)
+        if _contains_any(_normalized_text(name), ("data", "date", "dia", "periodo"))
+    ]
+    if len(named) == 1:
+        return named[0]
+    if len(named) > 1:
+        ranked = sorted(
+            ((sum(_parse_date(row[index]) is not None for row in rows), index) for index in named),
+            key=lambda item: (-item[0], item[1]),
+        )
+        if ranked and ranked[0][0] >= max(2, int(len(rows) * 0.5)):
+            if len(ranked) == 1 or ranked[0][0] > ranked[1][0]:
+                return ranked[0][1]
+
+    detected = []
+    for index, name in enumerate(columns):
+        if is_identifier_column(name):
+            continue
+        parsed = sum(_parse_date(row[index]) is not None for row in rows)
+        if parsed >= max(2, int(len(rows) * 0.6)):
+            detected.append((parsed, index))
+    detected.sort(key=lambda item: (-item[0], item[1]))
+    if detected and (len(detected) == 1 or detected[0][0] > detected[1][0]):
+        return detected[0][1]
+    return None
+
+
+def _classify_question_intent(question: str) -> str:
+    text = _normalized_text(question)
+    if _extract_requested_months(question) and _contains_any(
+        text, ("compare", "comparar", "variacao", "evolucao", "quanto", "calcule", "calcula", "some", "total")
+    ):
+        return "comparacao_de_periodos"
+    if _contains_any(
+        text, ("por que", "porque", "queda", "caiu", "subiu", "aumentou", "diminuiu", "variacao", "investigue", "investigar")
+    ):
+        return "investigacao_de_variacao"
+    if _contains_any(text, ("analise", "explore", "resuma", "resumo", "padrao", "tendencia", "visao geral")):
+        return "analise_exploratoria"
+    return "consulta_direta"
+
+
+def _metric_definition_question(
+    question: str,
+    columns: Sequence[str],
+) -> str | None:
+    text = _normalized_text(question)
+    requested = None
+    if "ticket medio" in text or "ticket médio" in question.lower():
+        requested = ("ticket medio", "ticket médio", "ticket")
+        label = "ticket médio"
+        explanation = "normalmente exige receita dividida pelo número de pedidos/vendas, mas a base pode variar."
+    elif "receita liquida" in text:
+        requested = ("receita liquida", "faturamento liquido")
+        label = "receita líquida"
+        explanation = "depende de quais deduções, impostos, devoluções e descontos entram na definição."
+    elif "margem" in text:
+        requested = ("margem", "margin")
+        label = "margem"
+        explanation = "precisa da fórmula acordada (por exemplo, margem bruta ou líquida) e da base usada."
+    elif "churn" in text or "cancelamento" in text:
+        requested = ("churn", "cancelamento")
+        label = "churn"
+        explanation = "precisa do conceito de cliente perdido e do denominador/período utilizado."
+    else:
+        return None
+
+    if any(any(token in _normalized_text(column) for token in requested) for column in columns):
+        return None
+    return (
+        f"Para calcular {label} corretamente, preciso da definição usada no seu negócio: "
+        f"{explanation} Não vou criar uma fórmula por suposição."
+    )
 
 
 def _parse_date(value: Any) -> date | None:
