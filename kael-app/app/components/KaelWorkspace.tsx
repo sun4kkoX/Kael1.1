@@ -1950,7 +1950,6 @@ export default function KaelWorkspace() {
                 onClick={() => navigate(id)}
                 aria-label={label}
                 aria-current={activeModule === id ? "page" : undefined}
-                title={label}
               >
                 {activeModule === id && (
                   <motion.span
