@@ -192,6 +192,22 @@ def _profile_sheet(
     preamble_rows: int = 0,
     source_row_numbers: Sequence[int] = (),
 ) -> dict:
+    non_data_kinds = {
+        row_index: kind
+        for row_index, row in enumerate(rows)
+        if (kind := _classify_non_data_row(row)) is not None
+    }
+    data_row_indexes = [
+        row_index for row_index in range(len(rows))
+        if row_index not in non_data_kinds
+    ]
+    data_rows = [rows[row_index] for row_index in data_row_indexes]
+    actual_source_rows = (
+        list(source_row_numbers)
+        if len(source_row_numbers) == len(rows)
+        else list(range(header_row + 1, header_row + len(rows) + 1))
+    )
+
     column_profiles = []
     date_values = []
     formula_cell_count = 0
@@ -199,20 +215,18 @@ def _profile_sheet(
     uncalculated_formula_count = 0
 
     for index, name in enumerate(columns):
-        values = [row[index] if index < len(row) else None for row in rows]
+        values = [row[index] if index < len(row) else None for row in data_rows]
         cells = []
         formulas = []
         cached_results = []
         formula_errors = []
         formats = []
         column_uncalculated_formulas = 0
+        formula_data_count = 0
+        formula_summary_count = 0
         if worksheet is not None:
-            actual_source_rows = (
-                list(source_row_numbers)
-                if len(source_row_numbers) == len(rows)
-                else list(range(header_row + 1, header_row + len(rows) + 1))
-            )
             for data_index, row_number in enumerate(actual_source_rows):
+                row_kind = non_data_kinds.get(data_index)
                 cell = worksheet.cell(row=row_number, column=index + 1)
                 raw = cell.value
                 formats.append(cell.number_format or "")
@@ -228,7 +242,12 @@ def _profile_sheet(
                         "cell": cell.coordinate,
                         "formula": raw[:240],
                         "cached_result": str(cached)[:120] if cached is not None else None,
+                        "row_kind": row_kind or "data",
                     })
+                    if row_kind is None:
+                        formula_data_count += 1
+                    elif row_kind == "summary":
+                        formula_summary_count += 1
                     if cached is None:
                         uncalculated_formula_count += 1
                         column_uncalculated_formulas += 1
@@ -242,16 +261,16 @@ def _profile_sheet(
                     formula_error_count += 1
         sample_format = Counter(fmt for fmt in formats if fmt).most_common(1)
         number_format = sample_format[0][0] if sample_format else ""
-        if worksheet is not None and len(source_row_numbers) == len(rows):
+        if worksheet is not None and len(source_rows_for_profile := actual_source_rows) == len(rows):
             types = Counter(
                 _value_type(
                     values[data_index],
                     worksheet.cell(
-                        row=source_row_numbers[data_index],
+                        row=source_rows_for_profile[row_index],
                         column=index + 1,
                     ).number_format or "",
                 )
-                for data_index in range(len(values))
+                for data_index, row_index in enumerate(data_row_indexes)
                 if not _is_empty(values[data_index])
             )
         else:
@@ -278,7 +297,7 @@ def _profile_sheet(
         role, meaning = _meaning(name)
         unit = _format_unit(number_format, non_empty_values[:100], name)
         formulas_count = len(formulas)
-        manual_count = max(0, len(non_empty_values) - formulas_count)
+        manual_count = max(0, len(non_empty_values) - formula_data_count)
         signatures = {_formula_signature(item["formula"]) for item in formulas}
         formula_state = "sem fórmulas detectadas"
         if formulas_count:
@@ -305,6 +324,9 @@ def _profile_sheet(
             "missing_values": missing,
             "distinct_values": unique_values,
             "formula_count": formulas_count,
+            "formula_data_count": formula_data_count,
+            "formula_summary_count": formula_summary_count,
+            "data_row_count": len(data_rows),
             "manual_value_count_estimate": manual_count,
             "formula_examples": formulas[:3],
             "formula_error_cells": sorted(set(formula_errors))[:10],
@@ -327,15 +349,10 @@ def _profile_sheet(
     non_data_rows = [
         {
             "data_row_index": index,
-            "sheet_row_number": (
-                int(source_row_numbers[index])
-                if len(source_row_numbers) == len(rows)
-                else header_row + index + 1
-            ),
+            "sheet_row_number": int(actual_source_rows[index]),
             "kind": kind,
         }
-        for index, row in enumerate(rows)
-        if (kind := _classify_non_data_row(row)) is not None
+        for index, kind in non_data_kinds.items()
     ]
     summary_row_indexes = [
         item["data_row_index"] for item in non_data_rows
@@ -441,6 +458,7 @@ def _profile_sheet(
         "data_start_row": header_row + 1,
         "preamble_rows": preamble_rows,
         "row_count": len(rows),
+        "data_row_count": len(data_rows),
         "column_count": len(columns),
         "blank_rows": blank_rows,
         "exact_duplicate_rows": duplicate_excess,
