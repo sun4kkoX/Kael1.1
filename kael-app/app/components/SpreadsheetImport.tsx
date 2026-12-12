@@ -2017,6 +2017,8 @@ export default function SpreadsheetImport({
       )}
 
 
+      </div>
+
       <div className="siViewPanel siAnalysisView" hidden={!legacyMode && activePanel !== "analysis"}>
       {!hasAnalysis && (
         <div className="siAnalysisEmpty" role="status">
