@@ -1198,10 +1198,14 @@ export default function SpreadsheetImport({
         </div>
       )}
 
-      {detailBusy && !file && (
+      {(libraryBusy || detailBusy) && !file && (
         <div className="siNotice" role="status">
           <RefreshCw size={16} className="siSpin" />
-          <span>Restaurando sua última planilha e preparando a prévia...</span>
+          <span>
+            {detailBusy
+              ? "Abrindo sua última planilha e preparando a prévia..."
+              : "Verificando seus arquivos salvos..."}
+          </span>
         </div>
       )}
 
