@@ -261,7 +261,7 @@ def _profile_sheet(
                     formula_error_count += 1
         sample_format = Counter(fmt for fmt in formats if fmt).most_common(1)
         number_format = sample_format[0][0] if sample_format else ""
-        if worksheet is not None and len(source_rows_for_profile := actual_source_rows) == len(rows):
+        if worksheet is not None and len(actual_source_rows) == len(rows):
             types = Counter(
                 _value_type(
                     values[data_index],
