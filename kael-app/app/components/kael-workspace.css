@@ -1779,3 +1779,27 @@ button:active:not(:disabled) {
 @media (prefers-reduced-motion: reduce) {
   .kw-content { scroll-behavior: auto; }
 }
+
+
+/* Mobile navigation: keep the icon rail clean like the desktop reference. */
+@media (max-width: 760px) {
+  .kw-mobile-nav {
+    align-items: center;
+    min-height: 56px;
+    padding: 7px 6px max(7px, env(safe-area-inset-bottom));
+  }
+
+  .kw-mobile-nav button {
+    min-height: 40px;
+    gap: 0;
+  }
+
+  .kw-mobile-nav button > svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .kw-mobile-nav small {
+    display: none;
+  }
+}
