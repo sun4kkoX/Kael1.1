@@ -1237,6 +1237,207 @@ export default function SpreadsheetImport({
   }
 
 
+  function updateEditableCell(sheetIndex: number, rowIndex: number, columnIndex: number, rawValue: string) {
+    const currentSheet = editableSheets[sheetIndex];
+    const previousValue = currentSheet?.rows[rowIndex]?.[columnIndex];
+    if (previousValue === undefined) return;
+
+    let nextValue: Cell = rawValue === "" ? null : rawValue;
+    if (typeof previousValue === "number" && rawValue.trim() !== "") {
+      let normalized = rawValue.trim().replace(/\\s/g, "");
+      if (normalized.includes(",") && normalized.includes(".")) {
+        normalized = normalized.lastIndexOf(",") > normalized.lastIndexOf(".")
+          ? normalized.replace(/\\./g, "").replace(",", ".")
+          : normalized.replace(/,/g, "");
+      } else if (normalized.includes(",")) {
+        normalized = normalized.replace(",", ".");
+      }
+      if (/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(normalized)) {
+        const parsed = Number(normalized);
+        if (Number.isFinite(parsed)) nextValue = parsed;
+      }
+    } else if (typeof previousValue === "boolean" && rawValue.trim() !== "") {
+      const normalized = rawValue.trim().toLocaleLowerCase("pt-BR");
+      if (normalized === "true" || normalized === "verdadeiro") nextValue = true;
+      if (normalized === "false" || normalized === "falso") nextValue = false;
+    }
+
+    if (Object.is(previousValue, nextValue)) return;
+    setEditableSheets((current) => current.map((sheet, index) => {
+      if (index !== sheetIndex) return sheet;
+      return {
+        ...sheet,
+        rows: sheet.rows.map((row, rowIndexInSheet) =>
+          rowIndexInSheet !== rowIndex
+            ? row
+            : row.map((value, cellIndex) =>
+                cellIndex === columnIndex ? nextValue : value
+              )
+        ),
+      };
+    }));
+    setHasDraftChanges(true);
+    setAnalysisResult(null);
+    setNotice("Há alterações na planilha. Salve a nova versão antes de analisar.");
+  }
+
+  function addBlankRow() {
+    const sheet = editableSheets[activeSheet];
+    if (!sheet || sheet.rows.length >= 5000) return;
+    const newRowIndex = sheet.rows.length;
+    setEditableSheets((current) => current.map((item, index) =>
+      index === activeSheet
+        ? { ...item, rows: [...item.rows, item.columns.map(() => null)] }
+        : item
+    ));
+    setPreviewPage(Math.floor(newRowIndex / 25));
+    setHasDraftChanges(true);
+    setAnalysisResult(null);
+    setNotice("Linha em branco adicionada. Preencha as células e salve a nova versão.");
+  }
+
+  function removeEditableRow(rowIndex: number) {
+    const sheet = editableSheets[activeSheet];
+    if (!sheet || rowIndex < 0 || rowIndex >= sheet.rows.length) return;
+    if (!window.confirm("Excluir a linha " + String(rowIndex + 2) + " da nova versão?")) return;
+
+    setEditableSheets((current) => current.map((item, index) =>
+      index === activeSheet
+        ? { ...item, rows: item.rows.filter((_, currentIndex) => currentIndex !== rowIndex) }
+        : item
+    ));
+    setPreviewPage((page) => Math.min(page, Math.max(0, Math.ceil((sheet.rows.length - 1) / 25) - 1)));
+    setHasDraftChanges(true);
+    setAnalysisResult(null);
+    setNotice("Linha removida da cópia de trabalho. Salve para aplicar a alteração.");
+  }
+
+  function removeEditableColumn(columnIndex: number) {
+    const sheet = editableSheets[activeSheet];
+    if (!sheet || sheet.columns.length <= 1) {
+      setError("A planilha precisa manter pelo menos uma coluna.");
+      return;
+    }
+    const columnName = sheet.columns[columnIndex];
+    if (!window.confirm("Excluir a coluna “" + columnName + "” e todos os valores dela na nova versão?")) return;
+
+    setEditableSheets((current) => current.map((item, index) =>
+      index === activeSheet
+        ? {
+            ...item,
+            columns: item.columns.filter((_, currentIndex) => currentIndex !== columnIndex),
+            rows: item.rows.map((row) => row.filter((_, currentIndex) => currentIndex !== columnIndex)),
+          }
+        : item
+    ));
+    setHasDraftChanges(true);
+    setAnalysisResult(null);
+    setNotice("Coluna removida da cópia de trabalho. Salve para aplicar a alteração.");
+  }
+
+  function addEditableColumn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const sheet = editableSheets[activeSheet];
+    const name = newColumnName.trim();
+    if (!sheet || !name) return;
+    if (sheet.columns.length >= 100) {
+      setError("O limite permitido é de 100 colunas por aba.");
+      return;
+    }
+    if (sheet.columns.some((column) => column.trim().toLocaleLowerCase("pt-BR") === name.toLocaleLowerCase("pt-BR"))) {
+      setError("Já existe uma coluna com esse nome nesta aba.");
+      return;
+    }
+
+    setEditableSheets((current) => current.map((item, index) =>
+      index === activeSheet
+        ? {
+            ...item,
+            columns: [...item.columns, name],
+            rows: item.rows.map((row) => [...row, null]),
+          }
+        : item
+    ));
+    setNewColumnName("");
+    setAddingColumn(false);
+    setHasDraftChanges(true);
+    setAnalysisResult(null);
+    setNotice("Coluna adicionada. Preencha os valores e salve a nova versão.");
+  }
+
+  function discardEditableChanges() {
+    if (!hasDraftChanges) return;
+    if (!window.confirm("Descartar todas as alterações feitas nesta cópia de trabalho?")) return;
+    const restored = cloneEditableSheets(originalEditableSheets);
+    setEditableSheets(restored);
+    setHasDraftChanges(false);
+    setEditingCell(null);
+    setPreviewPage(0);
+    setAnalysisResult(null);
+    setError("");
+    setNotice("Alterações descartadas. A planilha original foi mantida.");
+  }
+
+  async function saveEditedSpreadsheet() {
+    if (!file || !importResult || !hasDraftChanges || busy) return;
+
+    setBusy(true);
+    setError("");
+    setNotice("Salvando uma nova versão da planilha...");
+
+    try {
+      const snapshot = cloneEditableSheets(editableSheets);
+      const editedFile = buildEditedSpreadsheetFile(file, snapshot);
+      if (editedFile.size === 0 || editedFile.size > 10 * 1024 * 1024) {
+        throw new Error("A versão editada precisa ter até 10 MB para ser salva.");
+      }
+
+      const form = new FormData();
+      form.append("file", editedFile);
+      const response = await fetch("/api/kael/spreadsheets/import", {
+        method: "POST",
+        headers: { "X-KAEL-Upload-Intent": "kael-ui-v1" },
+        body: form,
+      });
+      const result = await readApiResponse<ImportResult>(response);
+      if (!result.sheets?.length || result.sheets.length !== snapshot.length) {
+        throw new Error("A KAEL não confirmou todas as abas da nova versão editada.");
+      }
+
+      setFile(editedFile);
+      setImportResult(result);
+      setEditableSheets(snapshot);
+      setOriginalEditableSheets(cloneEditableSheets(snapshot));
+      setHasDraftChanges(false);
+      setEditingCell(null);
+      setAnalysisResult(null);
+      setSelectedArchivedDocument(null);
+      rememberActiveSpreadsheetDocument(
+        result.organization_id || archiveOrganizationId,
+        result.document_id
+      );
+      setNotice("Nova versão salva. O arquivo original continua preservado na biblioteca.");
+      await loadArchivedDocuments();
+    } catch (cause) {
+      const requiresAuthentication =
+        typeof cause === "object" &&
+        cause !== null &&
+        "status" in cause &&
+        cause.status === 401;
+
+      if (requiresAuthentication) {
+        setError("Entre no painel de acesso que foi aberto. Depois, salve a versão editada novamente.");
+        window.dispatchEvent(new Event("kael-auth-required"));
+      } else {
+        setError(cause instanceof Error ? cause.message : "Não foi possível salvar a versão editada.");
+      }
+      setNotice("As alterações continuam na cópia de trabalho e ainda não foram arquivadas.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+
   const preview = importResult?.sheets[activeSheet];
   const focusPreview =
     searchFocus &&
