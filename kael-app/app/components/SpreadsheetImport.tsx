@@ -2123,14 +2123,14 @@ export default function SpreadsheetImport({
               <strong>O que você quer descobrir?</strong>
               <p>Exemplos de perguntas para começar:</p>
               <div className="siChatSuggestions">
-                <button type="button" onClick={() => setChatInput("Some os gastos de janeiro, março e abril.")}>
-                  <span>01</span> Some os gastos de janeiro, março e abril
+                <button type="button" onClick={() => setChatInput("Onde gastei mais? Compare as categorias e os fornecedores.")}>
+                  <span>01</span> Onde gastei mais?
                 </button>
-                <button type="button" onClick={() => setChatInput("Qual foi o total de valores registrados?")}>
-                  <span>02</span> Qual foi o total registrado?
+                <button type="button" onClick={() => setChatInput("Qual foi o maior e o menor valor? Mostre os registros.")}>
+                  <span>02</span> Mostre o maior e o menor valor
                 </button>
-                <button type="button" onClick={() => setChatInput("Agrupe os valores por categoria e mostre os maiores totais.")}>
-                  <span>03</span> Some os valores por categoria
+                <button type="button" onClick={() => setChatInput("Faça um resumo geral desta planilha e destaque os principais números.")}>
+                  <span>03</span> Faça um resumo geral
                 </button>
               </div>
             </div>
