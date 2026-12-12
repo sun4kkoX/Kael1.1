@@ -61,6 +61,7 @@ class RequestBodyLimitMiddleware:
             "/api/development/organizations": 16 * 1024,
             "/api/billing/asaas/webhook": 256 * 1024,
             "/api/intelligence/file/analyze": MAX_UPLOAD_REQUEST_BYTES,
+            "/api/intelligence/chat": MAX_INTELLIGENCE_REQUEST_BYTES,
             "/api/intelligence/time": MAX_INTELLIGENCE_REQUEST_BYTES,
             "/api/intelligence/pareto": MAX_INTELLIGENCE_REQUEST_BYTES,
             "/api/intelligence/ranking": MAX_INTELLIGENCE_REQUEST_BYTES,
