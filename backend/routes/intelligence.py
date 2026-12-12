@@ -45,7 +45,7 @@ class SpreadsheetChatRequest(StrictRequest):
     sheet_name: str = Field(min_length=1, max_length=120)
     columns: list[str] = Field(min_length=1, max_length=100)
     rows: list[list[Any]] = Field(max_length=5000)
-    question_history: list[str] = Field(default_factory=list, max_length=6)
+    question_history: list[str] = Field(default_factory=list, max_length=8)
 
     @model_validator(mode="after")
     def validate_chat_table(self):
