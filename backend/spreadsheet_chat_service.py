@@ -1227,14 +1227,6 @@ def _filter_non_data_rows(
     question: str = "",
 ) -> tuple[list[Sequence[Any]], list[dict]]:
     """Exclude explicitly labelled totals/notes unless the user asks for those rows."""
-    text = _normalized_text(question)
-    requests_total_rows = _contains_any(
-        text,
-        ("linha total", "total geral", "subtotal", "linha de subtotal", "registro de total"),
-    )
-    if requests_total_rows:
-        return list(rows), []
-
     items = (metadata or {}).get("non_data_rows", [])
     indexes = {
         value for value in (metadata or {}).get("summary_row_indexes", [])
