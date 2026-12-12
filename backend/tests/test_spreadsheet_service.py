@@ -90,6 +90,47 @@ def make_structured_xlsx():
     return output.getvalue()
 
 
+def make_complex_workbook():
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Base complexa"
+    sheet["A1"] = "Relatório operacional e financeiro"
+    sheet.merge_cells("A1:E1")
+    sheet["A3"] = "Base de teste com lacunas, duplicidade e fórmula"
+    headers = ["Data", "Categoria", "Valor", "Margem %", "Valor calculado"]
+    for column, value in enumerate(headers, start=1):
+        sheet.cell(row=4, column=column, value=value)
+
+    rows = [
+        [date(2026, 3, 1), "Aluguel", 100, 0.10, "=C5*1.1"],
+        [None, None, None, None, None],
+        [date(2026, 3, 2), "Internet", 200, 0.20, "=C7*1.1"],
+        [date(2026, 3, 2), "Internet", 200, 0.20, "=C8*1.1"],
+        [date(2026, 4, 1), None, 50, 0.05, "=C9*1.1"],
+        ["03/04/2026", "Ambíguo", 75, 0.15, "=C10*1.1"],
+        ["Total geral", None, "=SUM(C5:C10)", None, None],
+        ["Observação: valor de referência 999", None, 999, None, None],
+    ]
+    for row_index, values in enumerate(rows, start=5):
+        for column, value in enumerate(values, start=1):
+            sheet.cell(row=row_index, column=column, value=value)
+    for row in range(5, 12):
+        sheet.cell(row=row, column=3).number_format = '"R$" #,##0.00'
+    for row in [5, 7, 8, 9, 10]:
+        sheet.cell(row=row, column=5).number_format = '"R$" #,##0.00'
+    sheet["D5"].number_format = "0.0%"
+    sheet["D7"].number_format = "0.0%"
+    sheet["D8"].number_format = "0.0%"
+    sheet["D9"].number_format = "0.0%"
+    sheet["D10"].number_format = "0.0%"
+    sheet.auto_filter.ref = "A4:E12"
+    sheet.row_dimensions[8].hidden = True
+
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
+
+
 class SpreadsheetServiceTests(unittest.TestCase):
 
     def test_csv_preview_and_full_analysis_are_separated(self):
@@ -125,6 +166,33 @@ class SpreadsheetServiceTests(unittest.TestCase):
         self.assertEqual(profile["uncalculated_formula_count"], 1)
         self.assertGreaterEqual(profile["hidden_rows"], 1)
         self.assertTrue(any("fórmula" in warning.lower() for warning in profile["warnings"]))
+
+    def test_complex_workbook_profiles_structure_formulas_and_data_quality(self):
+        result = read_spreadsheet("base_complexa.xlsx", make_complex_workbook())
+        sheet = result["sheets"][0]
+        profile = sheet["intelligence"]
+        self.assertEqual(profile["header_row"], 4)
+        self.assertEqual(sheet["columns"], [
+            "Data", "Categoria", "Valor", "Margem %", "Valor calculado",
+        ])
+        self.assertIn("A1:E1", profile["merged_ranges"])
+        self.assertEqual(profile["auto_filter_range"], "A4:E12")
+        self.assertGreaterEqual(profile["hidden_rows"], 1)
+        self.assertEqual(profile["possible_summary_rows"], 1)
+        self.assertEqual(profile["summary_row_indexes"], [5])
+        self.assertEqual(profile["observation_row_indexes"], [6])
+        self.assertGreaterEqual(profile["exact_duplicate_rows"], 1)
+        self.assertGreaterEqual(profile["blank_rows"], 1)
+        self.assertEqual(profile["ambiguous_date_count"], 1)
+        self.assertGreaterEqual(profile["formula_count"], 5)
+        value_column = next(item for item in profile["columns"] if item["name"] == "Valor")
+        self.assertEqual(value_column["unit"], "BRL (R$)")
+        self.assertGreaterEqual(value_column["missing_values"], 1)
+        formula_column = next(item for item in profile["columns"] if item["name"] == "Valor calculado")
+        formula_cells = {item["cell"] for item in formula_column["formula_examples"]}
+        self.assertIn("E7", formula_cells)
+        self.assertIn("E8", formula_cells)
+        self.assertTrue(any("ambígua" in warning.lower() for warning in profile["warnings"]))
 
     def test_excel_analysis_reads_all_rows(self):
         result = read_spreadsheet_for_analysis(
