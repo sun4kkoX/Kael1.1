@@ -256,7 +256,7 @@ def _is_all_data_request(question: str) -> bool:
 
 def _is_record_listing_request(question: str) -> bool:
     text = _normalized_text(question)
-    mentions_rows = re.search(r"\\b(registros?|linhas?)\\b", text) is not None
+    mentions_rows = re.search(r"\b(registros?|linhas?)\b", text) is not None
     asks_to_list = _contains_any(text, (
         "reproduza", "reproduzir", "liste", "listar", "apresente",
         "mostre", "mostrar", "exiba", "exibir", "copie", "copiar",
@@ -1776,7 +1776,7 @@ def _execute_trend_analysis(
 def _format_literal_table_cell(value: Any) -> str:
     if value is None:
         return ""
-    return str(value).replace("|", "\\\\|").replace("\\r\\n", "<br>").replace("\\r", "<br>").replace("\\n", "<br>")
+    return str(value).replace("|", "\\|").replace("\r\n", "<br>").replace("\r", "<br>").replace("\n", "<br>")
 
 
 def _show_literal_records(
@@ -1792,13 +1792,13 @@ def _show_literal_records(
         for row in visible_rows
     ]
     answer = (
-        f"**Conteúdo literal da aba {sheet_name}**\\n\\n"
-        f"**Registros apresentados:** {len(visible_rows)} de {len(rows)}.\\n\\n"
-        + "\\n".join([header, separator, *body])
+        f"**Conteúdo literal da aba {sheet_name}**\n\n"
+        f"**Registros apresentados:** {len(visible_rows)} de {len(rows)}.\n\n"
+        + "\n".join([header, separator, *body])
     )
     if len(rows) > len(visible_rows):
         answer += (
-            f"\\n\\nA exibição foi limitada a {len(visible_rows)} registros por resposta; "
+            f"\n\nA exibição foi limitada a {len(visible_rows)} registros por resposta; "
             "nenhum registro foi alterado na planilha."
         )
     return {
