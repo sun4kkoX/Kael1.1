@@ -1596,7 +1596,7 @@ def execute_spreadsheet_chat_intent(
             not intent.value_column
             and error.startswith("Encontrei mais de uma coluna numérica relevante")
         ):
-            report = _summary_answer(sheet_name, columns, rows)
+            report = _summary_answer(sheet_name, columns, rows, metadata)
             report["answer"] += (
                 "\n\nNão escolhi uma coluna ao acaso. Como há vários campos numéricos "
                 "sem um cabeçalho que identifique com segurança o cálculo pedido, "
