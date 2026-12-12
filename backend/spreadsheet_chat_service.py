@@ -271,6 +271,22 @@ def _refine_intent_from_question(
         elif _contains_any(text, ("mes/dia/ano", "mm/dd/aaaa", "mm/dd/yyyy", "mes dia ano")):
             resolved_date_format = "MDY"
     requested_months = _extract_requested_months(question)
+    if resolved_date_format:
+        history_months = _extract_requested_months(" ".join(question_history))
+        date_candidates = [
+            name for name in columns
+            if _contains_any(_normalized_text(name), ("data", "date"))
+        ]
+        intent = intent.model_copy(update={
+            "status": "ready",
+            "operation": "sum_by_month",
+            "months": intent.months or history_months,
+            "date_column": intent.date_column or (
+                date_candidates[0] if len(date_candidates) == 1 else ""
+            ),
+            "date_format": resolved_date_format,
+            "clarification": "",
+        })
     calculation_language = _contains_any(text, (
         "calcule", "calcula", "calcular", "calculo", "somar", "some",
         "soma", "total", "quanto", "gastei", "gastos", "vendas",
