@@ -387,6 +387,7 @@ def _frame_from_raw(raw_frame):
         else f"Coluna {index + 1}"
         for index, value in enumerate(header_values)
     ]
+    source_row_numbers = list(range(header_index + 2, len(raw_frame) + 1))
     frame = raw_frame.iloc[header_index + 1:].copy()
     frame.columns = columns
     original_rows = len(frame)
@@ -399,6 +400,11 @@ def _frame_from_raw(raw_frame):
     )
     blank_rows = int(blank_mask.sum())
     frame = frame.loc[~blank_mask].reset_index(drop=True)
+    frame.attrs["source_row_numbers"] = [
+        row_number
+        for row_number, is_blank in zip(source_row_numbers, blank_mask.tolist())
+        if not is_blank
+    ]
     frame.attrs["header_row"] = header_index + 1
     frame.attrs["preamble_rows"] = header_index
     frame.attrs["blank_rows"] = blank_rows
@@ -520,6 +526,7 @@ def _profile_input_sheets(frames):
             "header_row": int(frame.attrs.get("header_row", 1)),
             "blank_rows": int(frame.attrs.get("blank_rows", 0)),
             "preamble_rows": int(frame.attrs.get("preamble_rows", 0)),
+            "source_row_numbers": list(frame.attrs.get("source_row_numbers", [])),
         })
     return items
 
