@@ -69,9 +69,11 @@ type FocusedSearchPreview = {
 
 type SpreadsheetPanel = "workspace" | "library" | "analysis";
 
+const noopSpreadsheetPanelChange = (_panel: SpreadsheetPanel) => {};
+
 type SpreadsheetImportProps = {
-  activePanel: SpreadsheetPanel;
-  onPanelChange: (panel: SpreadsheetPanel) => void;
+  activePanel?: SpreadsheetPanel;
+  onPanelChange?: (panel: SpreadsheetPanel) => void;
   onSearchFileChange?: (file: File | null) => void;
   onSearchDocumentsChange?: (documents: SearchArchiveDocument[]) => void;
   searchFocus?: SpreadsheetSearchFocus | null;
@@ -444,13 +446,15 @@ function highlightSpreadsheetText(value: string, query: string) {
 }
 
 export default function SpreadsheetImport({
-  activePanel,
-  onPanelChange,
+  activePanel: requestedPanel,
+  onPanelChange = noopSpreadsheetPanelChange,
   onSearchFileChange,
   onSearchDocumentsChange,
   searchFocus = null,
   onClearSearchFocus,
 }: SpreadsheetImportProps) {
+  const legacyMode = requestedPanel === undefined;
+  const activePanel = requestedPanel ?? "workspace";
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
@@ -1089,7 +1093,7 @@ export default function SpreadsheetImport({
 
   return (
     <section className="spreadsheetImport">
-      <header className="siHeading" hidden={activePanel !== "workspace"}>
+      <header className="siHeading" hidden={!legacyMode && activePanel !== "workspace"}>
         <div>
           <div className="siEyebrow">
             <FileSpreadsheet size={15} />
@@ -1101,7 +1105,7 @@ export default function SpreadsheetImport({
         <span className="siStatus">PROCESSAMENTO REAL</span>
       </header>
 
-      <div className="siViewPanel siLibraryView" hidden={activePanel !== "library"}>
+      <div className="siViewPanel siLibraryView" hidden={!legacyMode && activePanel !== "library"}>
       <section className="siLibrary" aria-label="Biblioteca de arquivos salvos">
         <header className="siLibraryHeading">
           <div>
@@ -1230,7 +1234,7 @@ export default function SpreadsheetImport({
       </section>
       </div>
 
-      <div className="siViewPanel siWorkspaceView" hidden={activePanel !== "workspace"}>
+      <div className="siViewPanel siWorkspaceView" hidden={!legacyMode && activePanel !== "workspace"}>
       {selectedArchivedDocument && (
         <article className="siPanel siArchiveSelected">
           <div>
@@ -1441,7 +1445,7 @@ export default function SpreadsheetImport({
 
       </div>
 
-      <div className="siViewPanel siAnalysisView" hidden={activePanel !== "analysis"}>
+      <div className="siViewPanel siAnalysisView" hidden={!legacyMode && activePanel !== "analysis"}>
       {!hasAnalysis && (
         <div className="siAnalysisEmpty" role="status">
           <span className="siAnalysisEmptyIcon"><BarChart3 size={22} /></span>
