@@ -1257,7 +1257,7 @@ export default function SpreadsheetImport({
       } else if (normalized.includes(",")) {
         normalized = normalized.replace(",", ".");
       }
-      if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\\d+)?$/.test(normalized)) {
+      if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalized)) {
         const parsed = Number(normalized);
         if (Number.isFinite(parsed)) nextValue = parsed;
       }
