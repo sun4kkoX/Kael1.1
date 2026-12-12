@@ -157,6 +157,7 @@ def _profile_sheet(
     header_row: int = 1,
     blank_rows_before_cleanup: int = 0,
     preamble_rows: int = 0,
+    source_row_numbers: Sequence[int] = (),
 ) -> dict:
     column_profiles = []
     date_values = []
@@ -173,10 +174,12 @@ def _profile_sheet(
         formats = []
         column_uncalculated_formulas = 0
         if worksheet is not None:
-            for row_number in range(
-                header_row + 1,
-                min(worksheet.max_row, header_row + len(rows)) + 1,
-            ):
+            actual_source_rows = (
+                list(source_row_numbers)
+                if len(source_row_numbers) == len(rows)
+                else list(range(header_row + 1, header_row + len(rows) + 1))
+            )
+            for data_index, row_number in enumerate(actual_source_rows):
                 cell = worksheet.cell(row=row_number, column=index + 1)
                 raw = cell.value
                 formats.append(cell.number_format or "")
@@ -206,11 +209,24 @@ def _profile_sheet(
                     formula_error_count += 1
         sample_format = Counter(fmt for fmt in formats if fmt).most_common(1)
         number_format = sample_format[0][0] if sample_format else ""
-        types = Counter(
-            _value_type(value, number_format)
-            for value in values
-            if not _is_empty(value)
-        )
+        if worksheet is not None and len(source_row_numbers) == len(rows):
+            types = Counter(
+                _value_type(
+                    values[data_index],
+                    worksheet.cell(
+                        row=source_row_numbers[data_index],
+                        column=index + 1,
+                    ).number_format or "",
+                )
+                for data_index in range(len(values))
+                if not _is_empty(values[data_index])
+            )
+        else:
+            types = Counter(
+                _value_type(value, number_format)
+                for value in values
+                if not _is_empty(value)
+            )
         non_empty_values = [value for value in values if not _is_empty(value)]
         missing = len(values) - len(non_empty_values)
         unique_values = len({str(value).strip().casefold() for value in non_empty_values})
@@ -412,6 +428,7 @@ def build_spreadsheet_profiles(
                 int(sheet.get("header_row", 1)),
                 int(sheet.get("blank_rows", 0)),
                 int(sheet.get("preamble_rows", 0)),
+                sheet.get("source_row_numbers", []),
             )
     finally:
         if formula_book is not None:
