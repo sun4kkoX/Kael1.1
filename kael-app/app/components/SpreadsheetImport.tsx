@@ -1176,6 +1176,11 @@ export default function SpreadsheetImport({
 
   async function analyzeFile() {
     if (!file || !importResult || busy) return;
+    if (hasDraftChanges) {
+      setError("Salve as alterações antes de analisar a planilha.");
+      setNotice("A análise só pode usar uma versão já arquivada.");
+      return;
+    }
 
     setBusy(true);
     setError("");
@@ -1252,7 +1257,7 @@ export default function SpreadsheetImport({
       } else if (normalized.includes(",")) {
         normalized = normalized.replace(",", ".");
       }
-      if (/^[+-]?(?:\d+(?:\.\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(normalized)) {
+      if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\\d+)?$/.test(normalized)) {
         const parsed = Number(normalized);
         if (Number.isFinite(parsed)) nextValue = parsed;
       }
@@ -1818,7 +1823,7 @@ export default function SpreadsheetImport({
                 </form>
               )}
               <p className="siEditorSafetyNote">
-                As alterações ficam em uma nova versão. O arquivo original permanece na biblioteca.
+                As alterações são salvas em uma nova versão focada nos valores. O arquivo original permanece na biblioteca; fórmulas e formatação avançada não são preservadas nesta cópia editada.
               </p>
             </section>
           )}
