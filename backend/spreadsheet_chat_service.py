@@ -177,7 +177,23 @@ def parse_spreadsheet_chat_intent(
     if not interaction.output_text:
         raise RuntimeError("Gemini não retornou uma intenção para a pergunta.")
     intent = SpreadsheetChatIntent.model_validate_json(interaction.output_text)
-    return _refine_intent_from_question(question, intent, safe_history)
+    intent = _refine_intent_from_question(
+        question, intent, safe_history, columns
+    )
+    explicit_column = _extract_explicit_column_reference(question, columns)
+    if explicit_column:
+        updates = {
+            "status": "ready",
+            "value_column": explicit_column,
+            "clarification": "",
+        }
+        if _contains_any(
+            _normalized_text(question),
+            ("quanto", "gastei", "gasto", "somar", "some", "calcule", "calcula", "total"),
+        ):
+            updates["operation"] = "sum"
+        intent = intent.model_copy(update=updates)
+    return intent
 
 
 def _normalized_text(value: str) -> str:
@@ -215,9 +231,34 @@ def _refine_intent_from_question(
     question: str,
     intent: SpreadsheetChatIntent,
     question_history: Sequence[str] = (),
+    columns: Sequence[str] = (),
 ) -> SpreadsheetChatIntent:
     """Give common, unambiguous questions deterministic intent defaults."""
     text = _normalized_text(question)
+    requested_months = _extract_requested_months(question)
+    calculation_language = _contains_any(text, (
+        "calcule", "calcula", "calcular", "calculo", "somar", "some",
+        "soma", "total", "quanto", "gastei", "gastos", "vendas",
+        "receita", "compare", "comparar",
+    ))
+    if requested_months and calculation_language:
+        date_candidates = [
+            name for name in columns
+            if _contains_any(_normalized_text(name), ("data", "date"))
+        ]
+        year_match = re.search(r"\\b(20\\d{2})\\b", text)
+        return intent.model_copy(update={
+            "status": "ready",
+            "operation": "sum_by_month",
+            "months": requested_months,
+            "year": int(year_match.group(1)) if year_match else intent.year,
+            "date_column": (
+                intent.date_column
+                or (date_candidates[0] if len(date_candidates) == 1 else "")
+            ),
+            "clarification": "",
+        })
+
     if intent.operation == "sum_by_month":
         return intent
 
@@ -300,6 +341,75 @@ def _column_index(columns: Sequence[str], requested: str) -> int | None:
         if _normalized_text(name.strip()) == normalized
     ]
     return matches[0] if len(matches) == 1 else None
+
+
+def _extract_explicit_column_reference(
+    question: str,
+    columns: Sequence[str],
+) -> str | None:
+    """Resolve 'coluna 20' as an exact generic header or a 1-based position."""
+    text = _normalized_text(question)
+    word_numbers = {
+        "um": 1, "uma": 1, "primeira": 1, "primeiro": 1,
+        "dois": 2, "duas": 2, "segunda": 2, "segundo": 2,
+        "tres": 3, "terceira": 3, "terceiro": 3,
+        "quatro": 4, "quarta": 4, "quinto": 5, "cinco": 5,
+        "seis": 6, "sete": 7, "oito": 8, "nove": 9,
+        "dez": 10, "onze": 11, "doze": 12, "treze": 13,
+        "catorze": 14, "quatorze": 14, "quinze": 15,
+        "dezesseis": 16, "dezessete": 17, "dezoito": 18,
+        "dezenove": 19, "vinte": 20, "trinta": 30,
+        "quarenta": 40, "cinquenta": 50, "sessenta": 60,
+        "setenta": 70, "oitenta": 80, "noventa": 90, "cem": 100,
+    }
+    match = re.search(
+        r"\\bcoluna\\s+(?:numero\\s+)?(\\d{1,3}|[a-z]+)\\b",
+        text,
+    )
+    if not match:
+        return None
+
+    token = match.group(1)
+    number = int(token) if token.isdigit() else word_numbers.get(token)
+    if number is None:
+        return None
+
+    generic_header = f"coluna {number}"
+    exact_matches = [
+        name for name in columns
+        if _normalized_text(name.strip()) == generic_header
+    ]
+    if len(exact_matches) == 1:
+        return exact_matches[0]
+
+    position = number - 1
+    if 0 <= position < len(columns):
+        return columns[position]
+    return None
+
+
+def _extract_requested_months(question: str) -> list[int]:
+    text = _normalized_text(question)
+    aliases = {
+        1: ("janeiro", "jan"), 2: ("fevereiro", "fev"),
+        3: ("marco", "mar"), 4: ("abril", "abr"),
+        5: ("maio", "mai"), 6: ("junho", "jun"),
+        7: ("julho", "jul"), 8: ("agosto", "ago"),
+        9: ("setembro", "set"), 10: ("outubro", "out"),
+        11: ("novembro", "nov"), 12: ("dezembro", "dez"),
+    }
+    return [
+        month for month, names in aliases.items()
+        if any(re.search(rf"\\b{name}\\b", text) for name in names)
+    ]
+
+
+def _compatible_units(units: set[str]) -> set[str]:
+    """Treat unlabelled numeric cells as the column's sole explicit currency."""
+    explicit = units & {"BRL", "USD", "EUR", "currency"}
+    if "number" in units and len(explicit) == 1:
+        return explicit
+    return units
 
 
 def _parse_date(value: Any) -> date | None:
@@ -443,7 +553,7 @@ def _best_value_column(
         best_matches = [
             index for score, index in ranked_currency if score == best_score
         ]
-        if best_score >= 0.5 and len(best_matches) == 1:
+        if best_score >= 0.25 and len(best_matches) == 1:
             return best_matches[0]
     return None
 
@@ -539,7 +649,7 @@ def _parse_amounts(rows: Sequence[Sequence[Any]], value_index: int):
         value, unit = amount
         parsed.append(value)
         units.add(unit)
-    return parsed, ignored, units
+    return parsed, ignored, _compatible_units(units)
 
 
 def _unit_error(column_name: str, units: set[str]) -> str:
@@ -590,7 +700,7 @@ def _group_totals(
         label = "Sem preenchimento" if is_missing(row[group_index]) else str(row[group_index]).strip()
         grouped[label] = grouped.get(label, Decimal("0")) + value
     ordered = sorted(grouped.items(), key=lambda item: (-item[1], item[0].casefold()))
-    return ordered, units, ignored
+    return ordered, _compatible_units(units), ignored
 
 
 def _format_group_answer(
@@ -700,7 +810,7 @@ def _summary_answer(
                 ranked_records = []
                 for row in rows:
                     amount = parse_number(row[value_index])
-                    if amount is not None and amount[1] == unit:
+                    if amount is not None and amount[1] in {unit, "number"}:
                         ranked_records.append((amount[0], row))
                 ranked_records.sort(key=lambda item: item[0], reverse=True)
                 if ranked_records:
@@ -1031,6 +1141,7 @@ def execute_spreadsheet_chat_intent(
                 month_results.append(
                     f"- **{MONTH_LABELS[month - 1]}:** {_format_value(total, unit)} ({len(values)} valores)"
                 )
+        units = _compatible_units(units)
         if len(units) > 1:
             return {
                 "status": "needs_clarification",
@@ -1067,6 +1178,7 @@ def execute_spreadsheet_chat_intent(
                 continue
             units.add(amount[1])
             records.append((amount[0], row))
+        units = _compatible_units(units)
         error = _unit_error(value_column, units)
         if error:
             return {"status": "needs_clarification", "answer": error}
@@ -1127,7 +1239,11 @@ def execute_spreadsheet_chat_intent(
         matching_rows = []
         for row in rows:
             amount = parse_number(row[value_index])
-            if amount is not None and amount[1] == unit and amount[0] == result:
+            if (
+                amount is not None
+                and amount[1] in {unit, "number"}
+                and amount[0] == result
+            ):
                 matching_rows.append(row)
         if matching_rows:
             answer += "\n\n**Registro correspondente:**\n" + _describe_row(
