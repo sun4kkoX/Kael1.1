@@ -247,9 +247,9 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
             "Relatório",
             ["Coluna 2", "Coluna 18"],
             [
-                ["R$ 100,00", 3],
-                ["R$ 250,00", 5],
-                ["R$ 20,00", 1],
+                [100, 3],
+                [250, 5],
+                [20, 1],
             ],
             "Qual foi o maior valor?",
         )
@@ -258,6 +258,27 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertIn("Coluna 2", result["answer"])
         self.assertIn("Coluna 18", result["answer"])
         self.assertIn("não escolhi uma coluna ao acaso", result["answer"])
+
+    def test_currency_format_identifies_amount_column_with_generic_header(self):
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(
+                status="ready",
+                operation="maximum",
+                value_column="",
+            ),
+            "Relatório",
+            ["Coluna 2", "Coluna 18"],
+            [
+                ["R$ 100,00", 3],
+                ["R$ 250,00", 5],
+                ["R$ 20,00", 1],
+            ],
+            "Qual foi o maior valor?",
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["operation"], "maximum")
+        self.assertIn("R$ 250,00", result["answer"])
+        self.assertIn("Coluna 2", result["answer"])
 
     def test_full_summary_includes_minimum_and_maximum_source_rows(self):
         result = execute_spreadsheet_chat_intent(
