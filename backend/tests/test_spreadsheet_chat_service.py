@@ -511,6 +511,26 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertEqual(us_format.date_format, "MDY")
         self.assertEqual(_parse_date("03/04/2026", us_format.date_format).isoformat(), "2026-03-04")
 
+    def test_date_format_reply_resumes_previous_month_question(self):
+        refined = _refine_intent_from_question(
+            "DD/MM/AAAA",
+            SpreadsheetChatIntent(
+                status="needs_clarification",
+                operation="sum",
+                clarification="Qual formato devo usar?",
+            ),
+            question_history=[
+                "Usuário: calcule março e abril",
+                "KAEL: A coluna Data contém datas ambíguas como 03/04/2026. Qual formato devo usar?",
+            ],
+            columns=["Data", "Valor"],
+        )
+        self.assertEqual(refined.status, "ready")
+        self.assertEqual(refined.operation, "sum_by_month")
+        self.assertEqual(refined.months, [3, 4])
+        self.assertEqual(refined.date_column, "Data")
+        self.assertEqual(refined.date_format, "DMY")
+
     def test_original_raw_date_format_is_not_silently_reversed(self):
         result = execute_spreadsheet_chat_intent(
             SpreadsheetChatIntent(
