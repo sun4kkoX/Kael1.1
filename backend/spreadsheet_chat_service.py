@@ -134,6 +134,7 @@ def parse_spreadsheet_chat_intent(
     sheet_name: str,
     columns: Sequence[str],
     question_history: Sequence[str] = (),
+    metadata: dict | None = None,
 ) -> SpreadsheetChatIntent:
     if settings.KAEL_AI_MODE != "gemini":
         raise RuntimeError(
@@ -156,10 +157,27 @@ def parse_spreadsheet_chat_intent(
             clarification="",
         )
 
+    column_dictionary = []
+    for item in (metadata or {}).get("columns", [])[:100]:
+        if not isinstance(item, dict):
+            continue
+        column_dictionary.append({
+            "nome": str(item.get("name", ""))[:120],
+            "significado_inferido": str(item.get("meaning", ""))[:80],
+            "unidade_inferida": str(item.get("unit", ""))[:100],
+            "tipos_detectados": item.get("detected_types", {}),
+            "formula_status": str(item.get("formula_state", ""))[:120],
+            "definicao_de_negocio": str(item.get("business_definition", ""))[:160],
+        })
     model_input = {
         "pergunta_atual": question.strip(),
         "aba_aberta": sheet_name,
-        "colunas_disponiveis": list(columns),
+        "dicionario_das_colunas": column_dictionary,
+        "periodo_detectado": {
+            "inicio": (metadata or {}).get("date_period_start"),
+            "fim": (metadata or {}).get("date_period_end"),
+        },
+        "alertas_estruturais": (metadata or {}).get("warnings", [])[:12],
         "historico_da_conversa": safe_history,
     }
 
@@ -824,6 +842,7 @@ def _summary_answer(
     sheet_name: str,
     columns: Sequence[str],
     rows: Sequence[Sequence[Any]],
+    metadata: dict | None = None,
 ) -> dict:
     candidates = _numeric_candidates(columns, rows)
     sections = [
@@ -970,6 +989,26 @@ def _summary_answer(
         if len(descriptive) > 8:
             sections.append(f"Mostrando 8 de {len(descriptive)} colunas descritivas.")
 
+    profiles = (metadata or {}).get("columns", [])
+    if profiles:
+        dictionary_lines = []
+        for item in profiles[:15]:
+            if not isinstance(item, dict):
+                continue
+            detail = (
+                f"- **{item.get('name', 'Coluna')}**: "
+                f"{item.get('meaning', 'significado não identificado')}; "
+                f"unidade: {item.get('unit', 'não identificada')}; "
+                f"fórmulas: {item.get('formula_count', 0)}; "
+                f"vazios: {item.get('missing_values', 0)}."
+            )
+            formula_state = item.get("formula_state")
+            if formula_state and item.get("formula_count"):
+                detail += f" Fórmulas: {formula_state}."
+            dictionary_lines.append(detail)
+        if dictionary_lines:
+            sections.append("\n**Dicionário inferido das colunas**\n" + "\n".join(dictionary_lines))
+
     return {
         "status": "answered",
         "operation": "summary",
@@ -1069,8 +1108,13 @@ def execute_spreadsheet_chat_intent(
     columns: Sequence[str],
     rows: Sequence[Sequence[Any]],
     question: str = "",
+    metadata: dict | None = None,
 ) -> dict:
     """Run calculations locally against the entire supplied worksheet."""
+    metric_question = _metric_definition_question(question, columns)
+    if metric_question:
+        return {"status": "needs_clarification", "answer": metric_question}
+
     if intent.status == "needs_clarification":
         return {
             "status": "needs_clarification",
@@ -1086,7 +1130,12 @@ def execute_spreadsheet_chat_intent(
         }
 
     if intent.operation == "summary":
-        return _summary_answer(sheet_name, columns, rows)
+        return _summary_answer(sheet_name, columns, rows, metadata)
+
+    if intent.operation == "sum_by_month":
+        return _execute_monthly_analysis(
+            intent, sheet_name, columns, rows, question
+        )
 
     value_index, error = _resolve_numeric_column(
         columns, rows, intent.value_column, question
@@ -1352,6 +1401,7 @@ def chat_with_spreadsheet(
     columns: Sequence[str],
     rows: Sequence[Sequence[Any]],
     question_history: Sequence[str] = (),
+    metadata: dict | None = None,
 ) -> dict:
     question = question.strip()
     if not question or len(question) > MAX_CHAT_QUESTION_LENGTH:
@@ -1375,8 +1425,30 @@ def chat_with_spreadsheet(
     # Gemini sees only the prompt, sheet label, and headers. Raw records are
     # never included in the model request; calculations happen locally.
     intent = parse_spreadsheet_chat_intent(
-        question, sheet_name, columns, question_history
+        question, sheet_name, columns, question_history, metadata
     )
-    return execute_spreadsheet_chat_intent(
-        intent, sheet_name, columns, rows, question
+    result = execute_spreadsheet_chat_intent(
+        intent, sheet_name, columns, rows, question, metadata
     )
+    result["intent_type"] = _classify_question_intent(question)
+    result["audit"] = {
+        "sheet_name": sheet_name,
+        "rows_received": len(rows),
+        "rows_used": result.get("used_rows", 0),
+        "duplicates_kept": (metadata or {}).get("exact_duplicate_rows", 0),
+        "blank_rows": (metadata or {}).get("blank_rows", 0),
+        "possible_summary_rows": (metadata or {}).get("possible_summary_rows", 0),
+        "formula_count": (metadata or {}).get("formula_count", 0),
+        "warnings": (metadata or {}).get("warnings", [])[:12],
+    }
+    warnings = result["audit"]["warnings"]
+    if warnings and result.get("status") == "answered":
+        result["answer"] += "\n\n**Conferência da planilha**\n" + "\n".join(
+            f"- {warning}" for warning in warnings
+        )
+    if result["audit"]["duplicates_kept"] and result.get("status") == "answered":
+        result["answer"] += (
+            f"\n\nForam mantidas {result['audit']['duplicates_kept']} linha(s) "
+            "exatamente duplicada(s); a KAEL não as removeu automaticamente."
+        )
+    return result
