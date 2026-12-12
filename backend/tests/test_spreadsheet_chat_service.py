@@ -189,6 +189,7 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertEqual(result["status"], "answered")
         self.assertIn("R$ 1.250,00", result["answer"])
         self.assertIn("Maiores totais por Categoria", result["answer"])
+        self.assertIn("Cinco maiores lançamentos em Valor", result["answer"])
         self.assertIn("Moradia", result["answer"])
         self.assertIn("Maiores totais por Fornecedor", result["answer"])
         self.assertIn("Imobiliária", result["answer"])
