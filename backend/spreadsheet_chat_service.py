@@ -739,7 +739,35 @@ def _group_column_candidates(
     ]
 
 
-def _parse_amounts(rows: Sequence[Sequence[Any]], value_index: int):
+def _metadata_unit_hint(
+    metadata: dict | None,
+    column_name: str,
+) -> str:
+    for profile in (metadata or {}).get("columns", []):
+        if not isinstance(profile, dict):
+            continue
+        if _normalized_text(str(profile.get("name", ""))) != _normalized_text(column_name):
+            continue
+        unit = _normalized_text(str(profile.get("unit", "")))
+        if unit.startswith("brl"):
+            return "BRL"
+        if unit.startswith("usd"):
+            return "USD"
+        if unit.startswith("eur"):
+            return "EUR"
+        if unit.startswith("moeda nao identificada"):
+            return "currency"
+        if unit.startswith("percentual"):
+            return "percent"
+        return ""
+    return ""
+
+
+def _parse_amounts(
+    rows: Sequence[Sequence[Any]],
+    value_index: int,
+    unit_hint: str = "",
+):
     parsed = []
     ignored = 0
     units = set()
@@ -749,6 +777,8 @@ def _parse_amounts(rows: Sequence[Sequence[Any]], value_index: int):
             ignored += 1
             continue
         value, unit = amount
+        if unit == "number" and unit_hint in {"BRL", "USD", "EUR", "currency"}:
+            unit = unit_hint
         parsed.append(value)
         units.add(unit)
     return parsed, ignored, _compatible_units(units)
