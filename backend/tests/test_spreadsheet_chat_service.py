@@ -79,9 +79,6 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
             status="ready",
             operation="sum",
             value_column="Valor",
-            date_column="",
-            months=[],
-            year=0,
         )
         result = execute_spreadsheet_chat_intent(
             intent,
@@ -91,6 +88,126 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "needs_clarification")
         self.assertIn("mistura", result["answer"])
+
+    def test_automatically_chooses_expense_column_over_quantity(self):
+        intent = SpreadsheetChatIntent(
+            status="ready",
+            operation="sum",
+            value_column="",
+        )
+        result = execute_spreadsheet_chat_intent(
+            intent,
+            "Compras",
+            ["Descrição", "Quantidade", "Despesa", "ID"],
+            [
+                ["Mercado", 2, "R$ 150,00", 1],
+                ["Combustível", 1, "R$ 300,00", 2],
+            ],
+            "Quanto gastei no total?",
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertIn("Despesa", result["answer"])
+        self.assertIn("R$ 450,00", result["answer"])
+
+    def test_top_groups_finds_category_without_asking_for_column(self):
+        intent = SpreadsheetChatIntent(
+            status="ready",
+            operation="top_groups",
+            value_column="Despesa",
+            group_column="",
+        )
+        result = execute_spreadsheet_chat_intent(
+            intent,
+            "Despesas",
+            ["Despesa", "Categoria", "Fornecedor"],
+            [
+                ["R$ 100,00", "Alimentação", "Mercado A"],
+                ["R$ 300,00", "Moradia", "Imobiliária"],
+                ["R$ 50,00", "Alimentação", "Mercado B"],
+                ["R$ 200,00", "Transporte", "Posto"],
+            ],
+            "Em qual categoria gastei mais?",
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertIn("Categoria", result["answer"])
+        self.assertIn("Moradia", result["answer"])
+        self.assertIn("R$ 300,00", result["answer"])
+
+    def test_maximum_and_minimum_include_the_source_record(self):
+        columns = ["Descrição", "Valor", "Quantidade"]
+        rows = [
+            ["Padaria", "R$ 15,00", 1],
+            ["Aluguel", "R$ 900,00", 1],
+            ["Mercado", "R$ 120,00", 3],
+        ]
+        maximum = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(
+                status="ready",
+                operation="maximum",
+                value_column="",
+            ),
+            "Gastos",
+            columns,
+            rows,
+            "Qual foi o maior valor?",
+        )
+        minimum = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(
+                status="ready",
+                operation="minimum",
+                value_column="",
+            ),
+            "Gastos",
+            columns,
+            rows,
+            "Qual foi o menor valor?",
+        )
+        self.assertIn("R$ 900,00", maximum["answer"])
+        self.assertIn("Aluguel", maximum["answer"])
+        self.assertIn("R$ 15,00", minimum["answer"])
+        self.assertIn("Padaria", minimum["answer"])
+
+    def test_spending_overview_compares_categories_and_suppliers(self):
+        intent = SpreadsheetChatIntent(
+            status="ready",
+            operation="spending_overview",
+            value_column="",
+        )
+        result = execute_spreadsheet_chat_intent(
+            intent,
+            "Minha planilha",
+            ["Data", "Categoria", "Fornecedor", "Valor", "Quantidade"],
+            [
+                ["2026-01-01", "Alimentação", "Mercado A", "R$ 100,00", 1],
+                ["2026-01-02", "Moradia", "Imobiliária", "R$ 900,00", 1],
+                ["2026-01-03", "Alimentação", "Mercado B", "R$ 50,00", 2],
+                ["2026-01-04", "Transporte", "Posto", "R$ 200,00", 1],
+            ],
+            "Qual eu gastei mais?",
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertIn("R$ 1.250,00", result["answer"])
+        self.assertIn("Maiores totais por Categoria", result["answer"])
+        self.assertIn("Moradia", result["answer"])
+        self.assertIn("Maiores totais por Fornecedor", result["answer"])
+        self.assertIn("Imobiliária", result["answer"])
+
+    def test_summary_analyzes_multiple_numeric_columns(self):
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(status="ready", operation="summary"),
+            "Vendas",
+            ["Produto", "Valor", "Quantidade"],
+            [
+                ["Caderno", 30, 2],
+                ["Caneta", 10, 5],
+                ["Mochila", 100, 1],
+            ],
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertIn("Registros:** 3", result["answer"])
+        self.assertIn("Valor", result["answer"])
+        self.assertIn("Quantidade", result["answer"])
+        self.assertIn("máximo", result["answer"])
 
 
 if __name__ == "__main__":
