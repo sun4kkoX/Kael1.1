@@ -4,6 +4,7 @@ from spreadsheet_chat_service import (
     SpreadsheetChatIntent,
     _extract_explicit_column_reference,
     _extract_requested_months,
+    _classify_question_intent,
     _refine_intent_from_question,
     execute_spreadsheet_chat_intent,
 )
@@ -387,6 +388,43 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "answered")
         self.assertIn("R$ 1.500,00", result["answer"])
+
+    def test_drop_investigation_uses_monthly_trend_engine(self):
+        question = "Investigue por que as vendas caíram"
+        refined = _refine_intent_from_question(
+            question,
+            SpreadsheetChatIntent(
+                status="needs_clarification",
+                operation="summary",
+                clarification="",
+            ),
+            columns=["Data", "Receita", "Categoria"],
+        )
+        self.assertEqual(refined.operation, "trend")
+        self.assertEqual(_classify_question_intent(question), "investigacao_de_variacao")
+
+        result = execute_spreadsheet_chat_intent(
+            refined,
+            "Vendas",
+            ["Data", "Receita", "Categoria"],
+            [
+                ["2026-01-01", "R$ 1000,00", "A"],
+                ["2026-01-05", "R$ 600,00", "A"],
+                ["2026-02-01", "R$ 800,00", "A"],
+                ["2026-02-05", "R$ 400,00", "A"],
+            ],
+            question,
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertIn("janeiro de 2026", result["answer"])
+        self.assertIn("fevereiro de 2026", result["answer"])
+        self.assertIn("queda", result["answer"])
+        self.assertIn("não prova por si só a causa", result["answer"])
+
+    def test_simple_and_exploratory_questions_get_different_intent_types(self):
+        self.assertEqual(_classify_question_intent("Quanto gastei?"), "consulta_direta")
+        self.assertEqual(_classify_question_intent("Faça uma análise geral"), "analise_exploratoria")
+        self.assertEqual(_classify_question_intent("Compare março e abril"), "comparacao_de_periodos")
 
     def test_full_summary_includes_minimum_and_maximum_source_rows(self):
         result = execute_spreadsheet_chat_intent(
