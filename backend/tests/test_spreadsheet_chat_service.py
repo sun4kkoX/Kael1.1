@@ -475,8 +475,14 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         filtered_total_question, still_excluded = _filter_non_data_rows(
             rows, metadata, "Qual valor está na linha de total geral?"
         )
-        self.assertEqual(filtered_total_question, rows[:2])
-        self.assertEqual(len(still_excluded), 2)
+        self.assertEqual(filtered_total_question, rows)
+        self.assertEqual(still_excluded, [])
+
+        filtered_sum_question, excluded_for_sum = _filter_non_data_rows(
+            rows, metadata, "Some os gastos de toda a planilha."
+        )
+        self.assertEqual(filtered_sum_question, rows[:2])
+        self.assertEqual(len(excluded_for_sum), 2)
 
     def test_user_can_resolve_ambiguous_dates_in_follow_up_turn(self):
         refined = _refine_intent_from_question(
