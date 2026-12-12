@@ -531,6 +531,28 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertEqual(refined.date_column, "Data")
         self.assertEqual(refined.date_format, "DMY")
 
+    def test_mixed_unambiguous_date_orders_require_confirmation(self):
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(
+                status="ready",
+                operation="sum_by_month",
+                value_column="Valor",
+                date_column="Data",
+                months=[3, 4],
+                year=2026,
+            ),
+            "Datas",
+            ["Data", "Valor"],
+            [
+                ["15/04/2026", 100],
+                ["04/15/2026", 200],
+            ],
+            "calcule abril",
+        )
+        self.assertEqual(result["status"], "needs_clarification")
+        self.assertIn("padrões de data", result["answer"])
+        self.assertIn("misturados", result["answer"])
+
     def test_original_raw_date_format_is_not_silently_reversed(self):
         result = execute_spreadsheet_chat_intent(
             SpreadsheetChatIntent(
