@@ -994,6 +994,9 @@ export default function SpreadsheetImport({
       onClearSearchFocus?.();
       setFile(restoredFile);
       setImportResult(restoredImportResult);
+      setChatMessages([]);
+      setChatInput("");
+      setChatError("");
       setEditableSheets(restoredEditableSheets);
       setOriginalEditableSheets(cloneEditableSheets(restoredEditableSheets));
       setHasDraftChanges(false);
@@ -1531,7 +1534,7 @@ export default function SpreadsheetImport({
         {
           id: "assistant-" + String(Date.now()),
           role: "assistant",
-          content: result.answer.replace(/\\*\\*(.*?)\\*\\*/g, "$1"),
+          content: result.answer.replace(/\*\*(.*?)\*\*/g, "$1"),
         },
       ]);
     } catch (cause) {
