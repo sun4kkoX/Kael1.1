@@ -38,7 +38,7 @@ def _infer_date_format_values(values: Sequence[Any]) -> str:
     for value in values:
         if not isinstance(value, str):
             continue
-        match = re.fullmatch(r"\s*(\d{1,2})[/-](\d{1,2})/(\d{4})\s*", value)
+        match = re.fullmatch(r"\s*(\d{1,2})[/-](\d{1,2})[/-](\d{4})\s*", value)
         if not match:
             continue
         first, second = int(match.group(1)), int(match.group(2))
