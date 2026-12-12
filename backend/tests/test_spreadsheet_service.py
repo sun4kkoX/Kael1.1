@@ -194,6 +194,20 @@ class SpreadsheetServiceTests(unittest.TestCase):
         self.assertIn("E8", formula_cells)
         self.assertTrue(any("ambígua" in warning.lower() for warning in profile["warnings"]))
 
+    def test_date_order_is_inferred_from_unambiguous_values_in_same_column(self):
+        content = (
+            "Data,Valor\\n"
+            "15/04/2026,100\\n"
+            "03/04/2026,200\\n"
+        ).encode("utf-8")
+        result = read_spreadsheet("datas.csv", content)
+        profile = result["sheets"][0]["intelligence"]
+        date_column = next(item for item in profile["columns"] if item["name"] == "Data")
+        self.assertEqual(date_column["date_format"], "DMY")
+        self.assertEqual(date_column["ambiguous_date_count"], 0)
+        self.assertEqual(date_column["date_min"], "2026-04-03")
+        self.assertEqual(date_column["date_max"], "2026-04-15")
+
     def test_excel_analysis_reads_all_rows(self):
         result = read_spreadsheet_for_analysis(
             "estoque.xlsx",
