@@ -86,7 +86,8 @@ REGRAS:
 14. Pedidos sobre queda, alta, evolução, tendência ou variação ao longo do tempo
     usam a operação trend, quando não há meses específicos.
 15. Não afirme causalidade com base apenas em correlação temporal.
-16. Não inclua resultados numéricos nem explicações fora do campo clarification.
+16. Se o usuário confirmar datas dia/mês/ano ou mês/dia/ano após uma pergunta sobre ambiguidade, registre date_format como DMY ou MDY.
+17. Não inclua resultados numéricos nem explicações fora do campo clarification.
 """
 
 VALUE_HEADER_TERMS = {
