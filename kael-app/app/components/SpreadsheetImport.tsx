@@ -2178,7 +2178,7 @@ export default function SpreadsheetImport({
             </button>
           </form>
           <p className="siChatPrivacyNote">
-            O Gemini recebe sua pergunta e os nomes das colunas. As linhas da planilha são calculadas no backend da KAEL, não enviadas ao modelo.
+            O Gemini recebe sua pergunta, o histórico recente da conversa e os nomes das colunas. As linhas da planilha são calculadas no backend da KAEL, não enviadas ao modelo.
             {hasDraftChanges ? " O chat considera também as alterações ainda não salvas desta cópia de trabalho." : ""}
           </p>
         </section>
