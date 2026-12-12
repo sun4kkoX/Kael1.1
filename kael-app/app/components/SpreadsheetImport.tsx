@@ -383,7 +383,7 @@ function buildEditedSpreadsheetFile(source: File, sheets: EditableSheet[]): File
       throw new Error("A aba " + sheet.name + " ultrapassa os limites permitidos.");
     }
 
-    const baseName = sheet.name.replace(/[\\/?*:\\[\\]]/g, " ").trim().slice(0, 31)
+    const baseName = sheet.name.trim().slice(0, 31)
       || "Planilha " + String(index + 1);
     let sheetName = baseName;
     let suffix = 1;
@@ -409,7 +409,7 @@ function buildEditedSpreadsheetFile(source: File, sheets: EditableSheet[]): File
     compression: true,
   });
   const baseFilename = source.name
-    .replace(/\\.(xls|xlsx|xlsm|csv)$/i, "")
+    .replace(/\.(xls|xlsx|xlsm|csv)$/i, "")
     .replace(/_editado$/i, "");
   return new File(
     [bytes],
@@ -1244,15 +1244,15 @@ export default function SpreadsheetImport({
 
     let nextValue: Cell = rawValue === "" ? null : rawValue;
     if (typeof previousValue === "number" && rawValue.trim() !== "") {
-      let normalized = rawValue.trim().replace(/\\s/g, "");
+      let normalized = rawValue.trim().replace(/\s/g, "");
       if (normalized.includes(",") && normalized.includes(".")) {
         normalized = normalized.lastIndexOf(",") > normalized.lastIndexOf(".")
-          ? normalized.replace(/\\./g, "").replace(",", ".")
+          ? normalized.replace(/\./g, "").replace(",", ".")
           : normalized.replace(/,/g, "");
       } else if (normalized.includes(",")) {
         normalized = normalized.replace(",", ".");
       }
-      if (/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(normalized)) {
+      if (/^[+-]?(?:\d+(?:\.\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(normalized)) {
         const parsed = Number(normalized);
         if (Number.isFinite(parsed)) nextValue = parsed;
       }
@@ -1985,6 +1985,8 @@ export default function SpreadsheetImport({
               </div>
             </div>
           )}
+        </article>
+      )}
 
 
       </div>
