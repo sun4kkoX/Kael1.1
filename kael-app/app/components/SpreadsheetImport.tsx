@@ -97,6 +97,7 @@ type ArchivedDocumentDetail = {
     sha256?: string;
   };
   analyses: ArchivedAnalysis[];
+  preview?: ImportResult;
 };
 
 
@@ -630,24 +631,26 @@ export default function SpreadsheetImport({
     setError("");
 
     try {
-      const response = await fetch(
-        `/api/kael/documents/${encodeURIComponent(document.id)}`,
-        {
-          method: "GET",
-          credentials: "same-origin",
-          cache: "no-store",
-        }
-      );
-      const detail = await readApiResponse<ArchivedDocumentDetail>(response);
-
-      const fileResponse = await fetch(
-        `/api/kael/documents/${encodeURIComponent(document.id)}/file`,
-        {
-          method: "GET",
-          credentials: "same-origin",
-          cache: "no-store",
-        }
-      );
+      const [detail, fileResponse] = await Promise.all([
+        fetch(
+          `/api/kael/documents/${encodeURIComponent(document.id)}?include_preview=true`,
+          {
+            method: "GET",
+            credentials: "same-origin",
+            cache: "no-store",
+          }
+        ).then((response) =>
+          readApiResponse<ArchivedDocumentDetail>(response)
+        ),
+        fetch(
+          `/api/kael/documents/${encodeURIComponent(document.id)}/file`,
+          {
+            method: "GET",
+            credentials: "same-origin",
+            cache: "no-store",
+          }
+        ),
+      ]);
 
       if (!fileResponse.ok) {
         const payload: unknown = await fileResponse.json().catch(() => null);
@@ -687,21 +690,10 @@ export default function SpreadsheetImport({
         }
       );
 
-      const restoredForm = new FormData();
-      restoredForm.append("file", restoredFile);
-
-      const importResponse = await fetch("/api/kael/spreadsheets/import", {
-        method: "POST",
-        headers: {
-          "X-KAEL-Upload-Intent": "kael-ui-v1",
-        },
-        body: restoredForm,
-      });
-      const restoredImportResult =
-        await readApiResponse<ImportResult>(importResponse);
+      const restoredImportResult = detail.preview;
 
       if (
-        restoredImportResult.document_id !== detail.document.id ||
+        restoredImportResult?.document_id !== detail.document.id ||
         !restoredImportResult.sheets?.length
       ) {
         throw new Error(
@@ -731,7 +723,6 @@ export default function SpreadsheetImport({
         );
       }
 
-      await loadArchivedDocuments();
     } catch (cause) {
       const requiresAuthentication =
         typeof cause === "object" &&
@@ -1115,6 +1106,13 @@ export default function SpreadsheetImport({
             {analysisResult ? "ANÁLISE DISPONÍVEL" : "ARQUIVADO"}
           </span>
         </article>
+      )}
+
+      {detailBusy && !file && (
+        <div className="siNotice siRestoreLoading" role="status">
+          <RefreshCw size={16} className="siSpin" />
+          <span>Restaurando sua última planilha e preparando a prévia...</span>
+        </div>
       )}
 
       <article className="siUploadPanel">
