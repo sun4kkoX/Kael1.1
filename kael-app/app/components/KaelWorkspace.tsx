@@ -534,26 +534,61 @@ function SheetsModule({
   searchFocus: SpreadsheetSearchFocus | null;
   onClearSearchFocus: () => void;
 }) {
+  const [activePanel, setActivePanel] = useState<"workspace" | "library" | "analysis" | "creator">("workspace");
+
+  const panels = [
+    { id: "workspace", label: "Minha planilha", description: "Importar e editar", icon: FileSpreadsheet },
+    { id: "library", label: "Biblioteca", description: "Arquivos salvos", icon: Library },
+    { id: "analysis", label: "Análises", description: "Indicadores e gráficos", icon: BarChart3 },
+    { id: "creator", label: "Criar documento", description: "Excel, PDF e PowerPoint", icon: Sparkles },
+  ] as const;
+
   return (
-    <div className="kw-module">
+    <div className="kw-module kw-sheets-module">
       <ModuleHeading
         eyebrow="DADOS E ARQUIVOS"
         title={<>Planilhas <em>inteligentes.</em></>}
         description="Importe, organize, analise e exporte suas planilhas em um espaço separado do Dashboard."
       />
-      <div className="kw-sheet-intro glass-card">
-        <span className="kw-sheet-intro-icon"><FileSpreadsheet size={22} /></span>
-        <div><strong>Seu espaço de planilhas</strong><p>Os dados importados serão apresentados sem completar lacunas ou criar valores que não existam no arquivo.</p></div>
+
+      <nav className="kw-sheets-tabs" aria-label="Áreas de Planilhas">
+        {panels.map(({ id, label, description, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            className={"kw-sheets-tab" + (activePanel === id ? " is-active" : "")}
+            onClick={() => setActivePanel(id)}
+            aria-pressed={activePanel === id}
+          >
+            <span className="kw-sheets-tab-icon"><Icon size={19} strokeWidth={1.8} /></span>
+            <span className="kw-sheets-tab-copy">
+              <strong>{label}</strong>
+              <small>{description}</small>
+            </span>
+            {activePanel === id && <Check size={15} className="kw-sheets-tab-check" />}
+          </button>
+        ))}
+      </nav>
+
+      <div className="kw-sheets-precision">
+        <ShieldCheck size={15} />
+        <span>Precisão antes de tudo: a KAEL preserva os dados da origem e não completa lacunas.</span>
       </div>
-      <div className="kw-existing-tool">
+
+      <div className="kw-sheets-view" hidden={activePanel === "creator"}>
         <SpreadsheetImport
+          activePanel={activePanel === "creator" ? "workspace" : activePanel}
+          onPanelChange={setActivePanel}
           onSearchFileChange={onSearchFileChange}
           onSearchDocumentsChange={onSearchDocumentsChange}
           searchFocus={searchFocus}
           onClearSearchFocus={onClearSearchFocus}
         />
       </div>
-      <div className="kw-existing-tool"><DocumentCreator /></div>
+
+      <div className="kw-sheets-view kw-sheets-creator-view" hidden={activePanel !== "creator"}>
+        <DocumentCreator />
+      </div>
     </div>
   );
 }
