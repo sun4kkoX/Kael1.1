@@ -273,7 +273,12 @@ def _refine_intent_from_question(
             resolved_date_format = "MDY"
     requested_months = _extract_requested_months(question)
     if resolved_date_format:
-        history_months = _extract_requested_months(" ".join(question_history))
+        previous_user_turns = [
+            item for item in question_history
+            if _normalized_text(item).startswith("usuario:")
+        ]
+        previous_user_question = previous_user_turns[-1] if previous_user_turns else ""
+        history_months = _extract_requested_months(previous_user_question)
         date_candidates = [
             name for name in columns
             if _contains_any(_normalized_text(name), ("data", "date"))
