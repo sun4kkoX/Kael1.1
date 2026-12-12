@@ -12,6 +12,7 @@ from archive_service import (
     list_documents,
 )
 from auth import bearer, require_authenticated_user
+from spreadsheet_service import read_spreadsheet
 
 router = APIRouter(
     prefix="/api/documents",
@@ -96,6 +97,7 @@ def read_archived_document(
     document_id: str,
     response: Response,
     organization_id: str | None = Query(default=None),
+    include_preview: bool = Query(default=False),
     current_user: dict = Depends(require_authenticated_user),
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
 ):
@@ -109,11 +111,44 @@ def read_archived_document(
             access_token,
             organization_id,
         )
-        return {
+        result = {
             "organization_id": document["organization_id"],
             "document": document,
             "analyses": analyses,
         }
+
+        if include_preview:
+            archived_document, file_content = get_document_file(
+                document_id,
+                current_user["id"],
+                access_token,
+                document["organization_id"],
+            )
+            if archived_document["id"] != document["id"]:
+                raise HTTPException(
+                    status_code=409,
+                    detail="O arquivo recuperado não corresponde ao documento solicitado.",
+                )
+            try:
+                preview = read_spreadsheet(
+                    archived_document["original_filename"],
+                    file_content,
+                )
+            except ValueError as error:
+                raise HTTPException(
+                    status_code=502,
+                    detail="O arquivo foi recuperado, mas não foi possível reconstruir sua prévia.",
+                ) from error
+
+            result["preview"] = {
+                **preview,
+                "organization_id": document["organization_id"],
+                "document_id": document["id"],
+                "stored": True,
+                "already_existed": True,
+            }
+
+        return result
     except ArchiveError as error:
         raise _archive_http_error(error) from error
 
