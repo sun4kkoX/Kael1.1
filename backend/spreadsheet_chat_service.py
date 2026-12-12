@@ -1041,6 +1041,18 @@ def _summary_answer(
             formula_state = item.get("formula_state")
             if formula_state and item.get("formula_count"):
                 detail += f" Fórmulas: {formula_state}."
+                manual_count = item.get("manual_value_count_estimate", 0)
+                detail += f" Valores digitados/sem fórmula estimados: {manual_count}."
+                examples = item.get("formula_examples", [])
+                if examples:
+                    example = examples[0]
+                    detail += (
+                        f" Exemplo {example.get('cell', '')}: "
+                        f"{example.get('formula', '')[:100]}."
+                    )
+                errors = item.get("formula_error_cells", [])
+                if errors:
+                    detail += " Células com possível erro: " + ", ".join(errors[:5]) + "."
             dictionary_lines.append(detail)
         if dictionary_lines:
             sections.append("\n**Dicionário inferido das colunas**\n" + "\n".join(dictionary_lines))
