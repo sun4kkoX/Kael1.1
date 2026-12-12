@@ -1643,7 +1643,14 @@ export default function SpreadsheetImport({
                 formula_data_count: hasDraftChanges ? undefined : column.formula_data_count,
                 formula_summary_count: hasDraftChanges ? undefined : column.formula_summary_count,
                 manual_value_count_estimate: hasDraftChanges ? undefined : column.manual_value_count_estimate,
-                formula_examples: hasDraftChanges ? undefined : column.formula_examples?.slice(0, 3),
+                formula_examples: hasDraftChanges
+                  ? undefined
+                  : column.formula_examples?.slice(0, 1).map((example) => ({
+                      cell: example.cell,
+                      formula: example.formula.slice(0, 120),
+                      cached_result: example.cached_result?.slice(0, 80) ?? null,
+                      row_kind: example.row_kind,
+                    })),
                 formula_state: hasDraftChanges ? undefined : column.formula_state,
                 formula_error_cells: hasDraftChanges ? undefined : column.formula_error_cells?.slice(0, 5),
                 number_format: column.number_format,
