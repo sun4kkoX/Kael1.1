@@ -320,16 +320,16 @@ function parseSpreadsheetAmount(value: Cell): ParsedSpreadsheetAmount | null {
   }
   if (typeof value !== "string" || !value.trim()) return null;
 
-  let raw = value.trim().replace(/\\s/g, "");
+  let raw = value.trim().replace(/\s/g, "");
   if (raw.endsWith("%")) return null;
 
   let unit: ParsedSpreadsheetAmount["unit"] = "number";
   if (raw.startsWith("R$") || /BRL$/i.test(raw)) {
     unit = "BRL";
-    raw = raw.replace(/^R\\$/i, "").replace(/BRL$/i, "");
+    raw = raw.replace(/^R\$/i, "").replace(/BRL$/i, "");
   } else if (raw.startsWith("US$") || /USD$/i.test(raw)) {
     unit = "USD";
-    raw = raw.replace(/^US\\$/i, "").replace(/USD$/i, "");
+    raw = raw.replace(/^US\$/i, "").replace(/USD$/i, "");
   } else if (raw.startsWith("€") || /EUR$/i.test(raw)) {
     unit = "EUR";
     raw = raw.replace(/^€/i, "").replace(/EUR$/i, "");
@@ -342,15 +342,15 @@ function parseSpreadsheetAmount(value: Cell): ParsedSpreadsheetAmount | null {
   if (negativeByParentheses) raw = raw.slice(1, -1);
   if (raw.includes(",") && raw.includes(".")) {
     raw = raw.lastIndexOf(",") > raw.lastIndexOf(".")
-      ? raw.replace(/\\./g, "").replace(",", ".")
+      ? raw.replace(/\./g, "").replace(",", ".")
       : raw.replace(/,/g, "");
   } else if (raw.includes(",")) {
     raw = raw.replace(",", ".");
-  } else if (unit !== "number" && /^\\d{1,3}(?:\\.\\d{3})+$/.test(raw)) {
-    raw = raw.replace(/\\./g, "");
+  } else if (unit !== "number" && /^\d{1,3}(?:\.\d{3})+$/.test(raw)) {
+    raw = raw.replace(/\./g, "");
   }
 
-  if (!/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(raw)) {
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) {
     return null;
   }
   const parsed = Number(raw);
@@ -367,7 +367,7 @@ function parseSpreadsheetDate(value: Cell): Date | null {
   if (typeof value !== "string" || !value.trim()) return null;
 
   const raw = value.trim();
-  let match = raw.match(/^(\\d{4})[-/.](\\d{1,2})(?:[-/.](\\d{1,2}))?(?:[T\\s].*)?$/);
+  let match = raw.match(/^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?(?:[T\s].*)?$/);
   if (match) {
     const year = Number(match[1]);
     const month = Number(match[2]);
@@ -376,7 +376,7 @@ function parseSpreadsheetDate(value: Cell): Date | null {
     return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
   }
 
-  match = raw.match(/^(\\d{1,2})[/.](\\d{1,2})[/.](\\d{2,4})(?:\\s+.*)?$/);
+  match = raw.match(/^(\d{1,2})[/.](\d{1,2})[/.](\d{2,4})(?:\s+.*)?$/);
   if (match) {
     const day = Number(match[1]);
     const month = Number(match[2]);
@@ -388,7 +388,7 @@ function parseSpreadsheetDate(value: Cell): Date | null {
 
   const normalized = raw
     .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLocaleLowerCase("pt-BR");
   const monthNames: Record<string, number> = {
     jan: 1, janeiro: 1,
@@ -404,11 +404,11 @@ function parseSpreadsheetDate(value: Cell): Date | null {
     nov: 11, novembro: 11,
     dez: 12, dezembro: 12,
   };
-  match = normalized.match(/^([a-z]+)[/\\s.-]+(\\d{4})$/);
+  match = normalized.match(/^([a-z]+)[/\s.-]+(\d{4})$/);
   if (match && monthNames[match[1]]) {
     return new Date(Number(match[2]), monthNames[match[1]] - 1, 1);
   }
-  match = normalized.match(/^(\\d{1,2})[/\\s.-]+([a-z]+)[/\\s.-]+(\\d{4})$/);
+  match = normalized.match(/^(\d{1,2})[/\s.-]+([a-z]+)[/\s.-]+(\d{4})$/);
   if (match && monthNames[match[2]]) {
     const day = Number(match[1]);
     const month = monthNames[match[2]];
