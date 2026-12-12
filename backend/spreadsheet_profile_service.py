@@ -23,17 +23,27 @@ def _is_empty(value: Any) -> bool:
     return value is None or (isinstance(value, str) and not value.strip())
 
 
+def _is_ambiguous_date_text(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    match = re.fullmatch(r"\s*(\d{1,2})[/-](\d{1,2})[/-](\d{4})\s*", value)
+    if not match:
+        return False
+    first, second = int(match.group(1)), int(match.group(2))
+    return 1 <= first <= 12 and 1 <= second <= 12 and first != second
+
+
 def _as_date(value: Any):
     if isinstance(value, datetime):
         return value.date()
     if isinstance(value, date):
         return value
-    if not isinstance(value, str):
+    if not isinstance(value, str) or _is_ambiguous_date_text(value):
         return None
     raw = value.strip()
     for pattern in (
         "%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%d-%m-%Y",
-        "%d.%m.%Y", "%m/%d/%Y", "%Y-%m", "%m/%Y",
+        "%d.%m.%Y", "%Y-%m", "%m/%Y",
     ):
         try:
             parsed = datetime.strptime(raw[:10], pattern)
@@ -119,15 +129,23 @@ def _formula_signature(formula: str) -> str:
     return re.sub(r"(?<![A-Z0-9_])\$?[A-Z]{1,3}\$?\d+", "CELL", normalized)
 
 
-def _looks_like_total_row(columns: Sequence[str], row: Sequence[Any]) -> bool:
-    labels = " ".join(
-        _normal(value) for value in row[: min(3, len(row))]
-        if isinstance(value, str)
-    )
-    return bool(re.search(
-        r"\b(total geral|subtotal|total do periodo|total do mês|total do mes|saldo final|media geral)\b",
-        labels,
-    ))
+def _classify_non_data_row(row: Sequence[Any]) -> str | None:
+    labels = [
+        _normal(value)
+        for value in row[: min(3, len(row))]
+        if isinstance(value, str) and value.strip()
+    ]
+    if not labels:
+        return None
+    label = labels[0].rstrip(":").strip()
+    if re.fullmatch(
+        r"(total|total geral|subtotal|sub total|total do periodo|saldo final|media geral|grand total)",
+        label,
+    ):
+        return "summary"
+    if re.match(r"^(observacao|obs\.?|nota|comentario|comentarios)(\b|:)", label):
+        return "observation"
+    return None
 
 
 def _profile_sheet(
@@ -197,6 +215,7 @@ def _profile_sheet(
         missing = len(values) - len(non_empty_values)
         unique_values = len({str(value).strip().casefold() for value in non_empty_values})
         dates = [parsed for value in non_empty_values if (parsed := _as_date(value))]
+        ambiguous_dates = sum(_is_ambiguous_date_text(value) for value in non_empty_values)
         date_values.extend(dates)
 
         role, meaning = _meaning(name)
@@ -237,6 +256,7 @@ def _profile_sheet(
             "business_definition": definition_status,
             "date_min": min(dates).isoformat() if dates else None,
             "date_max": max(dates).isoformat() if dates else None,
+            "ambiguous_date_count": ambiguous_dates,
         })
 
     non_empty_rows = [row for row in rows if any(not _is_empty(value) for value in row)]
@@ -246,7 +266,20 @@ def _profile_sheet(
         for row in non_empty_rows
     )
     duplicate_excess = sum(count - 1 for count in signatures.values() if count > 1)
-    summary_row_count = sum(_looks_like_total_row(columns, row) for row in non_empty_rows)
+    non_data_rows = [
+        {"data_row_index": index, "kind": kind}
+        for index, row in enumerate(rows)
+        if (kind := _classify_non_data_row(row)) is not None
+    ]
+    summary_row_indexes = [
+        item["data_row_index"] for item in non_data_rows
+        if item["kind"] == "summary"
+    ]
+    observation_row_indexes = [
+        item["data_row_index"] for item in non_data_rows
+        if item["kind"] == "observation"
+    ]
+    summary_row_count = len(summary_row_indexes)
 
     merged_ranges = []
     auto_filter_range = None
@@ -295,7 +328,14 @@ def _profile_sheet(
         warnings.append("Há células com erro ou referência quebrada em fórmulas.")
     if date_values:
         warnings.append(
-            f"Período de datas identificado: {min(date_values).isoformat()} a {max(date_values).isoformat()}."
+            f"Período de datas não ambíguas identificado: {min(date_values).isoformat()} a {max(date_values).isoformat()}."
+        )
+    ambiguous_date_total = sum(
+        profile["ambiguous_date_count"] for profile in column_profiles
+    )
+    if ambiguous_date_total:
+        warnings.append(
+            f"Foram encontradas {ambiguous_date_total} data(s) ambígua(s) que podem ser dia/mês ou mês/dia; a KAEL não escolheu uma interpretação."
         )
 
     return {
@@ -308,6 +348,10 @@ def _profile_sheet(
         "blank_rows": blank_rows,
         "exact_duplicate_rows": duplicate_excess,
         "possible_summary_rows": summary_row_count,
+        "summary_row_indexes": summary_row_indexes,
+        "observation_row_indexes": observation_row_indexes,
+        "non_data_rows": non_data_rows,
+        "ambiguous_date_count": ambiguous_date_total,
         "merged_ranges": merged_ranges,
         "auto_filter_range": auto_filter_range,
         "hidden_rows": hidden_rows,
