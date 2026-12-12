@@ -349,15 +349,34 @@ def _profile_sheet(
 
     merged_ranges = []
     auto_filter_range = None
+    table_filter_ranges = []
+    active_filter_columns = []
     hidden_rows = 0
-    formula_pattern_summary = []
     if worksheet is not None:
         merged_ranges = [str(item) for item in list(worksheet.merged_cells.ranges)[:30]]
         auto_filter_range = worksheet.auto_filter.ref
+        if auto_filter_range:
+            for item in getattr(worksheet.auto_filter, "filterColumn", []) or []:
+                active_filter_columns.append({
+                    "range": auto_filter_range,
+                    "column_index": getattr(item, "colId", None),
+                })
+        for table in worksheet.tables.values():
+            table_filter = getattr(table, "autoFilter", None)
+            if table_filter is not None:
+                table_filter_ranges.append(str(table.ref))
+                for item in getattr(table_filter, "filterColumn", []) or []:
+                    active_filter_columns.append({
+                        "range": str(table.ref),
+                        "column_index": getattr(item, "colId", None),
+                    })
         hidden_rows = sum(
             1 for _, dimension in worksheet.row_dimensions.items()
             if dimension.hidden
         )
+    if auto_filter_range is None and table_filter_ranges:
+        auto_filter_range = ", ".join(table_filter_ranges[:10])
+    formula_pattern_summary = []
 
     for profile in column_profiles:
         if profile["formula_count"] or profile["formula_state"] != "sem fórmulas detectadas":
@@ -371,9 +390,21 @@ def _profile_sheet(
     if merged_ranges:
         warnings.append("Há células mescladas; os valores mesclados não foram preenchidos automaticamente.")
     if auto_filter_range:
-        warnings.append(
-            f"Há filtro configurado ({auto_filter_range}); a análise considera os registros carregados, inclusive linhas ocultas pelo filtro."
-        )
+        if active_filter_columns:
+            filter_description = ", ".join(
+                f"{item['range']} (coluna {item['column_index'] + 1})"
+                if item.get("column_index") is not None else str(item["range"])
+                for item in active_filter_columns[:8]
+            )
+            warnings.append(
+                f"Há critério(s) de filtro ativo(s): {filter_description}. "
+                "A análise considera todos os registros carregados, não apenas os visíveis na tela."
+            )
+        else:
+            warnings.append(
+                f"Há filtro de tabela configurado ({auto_filter_range}); "
+                "a análise considera todos os registros carregados."
+            )
     if hidden_rows:
         warnings.append(
             f"Foram detectadas {hidden_rows} linhas ocultas; elas não são removidas automaticamente da análise."
@@ -420,6 +451,9 @@ def _profile_sheet(
         "ambiguous_date_count": ambiguous_date_total,
         "merged_ranges": merged_ranges,
         "auto_filter_range": auto_filter_range,
+        "table_filter_ranges": table_filter_ranges[:10],
+        "active_filter_columns": active_filter_columns[:20],
+        "active_filter_count": len(active_filter_columns),
         "hidden_rows": hidden_rows,
         "formula_count": formula_cell_count,
         "formula_error_count": formula_error_count,
