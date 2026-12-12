@@ -362,9 +362,9 @@ def _profile_sheet(
                     "column_index": getattr(item, "colId", None),
                 })
         for table in worksheet.tables.values():
+            table_filter_ranges.append(str(table.ref))
             table_filter = getattr(table, "autoFilter", None)
             if table_filter is not None:
-                table_filter_ranges.append(str(table.ref))
                 for item in getattr(table_filter, "filterColumn", []) or []:
                     active_filter_columns.append({
                         "range": str(table.ref),
