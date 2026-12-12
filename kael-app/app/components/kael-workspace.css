@@ -1803,3 +1803,9 @@ button:active:not(:disabled) {
     display: none;
   }
 }
+
+
+/* Keep the desktop icon rail label-free on hover as well. */
+.kw-nav-label {
+  display: none !important;
+}
