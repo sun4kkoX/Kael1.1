@@ -18,11 +18,21 @@ import {
   Save,
   ChevronLeft,
   ChevronRight,
+  MessageCircle,
+  Send,
+  UserRound,
+  Sparkles,
 } from "lucide-react";
 
 import "./spreadsheet-import.css";
 
 type Cell = string | number | boolean | null;
+
+type SpreadsheetChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+};
 
 type ImportedSheet = {
   name: string;
@@ -614,6 +624,10 @@ export default function SpreadsheetImport({
   const [previewPage, setPreviewPage] = useState(0);
   const [addingColumn, setAddingColumn] = useState(false);
   const [newColumnName, setNewColumnName] = useState("");
+  const [chatMessages, setChatMessages] = useState<SpreadsheetChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatError, setChatError] = useState("");
 
 
   useEffect(() => {
@@ -1077,6 +1091,9 @@ export default function SpreadsheetImport({
     setPreviewPage(0);
     setAddingColumn(false);
     setNewColumnName("");
+    setChatMessages([]);
+    setChatInput("");
+    setChatError("");
     setActiveSheet(0);
 
     if (!selected) {
@@ -1139,6 +1156,9 @@ export default function SpreadsheetImport({
       }
 
       setImportResult(result);
+      setChatMessages([]);
+      setChatInput("");
+      setChatError("");
       setEditableSheets(loadedEditableSheets);
       setOriginalEditableSheets(cloneEditableSheets(loadedEditableSheets));
       setHasDraftChanges(false);
@@ -1462,6 +1482,70 @@ export default function SpreadsheetImport({
   }
 
 
+  async function sendSpreadsheetChatMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const question = chatInput.trim();
+    const sheet = editableSheets[activeSheet];
+    if (!question || !sheet || !importResult || chatBusy) return;
+
+    const userMessage: SpreadsheetChatMessage = {
+      id: "user-" + String(Date.now()),
+      role: "user",
+      content: question,
+    };
+    const questionHistory = chatMessages
+      .filter((message) => message.role === "user")
+      .map((message) => message.content)
+      .slice(-6);
+
+    setChatMessages((current) => [...current, userMessage]);
+    setChatInput("");
+    setChatError("");
+    setChatBusy(true);
+
+    try {
+      const response = await fetch("/api/kael/intelligence/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        cache: "no-store",
+        body: JSON.stringify({
+          question,
+          sheet_name: sheet.name,
+          columns: sheet.columns,
+          rows: sheet.rows,
+          question_history: questionHistory,
+        }),
+      });
+      const result = await readApiResponse<{
+        status: "answered" | "needs_clarification";
+        answer: string;
+      }>(response);
+
+      if (typeof result.answer !== "string" || !result.answer.trim()) {
+        throw new Error("A KAEL não recebeu uma resposta válida do assistente.");
+      }
+
+      setChatMessages((current) => [
+        ...current,
+        {
+          id: "assistant-" + String(Date.now()),
+          role: "assistant",
+          content: result.answer.replace(/\\*\\*(.*?)\\*\\*/g, "$1"),
+        },
+      ]);
+    } catch (cause) {
+      setChatError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível conversar com a planilha."
+      );
+    } finally {
+      setChatBusy(false);
+    }
+  }
+
+
   const preview = importResult?.sheets[activeSheet];
   const focusPreview =
     searchFocus &&
@@ -1746,6 +1830,8 @@ export default function SpreadsheetImport({
                     setActiveSheet(index);
                     setPreviewPage(0);
                     setEditingCell(null);
+                    setChatMessages([]);
+                    setChatError("");
                   }}
                 >
                   {sheet.name}
@@ -2016,6 +2102,83 @@ export default function SpreadsheetImport({
         </article>
       )}
 
+
+      {currentEditableSheet && importResult && (
+        <section className="siChatPanel" aria-label="Converse com sua planilha">
+          <header className="siChatHeader">
+            <span className="siChatHeaderIcon"><Sparkles size={18} /></span>
+            <div>
+              <span className="siEyebrow">ASSISTENTE INTELIGENTE</span>
+              <h3>Converse com sua planilha</h3>
+              <p>Pergunte em português. A KAEL interpreta sua solicitação e calcula usando os dados desta aba.</p>
+            </div>
+            <span className="siChatOnline"><i /> GEMINI</span>
+          </header>
+
+          {chatMessages.length === 0 ? (
+            <div className="siChatWelcome">
+              <strong>O que você quer descobrir?</strong>
+              <p>Exemplos de perguntas para começar:</p>
+              <div className="siChatSuggestions">
+                <button type="button" onClick={() => setChatInput("Some os gastos de janeiro, março e abril.")}>
+                  <span>01</span> Some os gastos de janeiro, março e abril
+                </button>
+                <button type="button" onClick={() => setChatInput("Qual foi o total de valores registrados?")}>
+                  <span>02</span> Qual foi o total registrado?
+                </button>
+                <button type="button" onClick={() => setChatInput("Agrupe os valores por categoria e mostre os maiores totais.")}>
+                  <span>03</span> Some os valores por categoria
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="siChatMessages" aria-live="polite">
+              {chatMessages.map((message) => (
+                <article
+                  className={"siChatMessage " + (message.role === "user" ? "is-user" : "is-assistant")}
+                  key={message.id}
+                >
+                  <span className="siChatAvatar">
+                    {message.role === "user" ? <UserRound size={14} /> : <MessageCircle size={14} />}
+                  </span>
+                  <div className="siChatBubble">
+                    <small>{message.role === "user" ? "VOCÊ" : "KAEL"}</small>
+                    <p>{message.content}</p>
+                  </div>
+                </article>
+              ))}
+              {chatBusy && (
+                <div className="siChatThinking" role="status">
+                  <span className="siChatThinkingDot" />
+                  A KAEL está interpretando a pergunta e conferindo os dados...
+                </div>
+              )}
+            </div>
+          )}
+
+          {chatError && <p className="siChatError" role="alert">{chatError}</p>}
+
+          <form className="siChatComposer" onSubmit={sendSpreadsheetChatMessage}>
+            <textarea
+              value={chatInput}
+              onChange={(event) => setChatInput(event.target.value)}
+              placeholder="Ex.: Quanto gastamos em janeiro e março?"
+              rows={2}
+              maxLength={2000}
+              disabled={chatBusy}
+              aria-label="Digite sua pergunta sobre a planilha"
+            />
+            <button type="submit" disabled={!chatInput.trim() || chatBusy}>
+              {chatBusy ? <RefreshCw size={16} className="siSpin" /> : <Send size={16} />}
+              <span>{chatBusy ? "Analisando" : "Perguntar"}</span>
+            </button>
+          </form>
+          <p className="siChatPrivacyNote">
+            O Gemini recebe sua pergunta e os nomes das colunas. As linhas da planilha são calculadas no backend da KAEL, não enviadas ao modelo.
+            {hasDraftChanges ? " O chat considera também as alterações ainda não salvas desta cópia de trabalho." : ""}
+          </p>
+        </section>
+      )}
 
       </div>
 
