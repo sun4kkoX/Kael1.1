@@ -2244,7 +2244,7 @@ export default function SpreadsheetImport({
           <div className="siPeriodFields">
             <label className="siPeriodField">
               <span>Coluna de data</span>
-              <select value={periodDateColumn} onChange={(event) => setPeriodDateColumn(event.target.value)}>
+              <select value={effectivePeriodDateColumn} onChange={(event) => setPeriodDateColumn(event.target.value)}>
                 <option value="">Selecione a coluna de datas</option>
                 {currentEditableSheet.columns.map((column, index) => (
                   <option key={index} value={column}>{column}</option>
@@ -2254,7 +2254,7 @@ export default function SpreadsheetImport({
 
             <label className="siPeriodField">
               <span>Coluna de valores</span>
-              <select value={periodValueColumn} onChange={(event) => setPeriodValueColumn(event.target.value)}>
+              <select value={effectivePeriodValueColumn} onChange={(event) => setPeriodValueColumn(event.target.value)}>
                 <option value="">Selecione a coluna de valores</option>
                 {currentEditableSheet.columns.map((column, index) => (
                   <option key={index} value={column}>{column}</option>
@@ -2265,9 +2265,9 @@ export default function SpreadsheetImport({
             <label className="siPeriodField">
               <span>Ano</span>
               <select
-                value={periodYear}
+                value={effectivePeriodYear}
                 onChange={(event) => setPeriodYear(event.target.value)}
-                disabled={!periodDateColumn || availablePeriodYears.length === 0}
+                disabled={!effectivePeriodDateColumn || availablePeriodYears.length === 0}
               >
                 <option value="">Selecione o ano</option>
                 {availablePeriodYears.map((year) => (
@@ -2305,16 +2305,16 @@ export default function SpreadsheetImport({
             </div>
           </div>
 
-          {!periodDateColumn && (
+          {!effectivePeriodDateColumn && (
             <p className="siPeriodHint">Selecione qual coluna contém as datas dos lançamentos.</p>
           )}
-          {periodDateColumn && availablePeriodYears.length === 0 && (
+          {effectivePeriodDateColumn && availablePeriodYears.length === 0 && (
             <p className="siPeriodHint">Não reconheci datas nessa coluna. Use datas como 15/01/2026 ou 2026-01-15.</p>
           )}
-          {!periodValueColumn && (
+          {!effectivePeriodValueColumn && (
             <p className="siPeriodHint">Selecione a coluna que contém os valores que deseja somar, como despesas ou custos.</p>
           )}
-          {periodDateColumn && availablePeriodYears.length > 1 && !periodYear && (
+          {effectivePeriodDateColumn && availablePeriodYears.length > 1 && !effectivePeriodYear && (
             <p className="siPeriodHint">A coluna contém mais de um ano. Escolha o ano para não misturar períodos diferentes.</p>
           )}
           {selectedPeriodMonths.length === 0 && (
@@ -2333,7 +2333,7 @@ export default function SpreadsheetImport({
                         ? formatPeriodAmount(periodCalculation.total, periodCalculation.unit)
                         : "—"}
                   </strong>
-                  <small>{periodYear} · {selectedPeriodMonths.length} mês(es) selecionado(s)</small>
+                  <small>{effectivePeriodYear} · {selectedPeriodMonths.length} mês(es) selecionado(s)</small>
                 </div>
                 <div className="siPeriodStat">
                   <span>Registros encontrados</span>
