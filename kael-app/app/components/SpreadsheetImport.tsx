@@ -555,86 +555,37 @@ async function buildArchivedImportPreview(
   documentId: string,
   organizationId: string,
 ): Promise<ImportResult> {
-  const workbook = XLSX.read(await file.arrayBuffer(), {
-    type: "array",
-    cellDates: true,
-    raw: true,
-  });
+  // Reuse the authenticated backend importer so restored files receive the
+  // same canonical headers, source-row mapping, and intelligence profile as
+  // a fresh import. The backend deduplicates by content hash, so this does not
+  // create a second library document for the same original file.
+  const form = new FormData();
+  form.append("file", file);
 
-  if (!workbook.SheetNames.length || workbook.SheetNames.length > 10) {
-    throw new Error("O arquivo arquivado não possui uma quantidade válida de abas.");
+  const response = await fetch("/api/kael/spreadsheets/import", {
+    method: "POST",
+    headers: {
+      "X-KAEL-Upload-Intent": "kael-ui-v1",
+    },
+    credentials: "same-origin",
+    cache: "no-store",
+    body: form,
+  });
+  const result = await readApiResponse<ImportResult>(response);
+
+  if (
+    result.document_id !== documentId ||
+    result.organization_id !== organizationId ||
+    !Array.isArray(result.sheets) ||
+    result.sheets.length === 0 ||
+    result.sheets.length > 10
+  ) {
+    throw new Error(
+      "A estrutura recuperada não corresponde ao documento original da biblioteca."
+    );
   }
 
-  const sheets: ImportedSheet[] = workbook.SheetNames.map((name) => {
-    const worksheet = workbook.Sheets[name];
-    if (!worksheet) {
-      throw new Error("Não foi possível recuperar a aba " + name + ".");
-    }
-
-    const matrix = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
-      header: 1,
-      raw: true,
-      defval: "",
-      blankrows: false,
-    });
-
-    if (!matrix.length) {
-      throw new Error("A aba " + name + " não possui cabeçalhos válidos.");
-    }
-
-    const headerIndex = findTableHeaderRow(matrix);
-    const header = matrix[headerIndex] ?? [];
-    const columnCount = Math.max(
-      header.length,
-      ...matrix.map((row) => row.length),
-    );
-    if (!columnCount || columnCount > 100) {
-      throw new Error("A aba " + name + " possui uma quantidade inválida de colunas.");
-    }
-
-    const usedNames = new Set<string>();
-    const columns = Array.from({ length: columnCount }, (_, index) => {
-      const baseName = String(header[index] ?? "").trim() || "Coluna " + String(index + 1);
-      let candidate = baseName;
-      let suffix = 1;
-      while (usedNames.has(candidate)) {
-        candidate = baseName + "." + String(suffix++);
-      }
-      usedNames.add(candidate);
-      return candidate;
-    });
-
-    const rows = matrix
-      .slice(headerIndex + 1)
-      .filter((row) => row.some(
-        (value) => value !== null && value !== undefined && String(value).trim() !== "",
-      ))
-      .map((row) =>
-        columns.map((_, columnIndex) => spreadsheetCellToDisplay(row[columnIndex]))
-      );
-
-    if (rows.length > 5000) {
-      throw new Error("A aba " + name + " ultrapassa o limite de 5.000 linhas.");
-    }
-
-    return {
-      name,
-      columns,
-      row_count: rows.length,
-      column_count: columns.length,
-      preview: rows.slice(0, 100),
-      intelligence: { header_row: headerIndex + 1 },
-    };
-  });
-
-  return {
-    filename: file.name,
-    format: file.name.split(".").pop()?.toLowerCase() || "xlsx",
-    sheet_count: sheets.length,
-    document_id: documentId,
-    organization_id: organizationId,
-    sheets,
-  };
+  return result;
 }
 
 function normalizeHighlightText(value: string) {
