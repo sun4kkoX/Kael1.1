@@ -483,6 +483,10 @@ export default function SpreadsheetImport({
   }, [file, importResult, onSearchFileChange]);
 
   useEffect(() => {
+    if (searchFocus) onPanelChange("workspace");
+  }, [searchFocus, onPanelChange]);
+
+  useEffect(() => {
     onSearchDocumentsChange?.(
       archivedDocuments.map((document) => ({
         id: document.id,
@@ -1039,6 +1043,7 @@ export default function SpreadsheetImport({
       );
       setActiveSheet(0);
       setNotice("Análise concluída e salva no histórico do arquivo.");
+      onPanelChange("analysis");
       await loadArchivedDocuments();
     } catch (cause) {
       const requiresAuthentication =
@@ -1192,7 +1197,10 @@ export default function SpreadsheetImport({
                     "siLibraryItem" +
                     (selectedArchivedDocument?.id === document.id ? " is-selected" : "")
                   }
-                  onClick={() => void openArchivedDocument(document)}
+                  onClick={() => {
+                    onPanelChange("workspace");
+                    void openArchivedDocument(document);
+                  }}
                   disabled={detailBusy || deleteBusy}
                 >
                   <span className="siLibraryFileIcon"><FileSpreadsheet size={18} /></span>
