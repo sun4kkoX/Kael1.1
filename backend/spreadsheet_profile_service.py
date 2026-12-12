@@ -266,7 +266,7 @@ def _profile_sheet(
                 _value_type(
                     values[data_index],
                     worksheet.cell(
-                        row=source_rows_for_profile[row_index],
+                        row=actual_source_rows[row_index],
                         column=index + 1,
                     ).number_format or "",
                 )
