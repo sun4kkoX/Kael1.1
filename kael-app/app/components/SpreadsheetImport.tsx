@@ -1679,7 +1679,7 @@ export default function SpreadsheetImport({
         <button
           type="button"
           className="siPrimaryButton"
-          disabled={!file || busy}
+          disabled={!file || busy || hasDraftChanges}
           onClick={importFile}
         >
           {busy ? <RefreshCw size={16} /> : <FileSpreadsheet size={16} />}
@@ -1689,7 +1689,7 @@ export default function SpreadsheetImport({
         <button
           type="button"
           className="siAnalyzeButton"
-          disabled={!file || !importResult || busy}
+          disabled={!file || !importResult || busy || hasDraftChanges}
           onClick={analyzeFile}
         >
           <BarChart3 size={16} />
@@ -1707,7 +1707,7 @@ export default function SpreadsheetImport({
           <span className="siEyebrow">PRÉVIA DO ARQUIVO</span>
           <h3>{importResult.filename}</h3>
           <p>
-            {preview.row_count} registros · {preview.column_count} colunas
+            {currentRowCount} registros · {currentColumnCount} colunas
           </p>
 
           {importResult.sheets.length > 1 && (
@@ -1717,7 +1717,11 @@ export default function SpreadsheetImport({
                   type="button"
                   key={`${sheet.name}-${index}`}
                   className={activeSheet === index ? "siTabActive" : ""}
-                  onClick={() => setActiveSheet(index)}
+                  onClick={() => {
+                    setActiveSheet(index);
+                    setPreviewPage(0);
+                    setEditingCell(null);
+                  }}
                 >
                   {sheet.name}
                 </button>
@@ -1752,30 +1756,121 @@ export default function SpreadsheetImport({
             <p className="siSearchFocusError" role="status">{searchPreviewError}</p>
           )}
 
+          {canEditPreview && (
+            <section className="siEditorToolbar" aria-label="Editar dados da planilha">
+              <div className="siEditorToolbarIntro">
+                <div>
+                  <strong>EDIÇÃO DA PLANILHA</strong>
+                  <small>Clique em uma célula para alterar. Apague o conteúdo para deixá-la vazia.</small>
+                </div>
+                <span className={hasDraftChanges ? "siEditorDirty" : "siEditorClean"}>
+                  {hasDraftChanges ? "ALTERAÇÕES PENDENTES" : "CÓPIA DE TRABALHO"}
+                </span>
+              </div>
+              <div className="siEditorToolbarActions">
+                <button type="button" onClick={addBlankRow} disabled={busy || currentRowCount >= 5000}>
+                  <Plus size={14} /> Nova linha
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingColumn((value) => !value);
+                    setError("");
+                  }}
+                  disabled={busy || currentColumnCount >= 100}
+                >
+                  <Plus size={14} /> Nova coluna
+                </button>
+                <button type="button" onClick={discardEditableChanges} disabled={!hasDraftChanges || busy}>
+                  Descartar
+                </button>
+                <button
+                  type="button"
+                  className="siEditorSave"
+                  onClick={() => void saveEditedSpreadsheet()}
+                  disabled={!hasDraftChanges || busy}
+                >
+                  {busy ? <RefreshCw size={14} className="siSpin" /> : <Save size={14} />}
+                  {busy ? "Salvando..." : "Salvar alterações"}
+                </button>
+              </div>
+              {addingColumn && (
+                <form className="siAddColumnForm" onSubmit={addEditableColumn}>
+                  <label htmlFor="si-new-column-name">Nome da nova coluna</label>
+                  <input
+                    id="si-new-column-name"
+                    value={newColumnName}
+                    onChange={(event) => setNewColumnName(event.target.value)}
+                    placeholder="Digite o nome da coluna"
+                    maxLength={80}
+                    autoFocus
+                  />
+                  <button type="submit" disabled={!newColumnName.trim() || busy}>Adicionar</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingColumn(false);
+                      setNewColumnName("");
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                </form>
+              )}
+              <p className="siEditorSafetyNote">
+                As alterações ficam em uma nova versão. O arquivo original permanece na biblioteca.
+              </p>
+            </section>
+          )}
+
           <div className="siTableWrap">
             <table className="siTable">
               <thead>
                 <tr>
-                  {focusPreview && <th className="siRowNumberHead">Linha</th>}
+                  <th className="siRowNumberHead">Linha</th>
                   {tableColumns.map((column, index) => (
                     <th
                       key={index}
                       className={
                         focusPreview && searchFocus?.matchingColumnIndexes.includes(index)
-                          ? "is-search-cell"
-                          : undefined
+                          ? "is-search-cell siColumnHead"
+                          : "siColumnHead"
                       }
                     >
-                      {focusPreview && searchFocus
-                        ? highlightSpreadsheetText(column, searchFocus.query)
-                        : column}
+                      <div className="siColumnHeadContent">
+                        <span>
+                          {focusPreview && searchFocus
+                            ? highlightSpreadsheetText(column, searchFocus.query)
+                            : column}
+                        </span>
+                        {canEditPreview && (
+                          <button
+                            type="button"
+                            className="siDeleteColumnButton"
+                            onClick={() => removeEditableColumn(index)}
+                            disabled={busy || currentColumnCount <= 1}
+                            aria-label={"Excluir coluna " + column}
+                            title={"Excluir coluna " + column}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
+                {tableRows.length === 0 && (
+                  <tr>
+                    <td className="siNoRows" colSpan={tableColumns.length + 1}>
+                      Nenhum registro nesta aba. Use “Nova linha” para começar.
+                    </td>
+                  </tr>
+                )}
                 {tableRows.map((row, rowIndex) => {
                   const rowNumber = tableRowNumbers[rowIndex];
+                  const absoluteRowIndex = focusPreview ? rowNumber - 2 : pageOffset + rowIndex;
                   const isMatchingRow =
                     Boolean(focusPreview && searchFocus && rowNumber === searchFocus.rowNumber);
 
@@ -1784,26 +1879,75 @@ export default function SpreadsheetImport({
                       key={rowNumber}
                       className={isMatchingRow ? "is-search-match" : undefined}
                     >
-                      {focusPreview && (
-                        <td className="siRowNumber">{rowNumber}</td>
-                      )}
-                      {tableColumns.map((_, columnIndex) => {
+                      <td className="siRowNumber">
+                        <span>{rowNumber}</span>
+                        {canEditPreview && (
+                          <button
+                            type="button"
+                            className="siDeleteRowButton"
+                            onClick={() => removeEditableRow(absoluteRowIndex)}
+                            disabled={busy}
+                            aria-label={"Excluir linha " + rowNumber}
+                            title={"Excluir linha " + rowNumber}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </td>
+                      {tableColumns.map((column, columnIndex) => {
                         const cellValue = row[columnIndex];
                         const isMatchingCell = Boolean(
                           isMatchingRow &&
                           searchFocus?.matchingColumnIndexes.includes(columnIndex)
                         );
+                        const isEditing =
+                          editingCell?.sheetIndex === activeSheet &&
+                          editingCell.rowIndex === absoluteRowIndex &&
+                          editingCell.columnIndex === columnIndex &&
+                          canEditPreview;
 
                         return (
                           <td
                             key={columnIndex}
                             className={isMatchingCell ? "is-search-cell" : undefined}
                           >
-                            {cellValue == null || cellValue === ""
-                              ? "—"
-                              : isMatchingCell && searchFocus
-                                ? highlightSpreadsheetText(String(cellValue), searchFocus.query)
-                                : String(cellValue)}
+                            {isEditing ? (
+                              <input
+                                className="siCellEditor"
+                                value={cellValue == null ? "" : String(cellValue)}
+                                onChange={(event) =>
+                                  updateEditableCell(activeSheet, absoluteRowIndex, columnIndex, event.target.value)
+                                }
+                                onBlur={() => setEditingCell(null)}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter") {
+                                    event.preventDefault();
+                                    setEditingCell(null);
+                                  }
+                                }}
+                                aria-label={"Editar linha " + rowNumber + ", coluna " + column}
+                                autoFocus
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                className={"siEditableCell" + (cellValue == null || cellValue === "" ? " is-empty" : "")}
+                                disabled={!canEditPreview || busy}
+                                onClick={() => setEditingCell({
+                                  sheetIndex: activeSheet,
+                                  rowIndex: absoluteRowIndex,
+                                  columnIndex,
+                                })}
+                                aria-label={"Editar linha " + rowNumber + ", coluna " + column}
+                                title={canEditPreview ? "Toque para editar esta célula" : undefined}
+                              >
+                                {cellValue == null || cellValue === ""
+                                  ? "—"
+                                  : isMatchingCell && searchFocus
+                                    ? highlightSpreadsheetText(String(cellValue), searchFocus.query)
+                                    : String(cellValue)}
+                              </button>
+                            )}
                           </td>
                         );
                       })}
@@ -1813,8 +1957,34 @@ export default function SpreadsheetImport({
               </tbody>
             </table>
           </div>
-        </article>
-      )}
+          {!focusPreview && currentEditableSheet && (
+            <div className="siEditorPagination">
+              <span>
+                {currentRowCount === 0
+                  ? "Nenhum registro"
+                  : "Exibindo " + String(pageOffset + 1) + "–" + String(Math.min(pageOffset + tableRows.length, currentRowCount)) + " de " + String(currentRowCount) + " registros"}
+              </span>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewPage((page) => Math.max(0, page - 1))}
+                  disabled={currentPage === 0}
+                  aria-label="Página anterior"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <small>{String(currentPage + 1)} / {String(pageCount)}</small>
+                <button
+                  type="button"
+                  onClick={() => setPreviewPage((page) => Math.min(pageCount - 1, page + 1))}
+                  disabled={currentPage >= pageCount - 1}
+                  aria-label="Próxima página"
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            </div>
+          )}
 
 
       </div>
