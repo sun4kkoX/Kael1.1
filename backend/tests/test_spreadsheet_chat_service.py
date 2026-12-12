@@ -553,6 +553,27 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertIn("padrões de data", result["answer"])
         self.assertIn("misturados", result["answer"])
 
+    def test_unambiguous_hyphen_dates_infer_dmy_for_monthly_calculation(self):
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(
+                status="ready",
+                operation="sum_by_month",
+                value_column="Valor",
+                date_column="Data",
+                months=[4],
+                year=2026,
+            ),
+            "Datas",
+            ["Data", "Valor"],
+            [
+                ["15-04-2026", 100],
+                ["03-04-2026", 200],
+            ],
+            "some abril",
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertIn("R$ 300,00", result["answer"]) if "R$" in result["answer"] else self.assertIn("300,00", result["answer"])
+
     def test_original_raw_date_format_is_not_silently_reversed(self):
         result = execute_spreadsheet_chat_intent(
             SpreadsheetChatIntent(
