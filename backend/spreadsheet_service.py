@@ -152,7 +152,10 @@ def _validate_csv_header(content: bytes) -> None:
     try:
         csv.field_size_limit(MAX_CSV_FIELD_SIZE)
         reader = csv.reader(io.StringIO(decoded), delimiter=delimiter, strict=True)
-        header = next(reader, None)
+        header = next(
+            (row for row in reader if any(field.strip() for field in row)),
+            None,
+        )
     except (csv.Error, StopIteration) as error:
         raise ValueError("O cabeçalho do CSV é inválido.") from error
 
@@ -433,7 +436,8 @@ def _load_frames(filename, content):
                         encoding=encoding,
                         dtype=object,
                         header=None,
-                        nrows=MAX_ROWS + HEADER_SCAN_ROWS + 1,
+                        nrows=MAX_ROWS + HEADER_SCAN_ROWS + 2,
+                        skip_blank_lines=False,
                         on_bad_lines="error",
                     )
                     frame = _frame_from_raw(raw_frame)
