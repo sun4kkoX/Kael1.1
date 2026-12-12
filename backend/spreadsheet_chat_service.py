@@ -781,6 +781,19 @@ def _spending_overview(
         f"  - {_describe_row(columns, lowest_row, value_index, lowest_value, unit)}",
     ]
 
+    top_records = sorted(indexed_values, key=lambda item: item[0], reverse=True)
+    top_record_lines = [
+        f"{position}. **{_format_value(value, unit)}** — "
+        f"{_describe_row(columns, row, value_index, value, unit)}"
+        for position, (value, row) in enumerate(
+            top_records[:MAX_RECORDS_IN_ANSWER], start=1
+        )
+    ]
+    sections.append(
+        "\\n**Cinco maiores lançamentos em " + value_column + "**\\n"
+        + "\\n".join(top_record_lines)
+    )
+
     group_indexes = _group_column_candidates(columns, rows)
     group_sections = []
     for group_index in group_indexes[:3]:
