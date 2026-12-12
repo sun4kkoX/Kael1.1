@@ -14,6 +14,10 @@ import {
   Search,
   Trash2,
   X,
+  Plus,
+  Save,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import "./spreadsheet-import.css";
@@ -26,6 +30,12 @@ type ImportedSheet = {
   row_count: number;
   column_count: number;
   preview: Cell[][];
+};
+
+type EditableSheet = {
+  name: string;
+  columns: string[];
+  rows: Cell[][];
 };
 
 type ImportResult = {
@@ -297,6 +307,115 @@ function spreadsheetCellToDisplay(value: unknown): Cell {
     return value;
   }
   return String(value);
+}
+
+async function readEditableSheets(file: File): Promise<EditableSheet[]> {
+  const workbook = XLSX.read(await file.arrayBuffer(), {
+    type: "array",
+    cellDates: true,
+    raw: false,
+  });
+
+  if (!workbook.SheetNames.length || workbook.SheetNames.length > 10) {
+    throw new Error("O arquivo não possui uma quantidade válida de abas para edição.");
+  }
+
+  return workbook.SheetNames.map((name) => {
+    const worksheet = workbook.Sheets[name];
+    if (!worksheet) {
+      throw new Error("Não foi possível abrir a aba " + name + " para edição.");
+    }
+
+    const matrix = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
+      header: 1,
+      raw: false,
+      defval: "",
+      blankrows: false,
+    });
+    const header = matrix[0] ?? [];
+    const columnCount = Math.max(1, header.length, ...matrix.map((row) => row.length));
+
+    if (columnCount > 100) {
+      throw new Error("A aba " + name + " ultrapassa o limite de 100 colunas.");
+    }
+    if (matrix.length - 1 > 5000) {
+      throw new Error("A aba " + name + " ultrapassa o limite de 5.000 linhas.");
+    }
+
+    const usedNames = new Set<string>();
+    const columns = Array.from({ length: columnCount }, (_, index) => {
+      const baseName = String(header[index] ?? "").trim() || "Coluna " + String(index + 1);
+      let candidate = baseName;
+      let suffix = 1;
+      while (usedNames.has(candidate)) {
+        candidate = baseName + "." + String(suffix++);
+      }
+      usedNames.add(candidate);
+      return candidate;
+    });
+
+    const rows = matrix.slice(1).map((row) =>
+      columns.map((_, columnIndex) => spreadsheetCellToDisplay(row[columnIndex]))
+    );
+
+    return { name, columns, rows };
+  });
+}
+
+function cloneEditableSheets(sheets: EditableSheet[]): EditableSheet[] {
+  return sheets.map((sheet) => ({
+    name: sheet.name,
+    columns: [...sheet.columns],
+    rows: sheet.rows.map((row) => [...row]),
+  }));
+}
+
+function buildEditedSpreadsheetFile(source: File, sheets: EditableSheet[]): File {
+  if (!sheets.length) {
+    throw new Error("A planilha precisa ter pelo menos uma aba.");
+  }
+
+  const workbook = XLSX.utils.book_new();
+  const usedNames = new Set<string>();
+
+  sheets.forEach((sheet, index) => {
+    if (!sheet.columns.length || sheet.columns.length > 100 || sheet.rows.length > 5000) {
+      throw new Error("A aba " + sheet.name + " ultrapassa os limites permitidos.");
+    }
+
+    const baseName = sheet.name.replace(/[\\/?*:\\[\\]]/g, " ").trim().slice(0, 31)
+      || "Planilha " + String(index + 1);
+    let sheetName = baseName;
+    let suffix = 1;
+    while (usedNames.has(sheetName)) {
+      const ending = " " + String(suffix++);
+      sheetName = baseName.slice(0, 31 - ending.length) + ending;
+    }
+    usedNames.add(sheetName);
+
+    const matrix = [
+      sheet.columns,
+      ...sheet.rows.map((row) =>
+        sheet.columns.map((_, columnIndex) => row[columnIndex] ?? "")
+      ),
+    ];
+    const worksheet = XLSX.utils.aoa_to_sheet(matrix);
+    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+  });
+
+  const bytes = XLSX.write(workbook, {
+    bookType: "xlsx",
+    type: "array",
+    compression: true,
+  });
+  const baseFilename = source.name
+    .replace(/\\.(xls|xlsx|xlsm|csv)$/i, "")
+    .replace(/_editado$/i, "");
+  return new File(
+    [bytes],
+    baseFilename + "_editado.xlsx",
+    { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }
+  );
 }
 
 async function buildArchivedImportPreview(
