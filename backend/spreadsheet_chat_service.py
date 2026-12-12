@@ -1189,25 +1189,29 @@ def _filter_non_data_rows(
 
     items = (metadata or {}).get("non_data_rows", [])
     indexes = {
-        item.get("data_row_index")
+        value for value in (metadata or {}).get("summary_row_indexes", [])
+        if isinstance(value, int) and not isinstance(value, bool)
+    }
+    indexes.update(
+        value for value in (metadata or {}).get("observation_row_indexes", [])
+        if isinstance(value, int) and not isinstance(value, bool)
+    )
+    details_by_index = {
+        item.get("data_row_index"): item
         for item in items
         if isinstance(item, dict)
-        and item.get("kind") in {"summary", "observation"}
         and isinstance(item.get("data_row_index"), int)
         and not isinstance(item.get("data_row_index"), bool)
     }
     if not indexes:
         indexes.update(
-            value for value in (metadata or {}).get("summary_row_indexes", [])
-            if isinstance(value, int) and not isinstance(value, bool)
-        )
-        indexes.update(
-            value for value in (metadata or {}).get("observation_row_indexes", [])
-            if isinstance(value, int) and not isinstance(value, bool)
+            index for index, item in details_by_index.items()
+            if item.get("kind") in {"summary", "observation"}
         )
     excluded = [
-        item for item in items
-        if isinstance(item, dict) and item.get("data_row_index") in indexes
+        details_by_index.get(index, {"data_row_index": index})
+        for index in sorted(indexes)
+        if 0 <= index < len(rows)
     ]
     filtered = [row for index, row in enumerate(rows) if index not in indexes]
     return filtered, excluded
