@@ -1292,7 +1292,11 @@ def _execute_monthly_analysis(
                 column_used_values += 1
                 all_used_rows.add(id(row))
             compatible = _compatible_units(set(totals))
-            if "number" in totals and len(compatible) == 1:
+            if (
+                "number" in totals
+                and len(compatible) == 1
+                and next(iter(compatible)) != "number"
+            ):
                 target_unit = next(iter(compatible))
                 totals[target_unit] = totals.get(target_unit, Decimal("0")) + totals.pop("number")
                 counts[target_unit] = counts.get(target_unit, 0) + counts.pop("number")
