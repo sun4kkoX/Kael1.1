@@ -361,7 +361,7 @@ function parseSpreadsheetAmount(value: Cell): ParsedSpreadsheetAmount | null {
       : raw.replace(/,/g, "");
   } else if (raw.includes(",")) {
     raw = raw.replace(",", ".");
-  } else if (/^\d{1,3}(?:\.\d{3})+$/.test(raw)) {
+  } else if (/^[+-]?\d{1,3}(?:\.\d{3})+$/.test(raw)) {
     raw = raw.replace(/\./g, "");
   }
 
@@ -376,7 +376,7 @@ function parseSpreadsheetAmount(value: Cell): ParsedSpreadsheetAmount | null {
 function parseSpreadsheetDate(value: Cell): Date | null {
   if (typeof value === "number") {
     if (!Number.isFinite(value) || value < 20000 || value > 80000) return null;
-    const date = new Date(Date.UTC(1899, 11, 30) + Math.round(value) * 86400000);
+    const date = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000);
     return Number.isNaN(date.getTime())
       ? null
       : new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
