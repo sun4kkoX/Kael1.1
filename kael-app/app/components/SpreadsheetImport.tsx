@@ -53,6 +53,7 @@ type SpreadsheetColumnProfile = {
 
 type SpreadsheetIntelligenceProfile = {
   columns?: SpreadsheetColumnProfile[];
+  header_row?: number;
   warnings?: string[];
   date_period_start?: string | null;
   date_period_end?: string | null;
@@ -357,7 +358,67 @@ function spreadsheetCellToDisplay(value: unknown): Cell {
 }
 
 
-async function readEditableSheets(file: File): Promise<EditableSheet[]> {
+function findTableHeaderRow(matrix: unknown[][]): number {
+  const scanLimit = Math.min(matrix.length, 30);
+  const keywords = [
+    "data", "date", "valor", "total", "descrição", "descricao",
+    "categoria", "produto", "cliente", "fornecedor", "quantidade",
+    "receita", "despesa", "preço", "preco", "venda", "gasto", "código", "codigo",
+  ];
+  let bestIndex = 0;
+  let bestScore = Number.NEGATIVE_INFINITY;
+
+  for (let rowIndex = 0; rowIndex < scanLimit; rowIndex += 1) {
+    const filled = (matrix[rowIndex] ?? []).filter(
+      (value) => value !== null && value !== undefined && String(value).trim() !== "",
+    );
+    if (filled.length < 2) continue;
+
+    const textValues = filled.filter((value) => typeof value === "string");
+    const numericValues = filled.filter(
+      (value) => typeof value === "number" && Number.isFinite(value),
+    );
+    const textRatio = textValues.length / filled.length;
+    if (textRatio < 0.5 || numericValues.length > filled.length * 0.4) continue;
+
+    const normalized = filled.map((value) => String(value).trim().toLocaleLowerCase("pt-BR"));
+    const uniqueRatio = new Set(normalized).size / normalized.length;
+    if (uniqueRatio < 0.7) continue;
+
+    const bodyRows = matrix
+      .slice(rowIndex + 1, rowIndex + 5)
+      .map((row) => row.filter(
+        (value) => value !== null && value !== undefined && String(value).trim() !== "",
+      ))
+      .filter((row) => row.length > 0);
+    if (!bodyRows.length) continue;
+
+    const bodyDensity =
+      bodyRows.reduce((sum, row) => sum + Math.min(1, row.length / filled.length), 0) /
+      bodyRows.length;
+    const labels = textValues.join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const keywordBonus = keywords.some((keyword) =>
+      labels.includes(keyword.normalize("NFD").replace(/[\u0300-\u036f]/g, ""))
+    ) ? 1.5 : 0;
+    const score =
+      filled.length * 2 +
+      textRatio * 2 +
+      uniqueRatio * 2 +
+      bodyDensity * 2 +
+      keywordBonus -
+      Math.min(rowIndex, 20) * 0.04;
+    if (score > bestScore) {
+      bestScore = score;
+      bestIndex = rowIndex;
+    }
+  }
+  return bestIndex;
+}
+
+async function readEditableSheets(
+  file: File,
+  importedSheets?: ImportedSheet[],
+): Promise<EditableSheet[]> {
   const workbook = XLSX.read(await file.arrayBuffer(), {
     type: "array",
     cellDates: true,
@@ -378,9 +439,13 @@ async function readEditableSheets(file: File): Promise<EditableSheet[]> {
       header: 1,
       raw: false,
       defval: "",
-      blankrows: false,
+      blankrows: true,
     });
-    const header = matrix[0] ?? [];
+    const importedSheet = importedSheets?.find((sheet) => sheet.name === name);
+    const headerIndex = importedSheet?.intelligence?.header_row
+      ? importedSheet.intelligence.header_row - 1
+      : findTableHeaderRow(matrix);
+    const header = matrix[headerIndex] ?? [];
     const columnCount = Math.max(1, header.length, ...matrix.map((row) => row.length));
 
     if (columnCount > 100) {
@@ -402,9 +467,14 @@ async function readEditableSheets(file: File): Promise<EditableSheet[]> {
       return candidate;
     });
 
-    const rows = matrix.slice(1).map((row) =>
-      columns.map((_, columnIndex) => spreadsheetCellToDisplay(row[columnIndex]))
-    );
+    const rows = matrix
+      .slice(headerIndex + 1)
+      .filter((row) => row.some(
+        (value) => value !== null && value !== undefined && String(value).trim() !== "",
+      ))
+      .map((row) =>
+        columns.map((_, columnIndex) => spreadsheetCellToDisplay(row[columnIndex]))
+      );
 
     return { name, columns, rows };
   });
@@ -498,7 +568,8 @@ async function buildArchivedImportPreview(
       throw new Error("A aba " + name + " não possui cabeçalhos válidos.");
     }
 
-    const header = matrix[0] ?? [];
+    const headerIndex = findTableHeaderRow(matrix);
+    const header = matrix[headerIndex] ?? [];
     const columnCount = Math.max(
       header.length,
       ...matrix.map((row) => row.length),
@@ -519,9 +590,14 @@ async function buildArchivedImportPreview(
       return candidate;
     });
 
-    const rows = matrix.slice(1).map((row) =>
-      columns.map((_, columnIndex) => spreadsheetCellToDisplay(row[columnIndex]))
-    );
+    const rows = matrix
+      .slice(headerIndex + 1)
+      .filter((row) => row.some(
+        (value) => value !== null && value !== undefined && String(value).trim() !== "",
+      ))
+      .map((row) =>
+        columns.map((_, columnIndex) => spreadsheetCellToDisplay(row[columnIndex]))
+      );
 
     if (rows.length > 5000) {
       throw new Error("A aba " + name + " ultrapassa o limite de 5.000 linhas.");
@@ -533,6 +609,7 @@ async function buildArchivedImportPreview(
       row_count: rows.length,
       column_count: columns.length,
       preview: rows.slice(0, 100),
+      intelligence: { header_row: headerIndex + 1 },
     };
   });
 
@@ -1021,7 +1098,10 @@ export default function SpreadsheetImport({
         );
       }
 
-      const restoredEditableSheets = await readEditableSheets(restoredFile);
+      const restoredEditableSheets = await readEditableSheets(
+        restoredFile,
+        restoredImportResult.sheets,
+      );
       const latestAnalysis = detail.analyses?.[0];
       const savedResult = latestAnalysis?.result;
 
@@ -1188,7 +1268,7 @@ export default function SpreadsheetImport({
         throw new Error("Nenhuma aba foi encontrada no arquivo.");
       }
 
-      const loadedEditableSheets = await readEditableSheets(file);
+      const loadedEditableSheets = await readEditableSheets(file, result.sheets);
       if (loadedEditableSheets.length !== result.sheets.length) {
         throw new Error("A prévia local não corresponde à quantidade de abas recebida pela KAEL.");
       }
