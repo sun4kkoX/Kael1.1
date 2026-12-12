@@ -495,7 +495,16 @@ def _find_date_column(
         return named[0]
     if len(named) > 1:
         ranked = sorted(
-            ((sum(_parse_date(row[index]) is not None for row in rows), index) for index in named),
+            (
+                (
+                    sum(
+                        _parse_date(row[index], _infer_date_format(rows, index)) is not None
+                        for row in rows
+                    ),
+                    index,
+                )
+                for index in named
+            ),
             key=lambda item: (-item[0], item[1]),
         )
         if ranked and ranked[0][0] >= max(2, int(len(rows) * 0.5)):
@@ -506,7 +515,11 @@ def _find_date_column(
     for index, name in enumerate(columns):
         if is_identifier_column(name):
             continue
-        parsed = sum(_parse_date(row[index]) is not None for row in rows)
+        date_format = _infer_date_format(rows, index)
+        parsed = sum(
+            _parse_date(row[index], date_format) is not None
+            for row in rows
+        )
         if parsed >= max(2, int(len(rows) * 0.6)):
             detected.append((parsed, index))
     detected.sort(key=lambda item: (-item[0], item[1]))
