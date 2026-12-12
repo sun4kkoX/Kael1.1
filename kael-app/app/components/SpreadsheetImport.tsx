@@ -1977,6 +1977,7 @@ export default function SpreadsheetImport({
                   type="button"
                   key={`${sheet.name}-${index}`}
                   className={activeSheet === index ? "siTabActive" : ""}
+                  aria-pressed={activeSheet === index}
                   onClick={() => {
                     setActiveSheet(index);
                     setPreviewPage(0);
