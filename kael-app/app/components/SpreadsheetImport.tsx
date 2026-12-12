@@ -1497,9 +1497,10 @@ export default function SpreadsheetImport({
       content: question,
     };
     const questionHistory = chatMessages
-      .filter((message) => message.role === "user")
-      .map((message) => message.content)
-      .slice(-6);
+      .slice(-8)
+      .map((message) =>
+        (message.role === "user" ? "Usuário: " : "KAEL: ") + message.content
+      );
 
     setChatMessages((current) => [...current, userMessage]);
     setChatInput("");
