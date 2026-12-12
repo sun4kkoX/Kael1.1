@@ -408,6 +408,18 @@
     grid-template-columns: 1fr;
   }
 
+  .siSheetTabs {
+    gap: 8px;
+    scroll-padding-inline: 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .siSheetTabs button {
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 12px;
+  }
+
   .siKpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
