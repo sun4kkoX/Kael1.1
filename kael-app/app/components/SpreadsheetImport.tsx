@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import * as XLSX from "xlsx";
 import {
   FileSpreadsheet,
@@ -307,6 +307,127 @@ function spreadsheetCellToDisplay(value: unknown): Cell {
     return value;
   }
   return String(value);
+}
+
+type ParsedSpreadsheetAmount = {
+  value: number;
+  unit: "number" | "BRL" | "USD" | "EUR" | "currency";
+};
+
+function parseSpreadsheetAmount(value: Cell): ParsedSpreadsheetAmount | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? { value, unit: "number" } : null;
+  }
+  if (typeof value !== "string" || !value.trim()) return null;
+
+  let raw = value.trim().replace(/\\s/g, "");
+  if (raw.endsWith("%")) return null;
+
+  let unit: ParsedSpreadsheetAmount["unit"] = "number";
+  if (raw.startsWith("R$") || /BRL$/i.test(raw)) {
+    unit = "BRL";
+    raw = raw.replace(/^R\\$/i, "").replace(/BRL$/i, "");
+  } else if (raw.startsWith("US$") || /USD$/i.test(raw)) {
+    unit = "USD";
+    raw = raw.replace(/^US\\$/i, "").replace(/USD$/i, "");
+  } else if (raw.startsWith("€") || /EUR$/i.test(raw)) {
+    unit = "EUR";
+    raw = raw.replace(/^€/i, "").replace(/EUR$/i, "");
+  } else if (raw.startsWith("$")) {
+    unit = "currency";
+    raw = raw.slice(1);
+  }
+
+  const negativeByParentheses = raw.startsWith("(") && raw.endsWith(")");
+  if (negativeByParentheses) raw = raw.slice(1, -1);
+  if (raw.includes(",") && raw.includes(".")) {
+    raw = raw.lastIndexOf(",") > raw.lastIndexOf(".")
+      ? raw.replace(/\\./g, "").replace(",", ".")
+      : raw.replace(/,/g, "");
+  } else if (raw.includes(",")) {
+    raw = raw.replace(",", ".");
+  } else if (unit !== "number" && /^\\d{1,3}(?:\\.\\d{3})+$/.test(raw)) {
+    raw = raw.replace(/\\./g, "");
+  }
+
+  if (!/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(raw)) {
+    return null;
+  }
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return null;
+  return { value: negativeByParentheses ? -Math.abs(parsed) : parsed, unit };
+}
+
+function parseSpreadsheetDate(value: Cell): Date | null {
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || value < 20000 || value > 80000) return null;
+    const date = new Date(Date.UTC(1899, 11, 30) + Math.round(value) * 86400000);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  if (typeof value !== "string" || !value.trim()) return null;
+
+  const raw = value.trim();
+  let match = raw.match(/^(\\d{4})[-/.](\\d{1,2})(?:[-/.](\\d{1,2}))?(?:[T\\s].*)?$/);
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3] ?? "1");
+    const date = new Date(year, month - 1, day);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+  }
+
+  match = raw.match(/^(\\d{1,2})[/.](\\d{1,2})[/.](\\d{2,4})(?:\\s+.*)?$/);
+  if (match) {
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+    const shortYear = Number(match[3]);
+    const year = match[3].length === 2 ? (shortYear >= 70 ? 1900 + shortYear : 2000 + shortYear) : shortYear;
+    const date = new Date(year, month - 1, day);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+  }
+
+  const normalized = raw
+    .normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR");
+  const monthNames: Record<string, number> = {
+    jan: 1, janeiro: 1,
+    fev: 2, fevereiro: 2,
+    mar: 3, marco: 3, março: 3,
+    abr: 4, abril: 4,
+    mai: 5, maio: 5,
+    jun: 6, junho: 6,
+    jul: 7, julho: 7,
+    ago: 8, agosto: 8,
+    set: 9, setembro: 9,
+    out: 10, outubro: 10,
+    nov: 11, novembro: 11,
+    dez: 12, dezembro: 12,
+  };
+  match = normalized.match(/^([a-z]+)[/\\s.-]+(\\d{4})$/);
+  if (match && monthNames[match[1]]) {
+    return new Date(Number(match[2]), monthNames[match[1]] - 1, 1);
+  }
+  match = normalized.match(/^(\\d{1,2})[/\\s.-]+([a-z]+)[/\\s.-]+(\\d{4})$/);
+  if (match && monthNames[match[2]]) {
+    const day = Number(match[1]);
+    const month = monthNames[match[2]];
+    const year = Number(match[3]);
+    const date = new Date(year, month - 1, day);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+  }
+
+  return null;
+}
+
+function formatPeriodAmount(value: number, unit: ParsedSpreadsheetAmount["unit"] | null) {
+  if (unit === "BRL" || unit === "USD" || unit === "EUR") {
+    return new Intl.NumberFormat("pt-BR", { style: "currency", currency: unit }).format(value);
+  }
+  if (unit === "currency") {
+    return "$" + new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value);
+  }
+  return numberFormat.format(value);
 }
 
 async function readEditableSheets(file: File): Promise<EditableSheet[]> {
