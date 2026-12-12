@@ -396,6 +396,58 @@ def _value_header_score(name: str, question: str = "") -> int:
     return score
 
 
+def _currency_signal_score(
+    rows: Sequence[Sequence[Any]],
+    column_index: int,
+) -> float:
+    """Estimate whether a numeric field contains explicitly formatted currency."""
+    units = []
+    for row in rows:
+        amount = parse_number(row[column_index])
+        if amount is not None and amount[1] != "percent":
+            units.append(amount[1])
+    if not units:
+        return 0.0
+    explicit_currency = sum(
+        unit in {"BRL", "USD", "EUR", "currency"}
+        for unit in units
+    )
+    return explicit_currency / len(units)
+
+
+def _best_value_column(
+    columns: Sequence[str],
+    rows: Sequence[Sequence[Any]],
+    candidates: Sequence[int],
+    question: str = "",
+) -> int | None:
+    """Choose a value field from clear headers, then explicit currency formatting."""
+    ranked_headers = sorted(
+        ((_value_header_score(columns[index], question), index) for index in candidates),
+        key=lambda item: (-item[0], item[1]),
+    )
+    if ranked_headers and ranked_headers[0][0] > 0:
+        best_score = ranked_headers[0][0]
+        best_matches = [
+            index for score, index in ranked_headers if score == best_score
+        ]
+        if len(best_matches) == 1:
+            return best_matches[0]
+
+    ranked_currency = sorted(
+        ((_currency_signal_score(rows, index), index) for index in candidates),
+        key=lambda item: (-item[0], item[1]),
+    )
+    if ranked_currency:
+        best_score = ranked_currency[0][0]
+        best_matches = [
+            index for score, index in ranked_currency if score == best_score
+        ]
+        if best_score >= 0.5 and len(best_matches) == 1:
+            return best_matches[0]
+    return None
+
+
 def _resolve_numeric_column(
     columns: Sequence[str],
     rows: Sequence[Sequence[Any]],
@@ -414,15 +466,11 @@ def _resolve_numeric_column(
     if len(candidates) == 1:
         return candidates[0], ""
 
-    ranked = sorted(
-        ((_value_header_score(columns[index], question), index) for index in candidates),
-        key=lambda item: (-item[0], item[1]),
+    best_value_index = _best_value_column(
+        columns, rows, candidates, question
     )
-    if ranked and ranked[0][0] > 0:
-        best_score = ranked[0][0]
-        best = [index for score, index in ranked if score == best_score]
-        if len(best) == 1:
-            return best[0], ""
+    if best_value_index is not None:
+        return best_value_index, ""
 
     if not candidates:
         return None, "Não encontrei uma coluna com valores numéricos válidos nesta aba."
@@ -641,18 +689,10 @@ def _summary_answer(
 
     # Only aggregate groups as expenses when a single monetary/spending field
     # is clearly identified by its header. Never guess from generic labels.
-    ranked_value_columns = sorted(
-        (
-            (_value_header_score(columns[index], "gastos"), index)
-            for index in candidates
-        ),
-        key=lambda item: (-item[0], item[1]),
+    value_index = _best_value_column(
+        columns, rows, candidates, "gastos"
     )
-    if ranked_value_columns and ranked_value_columns[0][0] > 0:
-        best_score = ranked_value_columns[0][0]
-        best_matches = [index for score, index in ranked_value_columns if score == best_score]
-        if len(best_matches) == 1:
-            value_index = best_matches[0]
+    if value_index is not None:
             value_column = columns[value_index]
             _, _, spending_units = _parse_amounts(rows, value_index)
             if len(spending_units) == 1:
