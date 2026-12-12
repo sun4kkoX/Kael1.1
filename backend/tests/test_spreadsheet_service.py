@@ -190,11 +190,26 @@ class SpreadsheetServiceTests(unittest.TestCase):
         self.assertGreaterEqual(profile["formula_count"], 5)
         value_column = next(item for item in profile["columns"] if item["name"] == "Valor")
         self.assertEqual(value_column["unit"], "BRL (R$)")
-        self.assertGreaterEqual(value_column["missing_values"], 1)
+        # A blank on the total/observation rows is not a missing transaction value.
+        self.assertEqual(value_column["missing_values"], 0)
+        self.assertEqual(value_column["non_empty_values"], 5)
+        self.assertEqual(value_column["manual_value_count_estimate"], 5)
+        self.assertEqual(value_column["formula_count"], 1)
+        self.assertEqual(value_column["formula_data_count"], 0)
+        self.assertEqual(value_column["formula_summary_count"], 1)
+        self.assertEqual(value_column["formula_examples"][0]["cell"], "C11")
+        self.assertEqual(value_column["formula_examples"][0]["row_kind"], "summary")
+
+        category_column = next(item for item in profile["columns"] if item["name"] == "Categoria")
+        self.assertEqual(category_column["missing_values"], 1)
+
         formula_column = next(item for item in profile["columns"] if item["name"] == "Valor calculado")
         formula_cells = {item["cell"] for item in formula_column["formula_examples"]}
         self.assertIn("E7", formula_cells)
         self.assertIn("E8", formula_cells)
+        self.assertEqual(formula_column["formula_data_count"], 5)
+        self.assertEqual(formula_column["formula_summary_count"], 0)
+        self.assertEqual(formula_column["manual_value_count_estimate"], 0)
         self.assertTrue(any("ambígua" in warning.lower() for warning in profile["warnings"]))
 
     def test_date_order_is_inferred_from_unambiguous_values_in_same_column(self):
