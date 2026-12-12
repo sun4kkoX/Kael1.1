@@ -651,9 +651,31 @@ def _summary_answer(
     if ranked_value_columns and ranked_value_columns[0][0] > 0:
         best_score = ranked_value_columns[0][0]
         best_matches = [index for score, index in ranked_value_columns if score == best_score]
-        if len(best_matches) == 1 and group_indexes:
+        if len(best_matches) == 1:
             value_index = best_matches[0]
             value_column = columns[value_index]
+            _, _, spending_units = _parse_amounts(rows, value_index)
+            if len(spending_units) == 1:
+                unit = next(iter(spending_units))
+                ranked_records = []
+                for row in rows:
+                    amount = parse_number(row[value_index])
+                    if amount is not None and amount[1] == unit:
+                        ranked_records.append((amount[0], row))
+                ranked_records.sort(key=lambda item: item[0], reverse=True)
+                if ranked_records:
+                    record_lines = [
+                        f"{position}. **{_format_value(value, unit)}** — "
+                        f"{_describe_row(columns, row, value_index, value, unit)}"
+                        for position, (value, row) in enumerate(
+                            ranked_records[:MAX_RECORDS_IN_ANSWER], start=1
+                        )
+                    ]
+                    sections.append(
+                        f"\n**Cinco maiores lançamentos em {value_column}**\n"
+                        + "\n".join(record_lines)
+                    )
+
             group_sections = []
             for group_index in group_indexes[:3]:
                 ordered, group_units, group_ignored = _group_totals(
