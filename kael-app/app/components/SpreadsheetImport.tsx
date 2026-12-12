@@ -468,22 +468,31 @@ async function readEditableSheets(
       ? importedSheet.intelligence.header_row - 1
       : findTableHeaderRow(matrix);
     const header = matrix[headerIndex] ?? [];
-    const columnCount = Math.max(1, header.length, ...matrix.map((row) => row.length));
+    const localColumnCount = Math.max(1, header.length, ...matrix.map((row) => row.length));
+    const canonicalColumns = importedSheet?.columns;
+    const columnCount = canonicalColumns?.length ?? localColumnCount;
 
     if (columnCount > 100) {
       throw new Error("A aba " + name + " ultrapassa o limite de 100 colunas.");
     }
+    if (canonicalColumns?.length && localColumnCount !== canonicalColumns.length) {
+      throw new Error(
+        "A estrutura local da aba " + name + " não corresponde ao perfil confirmado pelo backend."
+      );
+    }
     const usedNames = new Set<string>();
-    const columns = Array.from({ length: columnCount }, (_, index) => {
-      const baseName = String(header[index] ?? "").trim() || "Coluna " + String(index + 1);
-      let candidate = baseName;
-      let suffix = 1;
-      while (usedNames.has(candidate)) {
-        candidate = baseName + "." + String(suffix++);
-      }
-      usedNames.add(candidate);
-      return candidate;
-    });
+    const columns = canonicalColumns?.length
+      ? [...canonicalColumns]
+      : Array.from({ length: columnCount }, (_, index) => {
+          const baseName = String(header[index] ?? "").trim() || "Coluna " + String(index + 1);
+          let candidate = baseName;
+          let suffix = 1;
+          while (usedNames.has(candidate)) {
+            candidate = baseName + "." + String(suffix++);
+          }
+          usedNames.add(candidate);
+          return candidate;
+        });
 
     const rows = matrix
       .slice(headerIndex + 1)
@@ -496,6 +505,11 @@ async function readEditableSheets(
 
     if (rows.length > 5000) {
       throw new Error("A aba " + name + " ultrapassa o limite de 5.000 linhas de dados.");
+    }
+    if (importedSheet && rows.length !== importedSheet.row_count) {
+      throw new Error(
+        "A quantidade de linhas da aba " + name + " não corresponde à leitura confirmada pelo backend."
+      );
     }
 
     return { name, columns, rows };
