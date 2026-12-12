@@ -153,6 +153,7 @@ def _profile_sheet(
         cached_results = []
         formula_errors = []
         formats = []
+        column_uncalculated_formulas = 0
         if worksheet is not None:
             for row_number in range(
                 header_row + 1,
@@ -163,16 +164,25 @@ def _profile_sheet(
                 formats.append(cell.number_format or "")
                 if isinstance(raw, str) and raw.startswith("="):
                     formula_cell_count += 1
-                    formulas.append({"cell": cell.coordinate, "formula": raw[:240]})
-                    cached = (
-                        cached_worksheet.cell(row=row_number, column=index + 1).value
+                    cached_cell = (
+                        cached_worksheet.cell(row=row_number, column=index + 1)
                         if cached_worksheet is not None else None
                     )
+                    cached = cached_cell.value if cached_cell is not None else None
                     cached_results.append(cached)
+                    formulas.append({
+                        "cell": cell.coordinate,
+                        "formula": raw[:240],
+                        "cached_result": str(cached)[:120] if cached is not None else None,
+                    })
                     if cached is None:
                         uncalculated_formula_count += 1
+                        column_uncalculated_formulas += 1
                     if "#REF!" in raw.upper():
                         formula_errors.append(cell.coordinate)
+                    if cached_cell is not None and cached_cell.data_type == "e":
+                        formula_errors.append(cell.coordinate)
+                        formula_error_count += 1
                 if cell.data_type == "e":
                     formula_errors.append(cell.coordinate)
                     formula_error_count += 1
@@ -197,7 +207,7 @@ def _profile_sheet(
         formula_state = "sem fórmulas detectadas"
         if formulas_count:
             formula_state = "fórmulas presentes; resultado em cache disponível"
-            if uncalculated_formula_count:
+            if column_uncalculated_formulas:
                 formula_state = "há fórmulas sem resultado calculado em cache"
             if len(signatures) > 1:
                 formula_state = "padrões de fórmula diferentes; revisar consistência"
@@ -213,6 +223,7 @@ def _profile_sheet(
             "meaning": role,
             "meaning_note": meaning,
             "unit": unit,
+            "number_format": number_format[:120],
             "detected_types": dict(types),
             "non_empty_values": len(non_empty_values),
             "missing_values": missing,
@@ -222,6 +233,7 @@ def _profile_sheet(
             "formula_examples": formulas[:3],
             "formula_error_cells": sorted(set(formula_errors))[:10],
             "formula_state": formula_state,
+            "uncalculated_formula_count": column_uncalculated_formulas,
             "business_definition": definition_status,
             "date_min": min(dates).isoformat() if dates else None,
             "date_max": max(dates).isoformat() if dates else None,
