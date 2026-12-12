@@ -1318,3 +1318,374 @@
     transition: none;
   }
 }
+
+
+
+/* Chat inteligente da planilha */
+.siChatPanel {
+  display: grid;
+  min-width: 0;
+  gap: 15px;
+  padding: clamp(15px, 2.4vw, 22px);
+  border: 1px solid rgba(113, 201, 151, .22);
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 5% 0%, rgba(79, 214, 145, .085), transparent 48%),
+    linear-gradient(145deg, rgba(4, 23, 16, .92), rgba(4, 28, 20, .78));
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .16), inset 0 1px rgba(255, 255, 255, .045);
+}
+
+.siChatHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.siChatHeaderIcon {
+  display: grid;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid rgba(113, 201, 151, .28);
+  border-radius: 13px;
+  color: #a7efc4;
+  background: rgba(79, 190, 132, .12);
+}
+
+.siChatHeader > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.siChatHeader h3 {
+  margin: 5px 0 4px;
+  color: #effaf2;
+  font: 650 clamp(17px, 2.4vw, 21px)/1.25 "Manrope", sans-serif;
+  letter-spacing: -.025em;
+}
+
+.siChatHeader p {
+  max-width: 610px;
+  margin: 0;
+  color: #91aa9a;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.siChatOnline {
+  display: inline-flex;
+  flex: 0 0 auto;
+  min-height: 25px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid rgba(113, 201, 151, .2);
+  border-radius: 999px;
+  color: #a5d9b8;
+  background: rgba(79, 190, 132, .07);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .07em;
+}
+
+.siChatOnline i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #68dfa0;
+  box-shadow: 0 0 9px rgba(104, 223, 160, .8);
+}
+
+.siChatWelcome {
+  display: grid;
+  gap: 7px;
+  padding: 14px;
+  border: 1px solid rgba(132, 177, 150, .14);
+  border-radius: 13px;
+  background: rgba(1, 13, 8, .28);
+}
+
+.siChatWelcome > strong {
+  color: #dceee2;
+  font-size: 12px;
+}
+
+.siChatWelcome > p {
+  margin: 0;
+  color: #829b8c;
+  font-size: 9px;
+}
+
+.siChatSuggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 3px;
+}
+
+.siChatSuggestions button {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid rgba(132, 177, 150, .19);
+  border-radius: 9px;
+  color: #bdd5c5;
+  background: rgba(79, 190, 132, .055);
+  font: inherit;
+  font-size: 9px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, color .16s ease;
+}
+
+.siChatSuggestions button:hover {
+  border-color: rgba(104, 222, 159, .42);
+  color: #edfff3;
+  background: rgba(79, 190, 132, .12);
+}
+
+.siChatSuggestions button > span {
+  color: #73c99b;
+  font-size: 8px;
+  font-weight: 850;
+}
+
+.siChatMessages {
+  display: grid;
+  max-height: 390px;
+  gap: 12px;
+  overflow-y: auto;
+  padding: 3px 2px 8px;
+  overscroll-behavior: contain;
+}
+
+.siChatMessage {
+  display: flex;
+  max-width: min(94%, 720px);
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.siChatMessage.is-user {
+  justify-self: end;
+  flex-direction: row-reverse;
+}
+
+.siChatAvatar {
+  display: grid;
+  flex: 0 0 29px;
+  width: 29px;
+  height: 29px;
+  place-items: center;
+  border: 1px solid rgba(113, 201, 151, .22);
+  border-radius: 10px;
+  color: #9fddb6;
+  background: rgba(79, 190, 132, .10);
+}
+
+.siChatMessage.is-user .siChatAvatar {
+  border-color: rgba(132, 177, 150, .18);
+  color: #b5c7ba;
+  background: rgba(101, 139, 117, .10);
+}
+
+.siChatBubble {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(113, 201, 151, .18);
+  border-radius: 4px 12px 12px 12px;
+  background: rgba(79, 190, 132, .075);
+}
+
+.siChatMessage.is-user .siChatBubble {
+  border-color: rgba(132, 177, 150, .2);
+  border-radius: 12px 4px 12px 12px;
+  background: rgba(101, 139, 117, .10);
+}
+
+.siChatBubble small {
+  display: block;
+  margin-bottom: 5px;
+  color: #8bb99b;
+  font-size: 8px;
+  font-weight: 850;
+  letter-spacing: .08em;
+}
+
+.siChatMessage.is-user .siChatBubble small {
+  color: #8fa999;
+  text-align: right;
+}
+
+.siChatBubble p {
+  margin: 0;
+  color: #dcebe1;
+  font-size: 10px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.siChatThinking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 4px 37px;
+  color: #8eb39d;
+  font-size: 9px;
+}
+
+.siChatThinkingDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #70dca0;
+  box-shadow: 0 0 10px rgba(112, 220, 160, .6);
+  animation: siChatPulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes siChatPulse {
+  from { opacity: .4; transform: scale(.8); }
+  to { opacity: 1; transform: scale(1.15); }
+}
+
+.siChatError {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid rgba(228, 124, 111, .25);
+  border-radius: 9px;
+  color: #e6a097;
+  background: rgba(228, 124, 111, .07);
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+.siChatComposer {
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+  padding: 8px;
+  border: 1px solid rgba(113, 201, 151, .24);
+  border-radius: 13px;
+  background: rgba(1, 13, 8, .58);
+  box-shadow: inset 0 1px rgba(255, 255, 255, .025);
+}
+
+.siChatComposer textarea {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  min-height: 43px;
+  max-height: 130px;
+  resize: vertical;
+  padding: 9px 8px;
+  border: 0;
+  outline: 0;
+  color: #e8f5eb;
+  background: transparent;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.siChatComposer textarea::placeholder {
+  color: #718879;
+}
+
+.siChatComposer button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  min-height: 37px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 1px solid rgba(86, 211, 148, .42);
+  border-radius: 9px;
+  color: #062217;
+  background: linear-gradient(135deg, #9ce8bd, #51cc91);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: opacity .16s ease, filter .16s ease;
+}
+
+.siChatComposer button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.siChatComposer button:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
+
+.siChatPrivacyNote {
+  margin: -5px 0 0;
+  color: #789183;
+  font-size: 8px;
+  line-height: 1.55;
+}
+
+@media (max-width: 640px) {
+  .siChatPanel {
+    padding: 13px;
+    gap: 12px;
+  }
+
+  .siChatHeader {
+    gap: 9px;
+  }
+
+  .siChatHeaderIcon {
+    flex-basis: 35px;
+    width: 35px;
+    height: 35px;
+  }
+
+  .siChatOnline {
+    font-size: 7px;
+    padding: 0 6px;
+  }
+
+  .siChatSuggestions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .siChatSuggestions button {
+    width: 100%;
+  }
+
+  .siChatMessage {
+    max-width: 100%;
+  }
+
+  .siChatComposer {
+    align-items: stretch;
+  }
+
+  .siChatComposer button {
+    min-width: 40px;
+    width: 42px;
+    padding: 0;
+  }
+
+  .siChatComposer button span {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .siChatSuggestions button,
+  .siChatComposer button {
+    transition: none;
+  }
+
+  .siChatThinkingDot {
+    animation: none;
+  }
+}
