@@ -54,7 +54,9 @@ export async function GET(request: Request, context: RouteContext) {
     );
   }
 
-  const organizationId = new URL(request.url).searchParams.get("organization_id");
+  const requestUrl = new URL(request.url);
+  const organizationId = requestUrl.searchParams.get("organization_id");
+  const includePreview = requestUrl.searchParams.get("include_preview") === "true";
   if (
     organizationId &&
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(organizationId)
@@ -106,6 +108,9 @@ export async function GET(request: Request, context: RouteContext) {
   );
   if (organizationId) {
     endpoint.searchParams.set("organization_id", organizationId);
+  }
+  if (includePreview) {
+    endpoint.searchParams.set("include_preview", "true");
   }
 
   try {
