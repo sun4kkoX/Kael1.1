@@ -1959,7 +1959,6 @@ export default function KaelWorkspace() {
                   />
                 )}
                 <span className="kw-nav-icon"><Icon size={19} strokeWidth={1.8} /></span>
-                <span className="kw-nav-label">{label}</span>
                 {id === "notifications" && reminders.length > 0 && <i className="kw-nav-count">{reminders.length}</i>}
               </button>
             ))}
