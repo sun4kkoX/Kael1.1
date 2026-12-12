@@ -2029,12 +2029,19 @@ def chat_with_spreadsheet(
     if excluded_rows and result.get("status") == "answered":
         row_numbers = ", ".join(
             str(item.get("sheet_row_number"))
-            for item in excluded_rows if item.get("sheet_row_number") is not None
+            for item in excluded_rows[:20]
+            if item.get("sheet_row_number") is not None
         )
+        row_reference = f" (por exemplo, linhas {row_numbers} do Excel" if row_numbers else ""
+        remaining = max(0, len(excluded_rows) - 20)
+        if row_reference and remaining:
+            row_reference += f" e mais {remaining}"
+        if row_reference:
+            row_reference += ")."
         result["answer"] += (
             f"\\n\\n**Linhas fora da agregação:** {len(excluded_rows)} linha(s) "
             "identificada(s) como total/subtotal ou observação"
-            + (f" (linhas {row_numbers} do Excel)." if row_numbers else ".")
+            + row_reference
             + " Foram preservadas no arquivo original."
         )
     warnings = result["audit"]["warnings"]
