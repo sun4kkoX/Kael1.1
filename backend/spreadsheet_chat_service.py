@@ -23,6 +23,7 @@ MAX_CHAT_ROWS = 5000
 MAX_CHAT_COLUMNS = 100
 MAX_GROUPS_IN_ANSWER = 10
 MAX_RECORDS_IN_ANSWER = 5
+MAX_LITERAL_RECORDS_IN_ANSWER = 100
 MONTH_LABELS = (
     "janeiro", "fevereiro", "março", "abril", "maio", "junho",
     "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
@@ -31,7 +32,7 @@ MONTH_LABELS = (
 OPERATIONS = [
     "sum", "average", "count", "minimum", "maximum",
     "sum_by_month", "group_sum", "top_groups", "bottom_groups",
-    "top_records", "bottom_records", "summary", "spending_overview", "trend",
+    "top_records", "bottom_records", "summary", "spending_overview", "trend", "show_records",
 ]
 
 CHAT_INTENT_SCHEMA = {
@@ -70,6 +71,7 @@ REGRAS:
 5. "Qual foi o maior/menor valor?" = maximum/minimum. A KAEL também mostrará
    os dados da linha correspondente.
 6. "Quais foram os maiores/menores gastos?" = top_records/bottom_records.
+6A. Pedidos para reproduzir, listar, mostrar, copiar ou transcrever registros/linhas completos = show_records; preserve a ordem e inclua todas as linhas, inclusive observações, duplicatas e totalizações.
 7. "O que a planilha mostra?", "resuma" ou "faça uma análise geral" = summary.
 8. "Qual eu gastei mais?" ou "onde está concentrada a despesa?" = spending_overview,
    que compara o total e os principais grupos encontrados na planilha.
@@ -124,7 +126,7 @@ class SpreadsheetChatIntent(BaseModel):
     operation: Literal[
         "sum", "average", "count", "minimum", "maximum",
         "sum_by_month", "group_sum", "top_groups", "bottom_groups",
-        "top_records", "bottom_records", "summary", "spending_overview", "trend",
+        "top_records", "bottom_records", "summary", "spending_overview", "trend", "show_records",
     ]
     value_column: str = Field(default="", max_length=120)
     date_column: str = Field(default="", max_length=120)
@@ -252,6 +254,17 @@ def _is_all_data_request(question: str) -> bool:
     return any(re.search(pattern, text) for pattern in patterns)
 
 
+def _is_record_listing_request(question: str) -> bool:
+    text = _normalized_text(question)
+    mentions_rows = re.search(r"\\b(registros?|linhas?)\\b", text) is not None
+    asks_to_list = _contains_any(text, (
+        "reproduza", "reproduzir", "liste", "listar", "apresente",
+        "mostre", "mostrar", "exiba", "exibir", "copie", "copiar",
+        "transcreva", "transcrever", "conteudo completo",
+    ))
+    return mentions_rows and asks_to_list
+
+
 def _refine_intent_from_question(
     question: str,
     intent: SpreadsheetChatIntent,
@@ -260,6 +273,15 @@ def _refine_intent_from_question(
 ) -> SpreadsheetChatIntent:
     """Give common, unambiguous questions deterministic intent defaults."""
     text = _normalized_text(question)
+    if _is_record_listing_request(question):
+        return intent.model_copy(update={
+            "status": "ready",
+            "operation": "show_records",
+            "value_column": "",
+            "date_column": "",
+            "group_column": "",
+            "clarification": "",
+        })
     history_requested_format = any(
         "datas ambiguas" in _normalized_text(item)
         or "data ambigua" in _normalized_text(item)
@@ -1751,6 +1773,42 @@ def _execute_trend_analysis(
     }
 
 
+def _format_literal_table_cell(value: Any) -> str:
+    if value is None:
+        return ""
+    return str(value).replace("|", "\\\\|").replace("\\r\\n", "<br>").replace("\\r", "<br>").replace("\\n", "<br>")
+
+
+def _show_literal_records(
+    sheet_name: str,
+    columns: Sequence[str],
+    rows: Sequence[Sequence[Any]],
+) -> dict:
+    visible_rows = rows[:MAX_LITERAL_RECORDS_IN_ANSWER]
+    header = "| " + " | ".join(_format_literal_table_cell(value) for value in columns) + " |"
+    separator = "| " + " | ".join("---" for _ in columns) + " |"
+    body = [
+        "| " + " | ".join(_format_literal_table_cell(value) for value in row) + " |"
+        for row in visible_rows
+    ]
+    answer = (
+        f"**Conteúdo literal da aba {sheet_name}**\\n\\n"
+        f"**Registros apresentados:** {len(visible_rows)} de {len(rows)}.\\n\\n"
+        + "\\n".join([header, separator, *body])
+    )
+    if len(rows) > len(visible_rows):
+        answer += (
+            f"\\n\\nA exibição foi limitada a {len(visible_rows)} registros por resposta; "
+            "nenhum registro foi alterado na planilha."
+        )
+    return {
+        "status": "answered",
+        "operation": "show_records",
+        "answer": answer,
+        "used_rows": len(visible_rows),
+    }
+
+
 def execute_spreadsheet_chat_intent(
     intent: SpreadsheetChatIntent,
     sheet_name: str,
@@ -1759,7 +1817,10 @@ def execute_spreadsheet_chat_intent(
     question: str = "",
     metadata: dict | None = None,
 ) -> dict:
-    """Run calculations locally against the entire supplied worksheet."""
+    """Run deterministic spreadsheet operations against the supplied worksheet."""
+    if intent.operation == "show_records":
+        return _show_literal_records(sheet_name, columns, rows)
+
     metric_question = _metric_definition_question(question, columns)
     if metric_question:
         return {"status": "needs_clarification", "answer": metric_question}
@@ -2086,7 +2147,11 @@ def chat_with_spreadsheet(
     intent = parse_spreadsheet_chat_intent(
         question, sheet_name, columns, question_history, metadata
     )
-    analysis_rows, excluded_rows = _filter_non_data_rows(rows, metadata, question)
+    if intent.operation == "show_records":
+        # Literal record display must include source notes and total rows as-is.
+        analysis_rows, excluded_rows = list(rows), []
+    else:
+        analysis_rows, excluded_rows = _filter_non_data_rows(rows, metadata, question)
     result = execute_spreadsheet_chat_intent(
         intent, sheet_name, columns, analysis_rows, question, metadata
     )
@@ -2126,11 +2191,11 @@ def chat_with_spreadsheet(
             + " Foram preservadas no arquivo original."
         )
     warnings = result["audit"]["warnings"]
-    if warnings and result.get("status") == "answered":
+    if warnings and result.get("status") == "answered" and intent.operation != "show_records":
         result["answer"] += "\n\n**Conferência da planilha**\n" + "\n".join(
             f"- {warning}" for warning in warnings
         )
-    if result["audit"]["duplicates_kept"] and result.get("status") == "answered":
+    if result["audit"]["duplicates_kept"] and result.get("status") == "answered" and intent.operation != "show_records":
         result["answer"] += (
             f"\n\nForam mantidas {result['audit']['duplicates_kept']} linha(s) "
             "exatamente duplicada(s); a KAEL não as removeu automaticamente."
