@@ -44,7 +44,15 @@ type SpreadsheetColumnProfile = {
   missing_values?: number;
   distinct_values?: number;
   formula_count?: number;
+  formula_data_count?: number;
+  formula_summary_count?: number;
   manual_value_count_estimate?: number;
+  formula_examples?: Array<{
+    cell: string;
+    formula: string;
+    cached_result?: string | null;
+    row_kind?: "data" | "summary" | "observation";
+  }>;
   formula_state?: string;
   formula_error_cells?: string[];
   number_format?: string;
@@ -1618,6 +1626,10 @@ export default function SpreadsheetImport({
                 detected_types: column.detected_types,
                 missing_values: hasDraftChanges ? undefined : column.missing_values,
                 formula_count: hasDraftChanges ? undefined : column.formula_count,
+                formula_data_count: hasDraftChanges ? undefined : column.formula_data_count,
+                formula_summary_count: hasDraftChanges ? undefined : column.formula_summary_count,
+                manual_value_count_estimate: hasDraftChanges ? undefined : column.manual_value_count_estimate,
+                formula_examples: hasDraftChanges ? undefined : column.formula_examples?.slice(0, 3),
                 formula_state: hasDraftChanges ? undefined : column.formula_state,
                 formula_error_cells: hasDraftChanges ? undefined : column.formula_error_cells?.slice(0, 5),
                 number_format: column.number_format,
