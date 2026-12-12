@@ -1704,7 +1704,21 @@ export default function SpreadsheetImport({
   }
 
 
-  const preview = importResult?.sheets[activeSheet];
+  const currentEditableSheet = editableSheets[activeSheet];
+  const preview: ImportedSheet | undefined =
+    importResult?.sheets[activeSheet] ??
+    (currentEditableSheet
+      ? {
+          name: currentEditableSheet.name,
+          columns: [...currentEditableSheet.columns],
+          row_count: currentEditableSheet.rows.length,
+          column_count: currentEditableSheet.columns.length,
+          preview: currentEditableSheet.rows.slice(0, 100),
+        }
+      : undefined);
+  const sheetTabs = editableSheets.length > 0
+    ? editableSheets
+    : importResult?.sheets ?? [];
   const focusPreview =
     searchFocus &&
     preview?.name === searchFocus.sheetName &&
@@ -1713,7 +1727,6 @@ export default function SpreadsheetImport({
       : null;
   const searchPreviewReady =
     Boolean(searchFocus && focusedSearchPreview?.sheetName === searchFocus.sheetName);
-  const currentEditableSheet = editableSheets[activeSheet];
   const currentRows = currentEditableSheet?.rows ?? preview?.preview ?? [];
   const previewPageSize = 25;
   const currentRowCount = currentEditableSheet?.rows.length ?? preview?.row_count ?? 0;
@@ -1968,7 +1981,18 @@ export default function SpreadsheetImport({
         {error ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
         <span>{error || notice}</span>
       </div>
-    
+
+      {importResult && editableSheets.length !== importResult.sheets.length && (
+        <div className="siNotice siNoticeError" role="status">
+          <AlertTriangle size={16} />
+          <span>
+            A leitura do arquivo encontrou {editableSheets.length} aba(s), mas a importação confirmou
+            {` ${importResult.sheets.length} `}no backend. As abas do arquivo original continuam disponíveis
+            na prévia; a análise automatizada pode não estar disponível para todas.
+          </span>
+        </div>
+      )}
+
       {importResult && preview && (
         <article className="siPanel">
           <span className="siEyebrow">PRÉVIA DO ARQUIVO</span>
@@ -1977,9 +2001,9 @@ export default function SpreadsheetImport({
             {currentRowCount} registros · {currentColumnCount} colunas
           </p>
 
-          {importResult.sheets.length > 1 && (
+          {sheetTabs.length > 1 && (
             <div className="siSheetTabs">
-              {importResult.sheets.map((sheet, index) => (
+              {sheetTabs.map((sheet, index) => (
                 <button
                   type="button"
                   key={`${sheet.name}-${index}`}
