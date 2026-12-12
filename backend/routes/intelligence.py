@@ -16,6 +16,7 @@ from business_intelligence_service import (
     generate_excel_formula,
 )
 from spreadsheet_service import MAX_FILE_SIZE, read_spreadsheet, read_spreadsheet_for_analysis
+from spreadsheet_chat_service import chat_with_spreadsheet
 
 
 router = APIRouter(
@@ -36,6 +37,34 @@ class TableRequest(StrictRequest):
     def validate_rows(self):
         if any(len(row) != len(self.columns) for row in self.rows):
             raise ValueError("Todas as linhas precisam ter a mesma quantidade de colunas.")
+        return self
+
+
+class SpreadsheetChatRequest(StrictRequest):
+    question: str = Field(min_length=1, max_length=2000)
+    sheet_name: str = Field(min_length=1, max_length=120)
+    columns: list[str] = Field(min_length=1, max_length=100)
+    rows: list[list[Any]] = Field(max_length=5000)
+    question_history: list[str] = Field(default_factory=list, max_length=6)
+
+    @model_validator(mode="after")
+    def validate_chat_table(self):
+        self.question = self.question.strip()
+        if not self.question:
+            raise ValueError("Digite uma pergunta para a KAEL.")
+        if any(not isinstance(column, str) or not column.strip() for column in self.columns):
+            raise ValueError("Os nomes das colunas precisam ser textos não vazios.")
+        if len(set(self.columns)) != len(self.columns):
+            raise ValueError("A planilha contém cabeçalhos duplicados.")
+        if any(len(row) != len(self.columns) for row in self.rows):
+            raise ValueError("Todas as linhas precisam corresponder às colunas da aba.")
+        if any(
+            isinstance(value, str) and len(value) > 10000
+            for row in self.rows for value in row
+        ):
+            raise ValueError("Uma célula ultrapassa o limite de tamanho permitido.")
+        if any(not isinstance(item, str) or len(item) > 2000 for item in self.question_history):
+            raise ValueError("O histórico da conversa contém uma pergunta inválida.")
         return self
 
 
@@ -122,6 +151,38 @@ def _run_calculation(function, *args, **kwargs):
         return function(*args, **kwargs)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@router.post(
+    "/chat",
+    summary="Chat inteligente com planilha",
+    description=(
+        "Interpreta perguntas em linguagem natural com Gemini e calcula os resultados "
+        "deterministicamente sobre os dados da aba. As linhas da planilha não são "
+        "enviadas ao modelo."
+    ),
+)
+def spreadsheet_chat(
+    payload: SpreadsheetChatRequest,
+    current_user: dict = Depends(require_authenticated_user),
+):
+    try:
+        return chat_with_spreadsheet(
+            payload.question,
+            payload.sheet_name,
+            payload.columns,
+            payload.rows,
+            payload.question_history,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except Exception as error:
+        raise HTTPException(
+            status_code=502,
+            detail="Não foi possível interpretar sua pergunta com o Gemini. Tente novamente.",
+        ) from error
 
 
 @router.post("/time", summary="Inteligência de tempo", description="Agrega valores por mês e calcula MoM, YoY e YTD sem preencher períodos ausentes.")
