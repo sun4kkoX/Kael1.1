@@ -1268,7 +1268,7 @@ def _infer_date_format(
     for row in rows:
         if date_index >= len(row) or not isinstance(row[date_index], str):
             continue
-        match = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", row[date_index].strip())
+        match = re.fullmatch(r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})", row[date_index].strip())
         if not match:
             continue
         first, second = int(match.group(1)), int(match.group(2))
