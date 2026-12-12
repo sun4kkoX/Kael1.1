@@ -136,6 +136,9 @@ def _profile_sheet(
     rows: Sequence[Sequence[Any]],
     worksheet=None,
     cached_worksheet=None,
+    header_row: int = 1,
+    blank_rows_before_cleanup: int = 0,
+    preamble_rows: int = 0,
 ) -> dict:
     column_profiles = []
     date_values = []
@@ -151,7 +154,10 @@ def _profile_sheet(
         formula_errors = []
         formats = []
         if worksheet is not None:
-            for row_number in range(2, min(worksheet.max_row, len(rows) + 1) + 1):
+            for row_number in range(
+                header_row + 1,
+                min(worksheet.max_row, header_row + len(rows)) + 1,
+            ):
                 cell = worksheet.cell(row=row_number, column=index + 1)
                 raw = cell.value
                 formats.append(cell.number_format or "")
@@ -222,7 +228,7 @@ def _profile_sheet(
         })
 
     non_empty_rows = [row for row in rows if any(not _is_empty(value) for value in row)]
-    blank_rows = len(rows) - len(non_empty_rows)
+    blank_rows = len(rows) - len(non_empty_rows) + blank_rows_before_cleanup
     signatures = Counter(
         json.dumps(list(row), ensure_ascii=False, sort_keys=True, default=str)
         for row in non_empty_rows
@@ -282,8 +288,9 @@ def _profile_sheet(
 
     return {
         "sheet_name": sheet_name,
-        "header_row": 1,
-        "data_start_row": 2,
+        "header_row": header_row,
+        "data_start_row": header_row + 1,
+        "preamble_rows": preamble_rows,
         "row_count": len(rows),
         "column_count": len(columns),
         "blank_rows": blank_rows,
@@ -341,7 +348,14 @@ def build_spreadsheet_profiles(
             worksheet = formula_book[name] if formula_book and name in formula_book.sheetnames else None
             cached = cached_book[name] if cached_book and name in cached_book.sheetnames else None
             profiles[name] = _profile_sheet(
-                name, sheet["columns"], sheet["rows"], worksheet, cached
+                name,
+                sheet["columns"],
+                sheet["rows"],
+                worksheet,
+                cached,
+                int(sheet.get("header_row", 1)),
+                int(sheet.get("blank_rows", 0)),
+                int(sheet.get("preamble_rows", 0)),
             )
     finally:
         if formula_book is not None:
