@@ -309,7 +309,9 @@ def _numeric_candidates(
 ) -> list[int]:
     candidates = []
     for index, name in enumerate(columns):
-        if is_identifier_column(name):
+        if is_identifier_column(name) or _contains_any(
+            _normalized_text(name), ("data", "date", "hora", "telefone")
+        ):
             continue
         parsed = [
             parse_number(row[index])
@@ -328,9 +330,9 @@ def _value_header_score(name: str, question: str = "") -> int:
     score = 0
 
     if _contains_any(query, ("gastei", "gasto", "despesa", "custo", "paguei", "pagamento")):
-        terms = VALUE_HEADER_TERMS["expense"]
+        terms = {**VALUE_HEADER_TERMS["generic"], **VALUE_HEADER_TERMS["expense"]}
     elif _contains_any(query, ("recebi", "receita", "faturamento", "vendi", "venda", "lucro")):
-        terms = VALUE_HEADER_TERMS["revenue"]
+        terms = {**VALUE_HEADER_TERMS["generic"], **VALUE_HEADER_TERMS["revenue"]}
     else:
         terms = VALUE_HEADER_TERMS["generic"]
 
@@ -704,7 +706,7 @@ def execute_spreadsheet_chat_intent(
         answer, used_rows = _format_group_answer(
             rows, columns, value_index, group_index, sheet_name, direction
         )
-        if answer is None or answer.startswith("A coluna"):
+        if answer is None or answer.startswith("A coluna") or used_rows == 0:
             return {"status": "needs_clarification", "answer": answer or "Não foi possível montar o ranking."}
         return {
             "status": "answered",
