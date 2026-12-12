@@ -442,7 +442,7 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
             ["Data", "Valor"],
             [
                 ["03/04/2026", 100],
-                ["15/04/2026", 200],
+                ["04/03/2026", 200],
             ],
             "calcule março e abril",
         )
