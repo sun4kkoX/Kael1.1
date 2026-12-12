@@ -2242,6 +2242,187 @@ export default function SpreadsheetImport({
         </article>
       )}
 
+      {currentEditableSheet && importResult && (
+        <section className="siPeriodPanel" aria-label="Cálculo por mês">
+          <header className="siPeriodHeader">
+            <div>
+              <span className="siEyebrow">ANÁLISE POR PERÍODO</span>
+              <h3>Quanto foi o total em cada mês?</h3>
+              <p>Escolha a coluna de datas e a coluna de valores. A KAEL soma somente os registros encontrados.</p>
+            </div>
+            <span className="siPeriodChip"><BarChart3 size={13} /> CÁLCULO DA PLANILHA</span>
+          </header>
+
+          <div className="siPeriodFields">
+            <label className="siPeriodField">
+              <span>Coluna de data</span>
+              <select value={periodDateColumn} onChange={(event) => setPeriodDateColumn(event.target.value)}>
+                <option value="">Selecione a coluna de datas</option>
+                {currentEditableSheet.columns.map((column, index) => (
+                  <option key={index} value={column}>{column}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="siPeriodField">
+              <span>Coluna de valores</span>
+              <select value={periodValueColumn} onChange={(event) => setPeriodValueColumn(event.target.value)}>
+                <option value="">Selecione a coluna de valores</option>
+                {currentEditableSheet.columns.map((column, index) => (
+                  <option key={index} value={column}>{column}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="siPeriodField">
+              <span>Ano</span>
+              <select
+                value={periodYear}
+                onChange={(event) => setPeriodYear(event.target.value)}
+                disabled={!periodDateColumn || availablePeriodYears.length === 0}
+              >
+                <option value="">Selecione o ano</option>
+                {availablePeriodYears.map((year) => (
+                  <option key={year} value={String(year)}>{year}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="siPeriodMonthSection">
+            <div className="siPeriodMonthHeading">
+              <strong>Meses para comparar</strong>
+              <small>Você pode marcar um ou vários meses.</small>
+            </div>
+            <div className="siPeriodMonths">
+              {periodMonthOptions.map((month) => {
+                const selected = selectedPeriodMonths.includes(month.value);
+                return (
+                  <label className={"siPeriodMonth" + (selected ? " is-selected" : "")} key={month.value}>
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      onChange={(event) => {
+                        setSelectedPeriodMonths((current) =>
+                          event.target.checked
+                            ? Array.from(new Set([...current, month.value]))
+                            : current.filter((value) => value !== month.value)
+                        );
+                      }}
+                    />
+                    <span>{month.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          {!periodDateColumn && (
+            <p className="siPeriodHint">Selecione qual coluna contém as datas dos lançamentos.</p>
+          )}
+          {periodDateColumn && availablePeriodYears.length === 0 && (
+            <p className="siPeriodHint">Não reconheci datas nessa coluna. Use datas como 15/01/2026 ou 2026-01-15.</p>
+          )}
+          {!periodValueColumn && (
+            <p className="siPeriodHint">Selecione a coluna que contém os valores que deseja somar, como despesas ou custos.</p>
+          )}
+          {periodDateColumn && availablePeriodYears.length > 1 && !periodYear && (
+            <p className="siPeriodHint">A coluna contém mais de um ano. Escolha o ano para não misturar períodos diferentes.</p>
+          )}
+          {selectedPeriodMonths.length === 0 && (
+            <p className="siPeriodHint">Marque pelo menos um mês para calcular.</p>
+          )}
+
+          {periodCalculation && (
+            <div className="siPeriodResults">
+              <div className="siPeriodSummary">
+                <div className="siPeriodTotal">
+                  <span>TOTAL DOS MESES SELECIONADOS</span>
+                  <strong>
+                    {periodCalculation.mixedUnits
+                      ? "Unidades misturadas"
+                      : periodCalculation.values > 0
+                        ? formatPeriodAmount(periodCalculation.total, periodCalculation.unit)
+                        : "—"}
+                  </strong>
+                  <small>{periodYear} · {selectedPeriodMonths.length} mês(es) selecionado(s)</small>
+                </div>
+                <div className="siPeriodStat">
+                  <span>Registros encontrados</span>
+                  <strong>{numberFormat.format(periodCalculation.records)}</strong>
+                </div>
+                <div className="siPeriodStat">
+                  <span>Valores somados</span>
+                  <strong>{numberFormat.format(periodCalculation.values)}</strong>
+                </div>
+              </div>
+
+              <div className="siPeriodTableWrap">
+                <table className="siPeriodTable">
+                  <thead>
+                    <tr>
+                      <th>Mês</th>
+                      <th>Total calculado</th>
+                      <th>Registros</th>
+                      <th>Sem valor numérico</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {periodCalculation.months.map((item) => (
+                      <tr key={item.month}>
+                        <td>{periodMonthOptions.find((month) => Number(month.value) === item.month)?.label}</td>
+                        <td className="siPeriodAmount">
+                          {item.records === 0
+                            ? "Sem registros"
+                            : item.mixedUnits
+                              ? "Unidades misturadas"
+                              : item.validAmounts > 0
+                                ? formatPeriodAmount(item.total, item.unit)
+                                : "Sem valores numéricos"}
+                        </td>
+                        <td>{numberFormat.format(item.records)}</td>
+                        <td>{numberFormat.format(item.missingAmounts)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <th>Total</th>
+                      <th>
+                        {periodCalculation.mixedUnits
+                          ? "Unidades misturadas"
+                          : periodCalculation.values > 0
+                            ? formatPeriodAmount(periodCalculation.total, periodCalculation.unit)
+                            : "—"}
+                      </th>
+                      <th>{numberFormat.format(periodCalculation.records)}</th>
+                      <th>{numberFormat.format(periodCalculation.missingAmounts)}</th>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              {periodCalculation.mixedUnits && (
+                <p className="siPeriodWarning">A coluna contém unidades ou moedas diferentes. A KAEL não soma valores incompatíveis automaticamente.</p>
+              )}
+              {periodCalculation.records === 0 && (
+                <p className="siPeriodHint">Nenhum registro foi encontrado para o ano e os meses selecionados.</p>
+              )}
+              {periodCalculation.invalidDateRows > 0 && (
+                <p className="siPeriodFootnote">
+                  {numberFormat.format(periodCalculation.invalidDateRows)} linha(s) sem data reconhecida foram deixadas fora do cálculo.
+                </p>
+              )}
+              {periodCalculation.missingAmounts > 0 && (
+                <p className="siPeriodFootnote">
+                  {numberFormat.format(periodCalculation.missingAmounts)} registro(s) do período não tinham valor numérico e não entraram na soma.
+                </p>
+              )}
+            </div>
+          )}
+          <p className="siPeriodDisclaimer">O cálculo considera os dados desta aba e a coluna de valores escolhida. Nenhuma despesa ou categoria é presumida pela KAEL.</p>
+        </section>
+      )}
 
       </div>
 
