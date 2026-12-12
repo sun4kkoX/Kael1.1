@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
 const BACKEND_PATHS: Record<string, string> = {
+  chat: "/api/intelligence/chat",
   time: "/api/intelligence/time",
   pareto: "/api/intelligence/pareto",
   ranking: "/api/intelligence/ranking",
