@@ -347,7 +347,7 @@ export default function SpreadsheetImport({
   const [archivedDocuments, setArchivedDocuments] = useState<ArchivedDocument[]>([]);
   const [archiveOrganizationId, setArchiveOrganizationId] = useState("");
   const autoRestoreAttemptedForOrganization = useRef("");
-  const [libraryBusy, setLibraryBusy] = useState(false);
+  const [libraryBusy, setLibraryBusy] = useState(true);
   const [libraryError, setLibraryError] = useState("");
   const [selectedArchivedDocument, setSelectedArchivedDocument] =
     useState<ArchivedDocument | null>(null);
