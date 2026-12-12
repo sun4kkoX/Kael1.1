@@ -46,9 +46,18 @@ type SpreadsheetColumnProfile = {
   formula_count?: number;
   manual_value_count_estimate?: number;
   formula_state?: string;
+  formula_error_cells?: string[];
+  number_format?: string;
   business_definition?: string;
   date_min?: string | null;
   date_max?: string | null;
+  ambiguous_date_count?: number;
+};
+
+type SpreadsheetNonDataRow = {
+  data_row_index: number;
+  sheet_row_number?: number;
+  kind?: "summary" | "observation";
 };
 
 type SpreadsheetIntelligenceProfile = {
@@ -60,6 +69,10 @@ type SpreadsheetIntelligenceProfile = {
   blank_rows?: number;
   exact_duplicate_rows?: number;
   possible_summary_rows?: number;
+  summary_row_indexes?: number[];
+  observation_row_indexes?: number[];
+  non_data_rows?: SpreadsheetNonDataRow[];
+  ambiguous_date_count?: number;
   merged_ranges?: string[];
   auto_filter_range?: string | null;
   hidden_rows?: number;
@@ -1634,7 +1647,41 @@ export default function SpreadsheetImport({
           columns: sheet.columns,
           rows: sheet.rows,
           question_history: questionHistory,
-          metadata: importResult.sheets[activeSheet]?.intelligence ?? {},
+          metadata: (() => {
+            const profile = importResult.sheets[activeSheet]?.intelligence;
+            if (!profile) return {};
+            return {
+              header_row: profile.header_row,
+              date_period_start: profile.date_period_start,
+              date_period_end: profile.date_period_end,
+              columns: (profile.columns ?? []).map((column) => ({
+                name: column.name,
+                meaning: column.meaning,
+                unit: column.unit,
+                detected_types: column.detected_types,
+                missing_values: column.missing_values,
+                formula_count: column.formula_count,
+                formula_state: column.formula_state,
+                formula_error_cells: column.formula_error_cells?.slice(0, 5),
+                number_format: column.number_format,
+                business_definition: column.business_definition,
+                date_min: column.date_min,
+                date_max: column.date_max,
+                ambiguous_date_count: column.ambiguous_date_count,
+              })),
+              warnings: (profile.warnings ?? []).slice(0, 12),
+              blank_rows: profile.blank_rows,
+              exact_duplicate_rows: profile.exact_duplicate_rows,
+              possible_summary_rows: profile.possible_summary_rows,
+              summary_row_indexes: profile.summary_row_indexes,
+              observation_row_indexes: profile.observation_row_indexes,
+              non_data_rows: (profile.non_data_rows ?? []).slice(0, 100),
+              ambiguous_date_count: profile.ambiguous_date_count,
+              formula_count: profile.formula_count,
+              formula_error_count: profile.formula_error_count,
+              uncalculated_formula_count: profile.uncalculated_formula_count,
+            };
+          })(),
         }),
       });
       const result = await readApiResponse<{
