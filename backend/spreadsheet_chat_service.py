@@ -551,7 +551,7 @@ def _is_ambiguous_date_text(value: Any) -> bool:
     return 1 <= first <= 12 and 1 <= second <= 12 and first != second
 
 
-def _parse_date(value: Any) -> date | None:
+def _parse_date(value: Any, date_format: str = "") -> date | None:
     if isinstance(value, datetime):
         return value.date()
     if isinstance(value, date):
@@ -566,10 +566,23 @@ def _parse_date(value: Any) -> date | None:
             return date(1899, 12, 30) + timedelta(days=int(serial))
         except (InvalidOperation, OverflowError, ValueError):
             return None
-    if not isinstance(value, str) or not value.strip() or _is_ambiguous_date_text(value):
+    if not isinstance(value, str) or not value.strip():
         return None
 
     raw = value.strip()
+    if _is_ambiguous_date_text(raw):
+        if date_format == "DMY":
+            return datetime.strptime(raw, "%d/%m/%Y").date()
+        if date_format == "MDY":
+            return datetime.strptime(raw, "%m/%d/%Y").date()
+        return None
+    slash_match = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", raw)
+    if slash_match:
+        first, second = int(slash_match.group(1)), int(slash_match.group(2))
+        if second > 12:
+            return datetime.strptime(raw, "%m/%d/%Y").date()
+        if first > 12:
+            return datetime.strptime(raw, "%d/%m/%Y").date()
     for pattern in ("%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y"):
         try:
             return datetime.strptime(raw[:10], pattern).date()
@@ -1238,7 +1251,10 @@ def _filter_non_data_rows(
 def _ambiguous_date_examples(
     rows: Sequence[Sequence[Any]],
     date_index: int,
+    date_format: str = "",
 ) -> list[str]:
+    if date_format in {"DMY", "MDY"}:
+        return []
     return [
         str(row[date_index]).strip()
         for row in rows
@@ -1268,7 +1284,7 @@ def _execute_monthly_analysis(
             "answer": "Quais meses você quer consultar? Informe os nomes dos meses.",
         }
 
-    ambiguous_examples = _ambiguous_date_examples(rows, date_index)
+    ambiguous_examples = _ambiguous_date_examples(rows, date_index, intent.date_format)
     if ambiguous_examples:
         return {
             "status": "needs_clarification",
@@ -1283,7 +1299,7 @@ def _execute_monthly_analysis(
     years = set()
     invalid_dates = 0
     for row in rows:
-        parsed_date = _parse_date(row[date_index])
+        parsed_date = _parse_date(row[date_index], intent.date_format)
         if parsed_date is None:
             invalid_dates += 1
             continue
@@ -1502,7 +1518,7 @@ def _execute_trend_analysis(
 
     year_match = re.search(r"\b(20\d{2})\b", _normalized_text(question))
     requested_year = int(year_match.group(1)) if year_match else 0
-    ambiguous_examples = _ambiguous_date_examples(rows, date_index)
+    ambiguous_examples = _ambiguous_date_examples(rows, date_index, intent.date_format)
     if ambiguous_examples:
         return {
             "status": "needs_clarification",
@@ -1516,7 +1532,7 @@ def _execute_trend_analysis(
     dated = []
     invalid_dates = 0
     for row in rows:
-        parsed_date = _parse_date(row[date_index])
+        parsed_date = _parse_date(row[date_index], intent.date_format)
         if parsed_date is None:
             invalid_dates += 1
             continue
@@ -1765,7 +1781,7 @@ def execute_spreadsheet_chat_intent(
         years = set()
         invalid_dates = 0
         for row in rows:
-            current_date = _parse_date(row[date_index])
+            current_date = _parse_date(row[date_index], intent.date_format)
             if current_date is None:
                 invalid_dates += 1
                 continue
