@@ -195,6 +195,21 @@ const numberFormat = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 2,
 });
 
+const periodMonthOptions = [
+  { value: "1", label: "Janeiro" },
+  { value: "2", label: "Fevereiro" },
+  { value: "3", label: "Março" },
+  { value: "4", label: "Abril" },
+  { value: "5", label: "Maio" },
+  { value: "6", label: "Junho" },
+  { value: "7", label: "Julho" },
+  { value: "8", label: "Agosto" },
+  { value: "9", label: "Setembro" },
+  { value: "10", label: "Outubro" },
+  { value: "11", label: "Novembro" },
+  { value: "12", label: "Dezembro" },
+];
+
 function formatFileSize(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) return "Tamanho indisponível";
   if (bytes < 1024) return `${bytes} B`;
@@ -732,6 +747,10 @@ export default function SpreadsheetImport({
   const [previewPage, setPreviewPage] = useState(0);
   const [addingColumn, setAddingColumn] = useState(false);
   const [newColumnName, setNewColumnName] = useState("");
+  const [periodDateColumn, setPeriodDateColumn] = useState("");
+  const [periodValueColumn, setPeriodValueColumn] = useState("");
+  const [periodYear, setPeriodYear] = useState("");
+  const [selectedPeriodMonths, setSelectedPeriodMonths] = useState<string[]>(["1", "3", "4"]);
 
   useEffect(() => {
     onSearchFileChange?.(importResult && file ? file : null);
