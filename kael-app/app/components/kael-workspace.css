@@ -1809,3 +1809,203 @@ button:active:not(:disabled) {
 .kw-nav-label {
   display: none !important;
 }
+
+
+/* Planilhas — navegação interna e painéis em vidro. */
+.kw-sheets-module {
+  gap: 16px;
+}
+
+.kw-sheets-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid rgba(113, 201, 151, .17);
+  border-radius: 19px;
+  background: rgba(2, 17, 11, .58);
+  box-shadow: inset 0 1px rgba(255, 255, 255, .035), 0 12px 30px rgba(0, 0, 0, .10);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.kw-sheets-tab {
+  display: flex;
+  min-width: 0;
+  min-height: 66px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  color: #9bb5a5;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: color .2s ease, border-color .2s ease, background .2s ease, transform .2s ease, box-shadow .2s ease;
+}
+
+.kw-sheets-tab:hover {
+  color: #e9f7ed;
+  border-color: rgba(143, 227, 200, .15);
+  background: rgba(255, 255, 255, .035);
+}
+
+.kw-sheets-tab.is-active {
+  color: #ecfff3;
+  border-color: rgba(143, 227, 200, .32);
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(143, 227, 200, .12), transparent 70%),
+    linear-gradient(145deg, rgba(55, 153, 105, .17), rgba(36, 116, 80, .10));
+  box-shadow: inset 0 1px rgba(255, 255, 255, .06), 0 5px 18px rgba(0, 0, 0, .10);
+}
+
+.kw-sheets-tab-icon {
+  display: grid;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid rgba(143, 227, 200, .18);
+  border-radius: 12px;
+  color: #a0dfbd;
+  background: rgba(84, 177, 121, .085);
+}
+
+.kw-sheets-tab.is-active .kw-sheets-tab-icon {
+  color: #c6f6da;
+  border-color: rgba(143, 227, 200, .30);
+  background: rgba(84, 177, 121, .17);
+  box-shadow: 0 0 18px rgba(104, 232, 182, .08);
+}
+
+.kw-sheets-tab-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kw-sheets-tab-copy strong {
+  overflow: hidden;
+  color: inherit;
+  font: 600 10px/1.3 "Manrope", sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kw-sheets-tab-copy small {
+  overflow: hidden;
+  color: #789685;
+  font-size: 8px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kw-sheets-tab-check {
+  flex: 0 0 auto;
+  color: #9ce7bd;
+}
+
+.kw-sheets-precision {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 13px;
+  border: 1px solid rgba(143, 227, 200, .12);
+  border-radius: 12px;
+  color: #91ad9c;
+  background: rgba(64, 143, 94, .055);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.kw-sheets-precision svg {
+  flex: 0 0 auto;
+  color: #99ddb7;
+}
+
+.kw-sheets-view {
+  min-width: 0;
+}
+
+.kw-sheets-view[hidden] {
+  display: none !important;
+}
+
+.kw-sheets-module .spreadsheetImport {
+  gap: 14px;
+  margin-bottom: 0;
+}
+
+.kw-sheets-module .siHeading h2 {
+  font: 600 18px/1.3 "Manrope", sans-serif;
+}
+
+.kw-sheets-module .siHeading p {
+  font-size: 10px;
+}
+
+.kw-sheets-module .siStatus,
+.kw-sheets-module .siFileBadge {
+  border-color: rgba(143, 227, 200, .2);
+  color: #9ce7bd;
+  background: rgba(79, 190, 132, .09);
+}
+
+.kw-sheets-module .dcPromptPanel,
+.kw-sheets-module .dcEditorPanel,
+.kw-sheets-module .dcExportPanel {
+  border-color: rgba(113, 201, 151, .19);
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(40, 137, 84, .075), transparent 46%),
+    linear-gradient(145deg, rgba(4, 23, 16, .86), rgba(4, 28, 20, .70));
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .15), inset 0 1px rgba(255, 255, 255, .045);
+}
+
+@media (max-width: 1050px) {
+  .kw-sheets-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .kw-sheets-module { gap: 13px; }
+
+  .kw-sheets-tabs {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    padding: 6px;
+    border-radius: 15px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(83, 207, 145, .28) transparent;
+    scroll-snap-type: x proximity;
+  }
+
+  .kw-sheets-tab {
+    flex: 0 0 158px;
+    min-height: 58px;
+    gap: 8px;
+    padding: 8px;
+    scroll-snap-align: start;
+  }
+
+  .kw-sheets-tab-icon {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+
+  .kw-sheets-tab-copy strong { font-size: 9px; }
+  .kw-sheets-tab-copy small { font-size: 7px; }
+  .kw-sheets-tab-check { width: 13px; height: 13px; }
+  .kw-sheets-precision { align-items: flex-start; padding: 9px 10px; font-size: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kw-sheets-tab { transition: none !important; }
+}
