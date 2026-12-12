@@ -74,11 +74,18 @@ def _json_value(value):
 
 
 def _clean_columns(frame):
-    return [
-        str(column).strip() if str(column).strip()
-        else f"Coluna {index + 1}"
-        for index, column in enumerate(frame.columns)
-    ]
+    used = set()
+    columns = []
+    for index, column in enumerate(frame.columns):
+        base = str(column).strip() if str(column).strip() else f"Coluna {index + 1}"
+        candidate = base
+        suffix = 1
+        while candidate in used:
+            candidate = f"{base}.{suffix}"
+            suffix += 1
+        used.add(candidate)
+        columns.append(candidate)
+    return columns
 
 
 def _validate_frame(name, frame):
@@ -502,7 +509,14 @@ def _profile_input_sheets(frames):
             [_json_value(value) for value in row]
             for row in frame.itertuples(index=False, name=None)
         ]
-        items.append({"name": name, "columns": columns, "rows": rows})
+        items.append({
+            "name": name,
+            "columns": columns,
+            "rows": rows,
+            "header_row": int(frame.attrs.get("header_row", 1)),
+            "blank_rows": int(frame.attrs.get("blank_rows", 0)),
+            "preamble_rows": int(frame.attrs.get("preamble_rows", 0)),
+        })
     return items
 
 
