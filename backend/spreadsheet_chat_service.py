@@ -588,18 +588,20 @@ def _parse_date(value: Any, date_format: str = "") -> date | None:
 
     raw = value.strip()
     if _is_ambiguous_date_text(raw):
+        separator = "/" if "/" in raw else "-"
         if date_format == "DMY":
-            return datetime.strptime(raw, "%d/%m/%Y").date()
+            return datetime.strptime(raw, f"%d{separator}%m{separator}%Y").date()
         if date_format == "MDY":
-            return datetime.strptime(raw, "%m/%d/%Y").date()
+            return datetime.strptime(raw, f"%m{separator}%d{separator}%Y").date()
         return None
-    slash_match = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", raw)
+    slash_match = re.fullmatch(r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})", raw)
     if slash_match:
         first, second = int(slash_match.group(1)), int(slash_match.group(2))
+        separator = "/" if "/" in raw else "-"
         if second > 12:
-            return datetime.strptime(raw, "%m/%d/%Y").date()
+            return datetime.strptime(raw, f"%m{separator}%d{separator}%Y").date()
         if first > 12:
-            return datetime.strptime(raw, "%d/%m/%Y").date()
+            return datetime.strptime(raw, f"%d{separator}%m{separator}%Y").date()
     for pattern in ("%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y"):
         try:
             return datetime.strptime(raw[:10], pattern).date()
