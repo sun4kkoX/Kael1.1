@@ -361,7 +361,7 @@ function parseSpreadsheetAmount(value: Cell): ParsedSpreadsheetAmount | null {
       : raw.replace(/,/g, "");
   } else if (raw.includes(",")) {
     raw = raw.replace(",", ".");
-  } else if (unit !== "number" && /^\d{1,3}(?:\.\d{3})+$/.test(raw)) {
+  } else if (/^\d{1,3}(?:\.\d{3})+$/.test(raw)) {
     raw = raw.replace(/\./g, "");
   }
 
