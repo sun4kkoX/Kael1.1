@@ -259,6 +259,17 @@ def _refine_intent_from_question(
 ) -> SpreadsheetChatIntent:
     """Give common, unambiguous questions deterministic intent defaults."""
     text = _normalized_text(question)
+    history_requested_format = any(
+        "datas ambiguas" in _normalized_text(item)
+        or "data ambigua" in _normalized_text(item)
+        for item in question_history
+    )
+    resolved_date_format = ""
+    if history_requested_format:
+        if _contains_any(text, ("dia/mes/ano", "dd/mm/aaaa", "dd/mm/yyyy", "dia mes ano")):
+            resolved_date_format = "DMY"
+        elif _contains_any(text, ("mes/dia/ano", "mm/dd/aaaa", "mm/dd/yyyy", "mes dia ano")):
+            resolved_date_format = "MDY"
     requested_months = _extract_requested_months(question)
     calculation_language = _contains_any(text, (
         "calcule", "calcula", "calcular", "calculo", "somar", "some",
@@ -280,11 +291,15 @@ def _refine_intent_from_question(
                 intent.date_column
                 or (date_candidates[0] if len(date_candidates) == 1 else "")
             ),
+            "date_format": resolved_date_format or intent.date_format,
             "clarification": "",
         })
 
     if intent.operation == "sum_by_month":
-        return intent
+        return (
+            intent.model_copy(update={"date_format": resolved_date_format})
+            if resolved_date_format else intent
+        )
 
     if _is_all_data_request(question):
         return intent.model_copy(update={
