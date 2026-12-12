@@ -46,6 +46,7 @@ class SpreadsheetChatRequest(StrictRequest):
     columns: list[str] = Field(min_length=1, max_length=100)
     rows: list[list[Any]] = Field(max_length=5000)
     question_history: list[str] = Field(default_factory=list, max_length=8)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def validate_chat_table(self):
@@ -65,6 +66,8 @@ class SpreadsheetChatRequest(StrictRequest):
             raise ValueError("Uma célula ultrapassa o limite de tamanho permitido.")
         if any(not isinstance(item, str) or len(item) > 2000 for item in self.question_history):
             raise ValueError("O histórico da conversa contém uma pergunta inválida.")
+        if len(str(self.metadata)) > 60000:
+            raise ValueError("O perfil da planilha excede o limite permitido.")
         return self
 
 
@@ -173,6 +176,7 @@ def spreadsheet_chat(
             payload.columns,
             payload.rows,
             payload.question_history,
+            payload.metadata,
         )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
