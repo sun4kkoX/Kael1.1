@@ -1620,8 +1620,18 @@ export default function SpreadsheetImport({
     return { date, numeric };
   }, [currentEditableSheet]);
 
-  const periodDateIndex = currentEditableSheet?.columns.indexOf(periodDateColumn) ?? -1;
-  const periodValueIndex = currentEditableSheet?.columns.indexOf(periodValueColumn) ?? -1;
+  const effectivePeriodDateColumn = currentEditableSheet?.columns.includes(periodDateColumn)
+    ? periodDateColumn
+    : periodColumnCandidates.date.length === 1
+      ? periodColumnCandidates.date[0]
+      : "";
+  const effectivePeriodValueColumn = currentEditableSheet?.columns.includes(periodValueColumn)
+    ? periodValueColumn
+    : periodColumnCandidates.numeric.length === 1
+      ? periodColumnCandidates.numeric[0]
+      : "";
+  const periodDateIndex = currentEditableSheet?.columns.indexOf(effectivePeriodDateColumn) ?? -1;
+  const periodValueIndex = currentEditableSheet?.columns.indexOf(effectivePeriodValueColumn) ?? -1;
   const availablePeriodYears = useMemo(() => {
     if (!currentEditableSheet || periodDateIndex < 0) return [];
     return Array.from(new Set(
@@ -1631,51 +1641,28 @@ export default function SpreadsheetImport({
         .map((date) => date.getFullYear())
     )).sort((a, b) => a - b);
   }, [currentEditableSheet, periodDateIndex]);
+  const effectivePeriodYear = availablePeriodYears.includes(Number(periodYear))
+    ? periodYear
+    : availablePeriodYears.length === 1
+      ? String(availablePeriodYears[0])
+      : "";
 
-
-  useEffect(() => {
-    const columns = currentEditableSheet?.columns ?? [];
-    setPeriodDateColumn((current) =>
-      columns.includes(current)
-        ? current
-        : periodColumnCandidates.date.length === 1
-          ? periodColumnCandidates.date[0]
-          : ""
-    );
-    setPeriodValueColumn((current) =>
-      columns.includes(current)
-        ? current
-        : periodColumnCandidates.numeric.length === 1
-          ? periodColumnCandidates.numeric[0]
-          : ""
-    );
-  }, [activeSheet, currentEditableSheet?.name, periodColumnCandidates]);
-
-  useEffect(() => {
-    setPeriodYear((current) =>
-      availablePeriodYears.includes(Number(current))
-        ? current
-        : availablePeriodYears.length === 1
-          ? String(availablePeriodYears[0])
-          : ""
-    );
-  }, [activeSheet, periodDateColumn, availablePeriodYears]);
-
-  const selectedMonthNumbers = selectedPeriodMonths
+  const selectedMonthNumbers = useMemo(() => selectedPeriodMonths
     .map(Number)
     .filter((month) => Number.isInteger(month) && month >= 1 && month <= 12)
-    .sort((a, b) => a - b);
+    .sort((a, b) => a - b), [selectedPeriodMonths]);
 
   const periodCalculation = useMemo(() => {
     if (!currentEditableSheet || periodDateIndex < 0 || periodValueIndex < 0 ||
-      !availablePeriodYears.includes(Number(periodYear)) || !selectedMonthNumbers.length) {
+      !effectivePeriodYear || !selectedMonthNumbers.length) {
       return null;
     }
 
+    const selectedYear = Number(effectivePeriodYear);
     const unitSet = new Set<ParsedSpreadsheetAmount["unit"]>();
     const matchingRows = currentEditableSheet.rows.flatMap((row) => {
       const date = parseSpreadsheetDate(row[periodDateIndex]);
-      if (!date || date.getFullYear() !== Number(periodYear) ||
+      if (!date || date.getFullYear() !== selectedYear ||
         !selectedMonthNumbers.includes(date.getMonth() + 1)) return [];
       const amount = parseSpreadsheetAmount(row[periodValueIndex]);
       if (amount) unitSet.add(amount.unit);
@@ -1713,7 +1700,7 @@ export default function SpreadsheetImport({
       mixedUnits,
       invalidDateRows,
     };
-  }, [currentEditableSheet, periodDateIndex, periodValueIndex, periodYear, availablePeriodYears, selectedMonthNumbers]);
+  }, [currentEditableSheet, periodDateIndex, periodValueIndex, effectivePeriodYear, selectedMonthNumbers]);
 
   const analysis = analysisResult?.sheets[activeSheet];
   const dashboard = analysis?.dashboard;
