@@ -171,6 +171,7 @@ def parse_spreadsheet_chat_intent(
             "nome": str(item.get("name", ""))[:120],
             "significado_inferido": str(item.get("meaning", ""))[:80],
             "unidade_inferida": str(item.get("unit", ""))[:100],
+            "formato_de_data_inferido": str(item.get("date_format", ""))[:20],
             "tipos_detectados": item.get("detected_types", {}),
             "formula_status": str(item.get("formula_state", ""))[:120],
             "definicao_de_negocio": str(item.get("business_definition", ""))[:160],
