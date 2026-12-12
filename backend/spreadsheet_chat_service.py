@@ -1264,12 +1264,35 @@ def _filter_non_data_rows(
     return filtered, excluded
 
 
+def _infer_date_format(
+    rows: Sequence[Sequence[Any]],
+    date_index: int,
+) -> str:
+    """Infer DMY/MDY only from unambiguous date values in the same column."""
+    observed = set()
+    for row in rows:
+        if date_index >= len(row) or not isinstance(row[date_index], str):
+            continue
+        match = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", row[date_index].strip())
+        if not match:
+            continue
+        first, second = int(match.group(1)), int(match.group(2))
+        if first > 12 and 1 <= second <= 12:
+            observed.add("DMY")
+        elif second > 12 and 1 <= first <= 12:
+            observed.add("MDY")
+    if len(observed) > 1:
+        return "MIXED"
+    return next(iter(observed), "")
+
+
 def _ambiguous_date_examples(
     rows: Sequence[Sequence[Any]],
     date_index: int,
     date_format: str = "",
 ) -> list[str]:
-    if date_format in {"DMY", "MDY"}:
+    inferred = date_format or _infer_date_format(rows, date_index)
+    if inferred in {"DMY", "MDY"}:
         return []
     return [
         str(row[date_index]).strip()
@@ -1300,7 +1323,14 @@ def _execute_monthly_analysis(
             "answer": "Quais meses você quer consultar? Informe os nomes dos meses.",
         }
 
-    ambiguous_examples = _ambiguous_date_examples(rows, date_index, intent.date_format)
+    inferred_date_format = _infer_date_format(rows, date_index)
+    if inferred_date_format == "MIXED" and not intent.date_format:
+        return {
+            "status": "needs_clarification",
+            "answer": f"A coluna {columns[date_index]} contém padrões de data dia/mês/ano e mês/dia/ano misturados. Qual padrão devo usar?",
+        }
+    effective_date_format = intent.date_format or inferred_date_format
+    ambiguous_examples = _ambiguous_date_examples(rows, date_index, effective_date_format)
     if ambiguous_examples:
         return {
             "status": "needs_clarification",
@@ -1315,7 +1345,7 @@ def _execute_monthly_analysis(
     years = set()
     invalid_dates = 0
     for row in rows:
-        parsed_date = _parse_date(row[date_index], intent.date_format)
+        parsed_date = _parse_date(row[date_index], effective_date_format)
         if parsed_date is None:
             invalid_dates += 1
             continue
@@ -1534,7 +1564,14 @@ def _execute_trend_analysis(
 
     year_match = re.search(r"\b(20\d{2})\b", _normalized_text(question))
     requested_year = int(year_match.group(1)) if year_match else 0
-    ambiguous_examples = _ambiguous_date_examples(rows, date_index, intent.date_format)
+    inferred_date_format = _infer_date_format(rows, date_index)
+    if inferred_date_format == "MIXED" and not intent.date_format:
+        return {
+            "status": "needs_clarification",
+            "answer": f"A coluna {columns[date_index]} contém padrões de data dia/mês/ano e mês/dia/ano misturados. Qual padrão devo usar?",
+        }
+    effective_date_format = intent.date_format or inferred_date_format
+    ambiguous_examples = _ambiguous_date_examples(rows, date_index, effective_date_format)
     if ambiguous_examples:
         return {
             "status": "needs_clarification",
@@ -1548,7 +1585,7 @@ def _execute_trend_analysis(
     dated = []
     invalid_dates = 0
     for row in rows:
-        parsed_date = _parse_date(row[date_index], intent.date_format)
+        parsed_date = _parse_date(row[date_index], effective_date_format)
         if parsed_date is None:
             invalid_dates += 1
             continue
