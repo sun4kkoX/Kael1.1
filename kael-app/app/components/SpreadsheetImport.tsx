@@ -867,18 +867,39 @@ export default function SpreadsheetImport({
   useEffect(() => {
     if (autoRestoreAttempted.current) return;
 
-    const hint = readLastActiveSpreadsheetHint();
-    if (!hint) return;
+    // Fast path: installations that already have the last-organization
+    // marker can start restoration without waiting for the archive listing.
+    let activeDocumentId = readLastActiveSpreadsheetHint()?.documentId ?? null;
+
+    // Compatibility path: older sessions saved only an organization-scoped
+    // document ID. Wait for the authenticated list to reveal the current
+    // organization, then restore the matching document as before.
+    if (!activeDocumentId) {
+      if (libraryBusy || !archiveOrganizationId) return;
+
+      activeDocumentId = readActiveSpreadsheetDocumentId(archiveOrganizationId);
+      const existsInCurrentOrganization = activeDocumentId
+        ? archivedDocuments.some((document) => document.id === activeDocumentId)
+        : false;
+
+      if (!activeDocumentId || !existsInCurrentOrganization) {
+        autoRestoreAttempted.current = true;
+        return;
+      }
+    }
 
     autoRestoreAttempted.current = true;
     const scheduledRestore = window.setTimeout(() => {
-      // Start the document request immediately. The archive list loads in
-      // parallel and must not block restoration of the last active workbook.
-      void openArchivedDocument({ id: hint.documentId });
+      void openArchivedDocument({ id: activeDocumentId! });
     }, 0);
 
     return () => window.clearTimeout(scheduledRestore);
-  }, [openArchivedDocument]);
+  }, [
+    archiveOrganizationId,
+    archivedDocuments,
+    libraryBusy,
+    openArchivedDocument,
+  ]);
 
   function selectFile(selected: File | null) {
     onClearSearchFocus?.();
