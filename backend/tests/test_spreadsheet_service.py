@@ -5,6 +5,9 @@ from io import BytesIO
 from pathlib import Path
 
 import pandas as pd
+from openpyxl import Workbook
+from datetime import date
+from io import BytesIO
 
 from spreadsheet_service import (
     read_spreadsheet,
@@ -63,6 +66,30 @@ def make_xlsm():
     return output.getvalue()
 
 
+def make_structured_xlsx():
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Financeiro"
+    sheet["A1"] = "Relatório financeiro"
+    sheet.merge_cells("A1:C1")
+    sheet["A3"] = "Data"
+    sheet["B3"] = "Coluna 20"
+    sheet["C3"] = "Categoria"
+    sheet["A4"] = date(2026, 3, 1)
+    sheet["B4"] = 1200
+    sheet["B4"].number_format = '"R$" #,##0.00'
+    sheet["C4"] = "Moradia"
+    sheet["A5"] = date(2026, 4, 1)
+    sheet["B5"] = "=B4*2"
+    sheet["B5"].number_format = '"R$" #,##0.00'
+    sheet["C5"] = "Moradia"
+    sheet.auto_filter.ref = "A3:C5"
+    sheet.row_dimensions[5].hidden = True
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
+
+
 class SpreadsheetServiceTests(unittest.TestCase):
 
     def test_csv_preview_and_full_analysis_are_separated(self):
@@ -79,6 +106,25 @@ class SpreadsheetServiceTests(unittest.TestCase):
 
         self.assertEqual(len(analysis["sheets"][0]["rows"]), 120)
         self.assertEqual(analysis["sheets"][0]["row_count"], 120)
+
+    def test_detects_real_table_header_after_title_and_merged_cells(self):
+        result = read_spreadsheet("relatorio.xlsx", make_structured_xlsx())
+        sheet = result["sheets"][0]
+        self.assertEqual(sheet["columns"], ["Data", "Coluna 20", "Categoria"])
+        self.assertEqual(sheet["intelligence"]["header_row"], 3)
+        self.assertEqual(sheet["intelligence"]["preamble_rows"], 2)
+        self.assertIn("A1:C1", sheet["intelligence"]["merged_ranges"])
+        self.assertEqual(sheet["intelligence"]["auto_filter_range"], "A3:C5")
+
+    def test_formula_audit_detects_currency_format_and_uncalculated_formula(self):
+        result = read_spreadsheet("relatorio.xlsx", make_structured_xlsx())
+        profile = result["sheets"][0]["intelligence"]
+        value_column = next(item for item in profile["columns"] if item["name"] == "Coluna 20")
+        self.assertEqual(value_column["unit"], "BRL (R$)")
+        self.assertEqual(value_column["formula_count"], 1)
+        self.assertEqual(profile["uncalculated_formula_count"], 1)
+        self.assertGreaterEqual(profile["hidden_rows"], 1)
+        self.assertTrue(any("fórmula" in warning.lower() for warning in profile["warnings"]))
 
     def test_excel_analysis_reads_all_rows(self):
         result = read_spreadsheet_for_analysis(
