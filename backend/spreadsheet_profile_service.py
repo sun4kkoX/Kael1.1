@@ -270,7 +270,7 @@ def _profile_sheet(
             "formula_state": formula_state,
             "uncalculated_formula_count": column_uncalculated_formulas,
             "business_definition": definition_status,
-            "date_min": min(dates).isoformat() if dates else None,
+                "date_min": min(dates).isoformat() if dates else None,
             "date_max": max(dates).isoformat() if dates else None,
             "ambiguous_date_count": ambiguous_dates,
         })
@@ -283,7 +283,15 @@ def _profile_sheet(
     )
     duplicate_excess = sum(count - 1 for count in signatures.values() if count > 1)
     non_data_rows = [
-        {"data_row_index": index, "kind": kind}
+        {
+            "data_row_index": index,
+            "sheet_row_number": (
+                int(source_row_numbers[index])
+                if len(source_row_numbers) == len(rows)
+                else header_row + index + 1
+            ),
+            "kind": kind,
+        }
         for index, row in enumerate(rows)
         if (kind := _classify_non_data_row(row)) is not None
     ]
@@ -367,6 +375,7 @@ def _profile_sheet(
         "summary_row_indexes": summary_row_indexes,
         "observation_row_indexes": observation_row_indexes,
         "non_data_rows": non_data_rows,
+        "source_row_numbers": list(source_row_numbers),
         "ambiguous_date_count": ambiguous_date_total,
         "merged_ranges": merged_ranges,
         "auto_filter_range": auto_filter_range,
