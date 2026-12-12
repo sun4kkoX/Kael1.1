@@ -288,6 +288,114 @@ def _validate_legacy_xls(content: bytes) -> None:
         )
 
 
+HEADER_SCAN_ROWS = 30
+
+
+def _find_table_header_row(raw_frame):
+    """Find a likely table header after title/blank rows without guessing on one-cell titles."""
+    best_index = 0
+    best_score = float("-inf")
+    scan_limit = min(len(raw_frame), HEADER_SCAN_ROWS)
+    header_terms = (
+        "data", "date", "valor", "total", "descricao", "categoria",
+        "produto", "cliente", "fornecedor", "quantidade", "receita",
+        "despesa", "preco", "venda", "gasto", "codigo",
+    )
+
+    for row_index in range(scan_limit):
+        row = raw_frame.iloc[row_index].tolist()
+        filled = [
+            value for value in row
+            if value is not None and not (
+                isinstance(value, str) and not value.strip()
+            ) and not pd.isna(value)
+        ]
+        if len(filled) < 2:
+            continue
+
+        text_values = [value for value in filled if isinstance(value, str)]
+        numeric_values = [
+            value for value in filled
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+        ]
+        text_ratio = len(text_values) / len(filled)
+        if text_ratio < 0.5 or len(numeric_values) > len(filled) * 0.4:
+            continue
+
+        normalized = [str(value).strip().casefold() for value in filled]
+        unique_ratio = len(set(normalized)) / len(normalized)
+        if unique_ratio < 0.7:
+            continue
+
+        following = raw_frame.iloc[row_index + 1:row_index + 5]
+        body_rows = []
+        for _, next_row in following.iterrows():
+            present = [
+                value for value in next_row.tolist()
+                if value is not None and not (
+                    isinstance(value, str) and not value.strip()
+                ) and not pd.isna(value)
+            ]
+            if present:
+                body_rows.append(present)
+        if not body_rows:
+            continue
+
+        body_density = sum(min(1.0, len(item) / len(filled)) for item in body_rows) / len(body_rows)
+        label_text = " ".join(_normal_header(value) for value in text_values)
+        keyword_bonus = 1.5 if any(term in label_text for term in header_terms) else 0
+        early_row_penalty = min(row_index, 20) * 0.04
+        score = (
+            len(filled) * 2
+            + text_ratio * 2
+            + unique_ratio * 2
+            + body_density * 2
+            + keyword_bonus
+            - early_row_penalty
+        )
+        if score > best_score:
+            best_score = score
+            best_index = row_index
+
+    return best_index
+
+
+def _normal_header(value):
+    import unicodedata
+
+    normalized = unicodedata.normalize("NFKD", str(value or ""))
+    return "".join(char for char in normalized if not unicodedata.combining(char)).lower()
+
+
+def _frame_from_raw(raw_frame):
+    if raw_frame.empty:
+        raise ValueError("A aba não possui uma tabela.")
+    header_index = _find_table_header_row(raw_frame)
+    header_values = raw_frame.iloc[header_index].tolist()
+    columns = [
+        str(value).strip() if value is not None and not pd.isna(value) and str(value).strip()
+        else f"Coluna {index + 1}"
+        for index, value in enumerate(header_values)
+    ]
+    frame = raw_frame.iloc[header_index + 1:].copy()
+    frame.columns = columns
+    original_rows = len(frame)
+    blank_mask = frame.apply(
+        lambda row: all(
+            value is None or pd.isna(value) or (isinstance(value, str) and not value.strip())
+            for value in row.tolist()
+        ),
+        axis=1,
+    )
+    blank_rows = int(blank_mask.sum())
+    frame = frame.loc[~blank_mask].reset_index(drop=True)
+    frame.attrs["header_row"] = header_index + 1
+    frame.attrs["preamble_rows"] = header_index
+    frame.attrs["blank_rows"] = blank_rows
+    frame.attrs["original_data_rows"] = original_rows
+    return frame
+
+
 def _load_frames(filename, content):
     if not content:
         raise ValueError("O arquivo está vazio.")
@@ -311,15 +419,17 @@ def _load_frames(filename, content):
 
             for encoding in ("utf-8-sig", "cp1252"):
                 try:
-                    frame = pd.read_csv(
+                    raw_frame = pd.read_csv(
                         BytesIO(content),
                         sep=None,
                         engine="python",
                         encoding=encoding,
                         dtype=object,
-                        nrows=MAX_ROWS + 1,
+                        header=None,
+                        nrows=MAX_ROWS + HEADER_SCAN_ROWS + 1,
                         on_bad_lines="error",
                     )
+                    frame = _frame_from_raw(raw_frame)
                     frames.append(("Dados", frame))
                     break
                 except UnicodeDecodeError as error:
@@ -357,12 +467,14 @@ def _load_frames(filename, content):
                 )
 
             for sheet_name in workbook.sheet_names:
-                frame = pd.read_excel(
+                raw_frame = pd.read_excel(
                     workbook,
                     sheet_name=sheet_name,
                     dtype=object,
-                    nrows=MAX_ROWS + 1,
+                    header=None,
+                    nrows=MAX_ROWS + HEADER_SCAN_ROWS + 1,
                 )
+                frame = _frame_from_raw(raw_frame)
                 frames.append((sheet_name, frame))
 
     except ValueError:
