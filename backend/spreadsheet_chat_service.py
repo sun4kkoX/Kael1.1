@@ -523,6 +523,16 @@ def _metric_definition_question(
     )
 
 
+def _is_ambiguous_date_text(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    match = re.fullmatch(r"\s*(\d{1,2})[/-](\d{1,2})[/-](\d{4})\s*", value)
+    if not match:
+        return False
+    first, second = int(match.group(1)), int(match.group(2))
+    return 1 <= first <= 12 and 1 <= second <= 12 and first != second
+
+
 def _parse_date(value: Any) -> date | None:
     if isinstance(value, datetime):
         return value.date()
@@ -538,7 +548,7 @@ def _parse_date(value: Any) -> date | None:
             return date(1899, 12, 30) + timedelta(days=int(serial))
         except (InvalidOperation, OverflowError, ValueError):
             return None
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str) or not value.strip() or _is_ambiguous_date_text(value):
         return None
 
     raw = value.strip()
@@ -1163,6 +1173,57 @@ def _spending_overview(
     }
 
 
+def _filter_non_data_rows(
+    rows: Sequence[Sequence[Any]],
+    metadata: dict | None,
+    question: str = "",
+) -> tuple[list[Sequence[Any]], list[dict]]:
+    """Exclude explicitly labelled totals/notes unless the user asks for those rows."""
+    text = _normalized_text(question)
+    requests_total_rows = _contains_any(
+        text,
+        ("linha total", "total geral", "subtotal", "linha de subtotal", "registro de total"),
+    )
+    if requests_total_rows:
+        return list(rows), []
+
+    items = (metadata or {}).get("non_data_rows", [])
+    indexes = {
+        item.get("data_row_index")
+        for item in items
+        if isinstance(item, dict)
+        and item.get("kind") in {"summary", "observation"}
+        and isinstance(item.get("data_row_index"), int)
+        and not isinstance(item.get("data_row_index"), bool)
+    }
+    if not indexes:
+        indexes.update(
+            value for value in (metadata or {}).get("summary_row_indexes", [])
+            if isinstance(value, int) and not isinstance(value, bool)
+        )
+        indexes.update(
+            value for value in (metadata or {}).get("observation_row_indexes", [])
+            if isinstance(value, int) and not isinstance(value, bool)
+        )
+    excluded = [
+        item for item in items
+        if isinstance(item, dict) and item.get("data_row_index") in indexes
+    ]
+    filtered = [row for index, row in enumerate(rows) if index not in indexes]
+    return filtered, excluded
+
+
+def _ambiguous_date_examples(
+    rows: Sequence[Sequence[Any]],
+    date_index: int,
+) -> list[str]:
+    return [
+        str(row[date_index]).strip()
+        for row in rows
+        if date_index < len(row) and _is_ambiguous_date_text(row[date_index])
+    ][:5]
+
+
 def _execute_monthly_analysis(
     intent: SpreadsheetChatIntent,
     sheet_name: str,
@@ -1183,6 +1244,17 @@ def _execute_monthly_analysis(
         return {
             "status": "needs_clarification",
             "answer": "Quais meses você quer consultar? Informe os nomes dos meses.",
+        }
+
+    ambiguous_examples = _ambiguous_date_examples(rows, date_index)
+    if ambiguous_examples:
+        return {
+            "status": "needs_clarification",
+            "answer": (
+                f"A coluna {columns[date_index]} contém datas ambíguas como "
+                f"{', '.join(ambiguous_examples)}. Elas podem estar em dia/mês/ano "
+                "ou mês/dia/ano. Qual formato devo usar?"
+            ),
         }
 
     dated_rows = []
@@ -1408,6 +1480,17 @@ def _execute_trend_analysis(
 
     year_match = re.search(r"\b(20\d{2})\b", _normalized_text(question))
     requested_year = int(year_match.group(1)) if year_match else 0
+    ambiguous_examples = _ambiguous_date_examples(rows, date_index)
+    if ambiguous_examples:
+        return {
+            "status": "needs_clarification",
+            "answer": (
+                f"A coluna {columns[date_index]} contém datas ambíguas como "
+                f"{', '.join(ambiguous_examples)}. Elas podem estar em dia/mês/ano "
+                "ou mês/dia/ano. Qual formato devo usar?"
+            ),
+        }
+
     dated = []
     invalid_dates = 0
     for row in rows:
@@ -1884,20 +1967,38 @@ def chat_with_spreadsheet(
     intent = parse_spreadsheet_chat_intent(
         question, sheet_name, columns, question_history, metadata
     )
+    analysis_rows, excluded_rows = _filter_non_data_rows(rows, metadata, question)
     result = execute_spreadsheet_chat_intent(
-        intent, sheet_name, columns, rows, question, metadata
+        intent, sheet_name, columns, analysis_rows, question, metadata
     )
     result["intent_type"] = _classify_question_intent(question)
     result["audit"] = {
         "sheet_name": sheet_name,
         "rows_received": len(rows),
         "rows_used": result.get("used_rows", 0),
+        "non_data_rows_excluded": len(excluded_rows),
+        "excluded_row_numbers": [
+            item.get("sheet_row_number")
+            for item in excluded_rows
+            if item.get("sheet_row_number") is not None
+        ],
         "duplicates_kept": (metadata or {}).get("exact_duplicate_rows", 0),
         "blank_rows": (metadata or {}).get("blank_rows", 0),
         "possible_summary_rows": (metadata or {}).get("possible_summary_rows", 0),
         "formula_count": (metadata or {}).get("formula_count", 0),
         "warnings": (metadata or {}).get("warnings", [])[:12],
     }
+    if excluded_rows and result.get("status") == "answered":
+        row_numbers = ", ".join(
+            str(item.get("sheet_row_number"))
+            for item in excluded_rows if item.get("sheet_row_number") is not None
+        )
+        result["answer"] += (
+            f"\\n\\n**Linhas fora da agregação:** {len(excluded_rows)} linha(s) "
+            "identificada(s) como total/subtotal ou observação"
+            + (f" (linhas {row_numbers} do Excel)." if row_numbers else ".")
+            + " Foram preservadas no arquivo original."
+        )
     warnings = result["audit"]["warnings"]
     if warnings and result.get("status") == "answered":
         result["answer"] += "\n\n**Conferência da planilha**\n" + "\n".join(
