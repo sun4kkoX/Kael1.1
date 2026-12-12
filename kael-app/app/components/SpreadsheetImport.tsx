@@ -34,12 +34,47 @@ type SpreadsheetChatMessage = {
   content: string;
 };
 
+type SpreadsheetColumnProfile = {
+  name: string;
+  meaning?: string;
+  meaning_note?: string;
+  unit?: string;
+  detected_types?: Record<string, number>;
+  non_empty_values?: number;
+  missing_values?: number;
+  distinct_values?: number;
+  formula_count?: number;
+  manual_value_count_estimate?: number;
+  formula_state?: string;
+  business_definition?: string;
+  date_min?: string | null;
+  date_max?: string | null;
+};
+
+type SpreadsheetIntelligenceProfile = {
+  columns?: SpreadsheetColumnProfile[];
+  warnings?: string[];
+  date_period_start?: string | null;
+  date_period_end?: string | null;
+  blank_rows?: number;
+  exact_duplicate_rows?: number;
+  possible_summary_rows?: number;
+  merged_ranges?: string[];
+  auto_filter_range?: string | null;
+  hidden_rows?: number;
+  formula_count?: number;
+  formula_error_count?: number;
+  uncalculated_formula_count?: number;
+  limits?: Record<string, number>;
+};
+
 type ImportedSheet = {
   name: string;
   columns: string[];
   row_count: number;
   column_count: number;
   preview: Cell[][];
+  intelligence?: SpreadsheetIntelligenceProfile;
 };
 
 type EditableSheet = {
@@ -1519,6 +1554,7 @@ export default function SpreadsheetImport({
           columns: sheet.columns,
           rows: sheet.rows,
           question_history: questionHistory,
+          metadata: importResult.sheets[activeSheet]?.intelligence ?? {},
         }),
       });
       const result = await readApiResponse<{
@@ -2178,7 +2214,7 @@ export default function SpreadsheetImport({
             </button>
           </form>
           <p className="siChatPrivacyNote">
-            O Gemini recebe sua pergunta, o histórico recente da conversa e os nomes das colunas. As linhas da planilha são calculadas no backend da KAEL, não enviadas ao modelo.
+            O Gemini recebe sua pergunta, o histórico e o dicionário inferido das colunas. As linhas da planilha e os valores brutos são calculados no backend da KAEL, não enviados ao modelo.
             {hasDraftChanges ? " O chat considera também as alterações ainda não salvas desta cópia de trabalho." : ""}
           </p>
         </section>
