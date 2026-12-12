@@ -2,6 +2,7 @@ import unittest
 
 from spreadsheet_chat_service import (
     SpreadsheetChatIntent,
+    _refine_intent_from_question,
     execute_spreadsheet_chat_intent,
 )
 
@@ -209,6 +210,71 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertIn("Quantidade", result["answer"])
         self.assertIn("máximo", result["answer"])
 
+
+
+    def test_common_all_words_select_full_sheet_summary(self):
+        phrases = [
+            "todos",
+            "todas",
+            "tudo",
+            "todos os números",
+            "todos os valores",
+            "todas as colunas",
+            "todos os valores que você citou",
+            "analise a planilha inteira",
+            "quero ver cada coluna",
+        ]
+        for phrase in phrases:
+            with self.subTest(phrase=phrase):
+                intent = SpreadsheetChatIntent(
+                    status="needs_clarification",
+                    operation="sum",
+                    clarification="Qual coluna devo usar?",
+                )
+                refined = _refine_intent_from_question(phrase, intent)
+                self.assertEqual(refined.status, "ready")
+                self.assertEqual(refined.operation, "summary")
+                self.assertEqual(refined.clarification, "")
+
+    def test_ambiguous_maximum_analyzes_numeric_columns_separately(self):
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(
+                status="ready",
+                operation="maximum",
+                value_column="",
+            ),
+            "Relatório",
+            ["Coluna 2", "Coluna 18"],
+            [
+                ["R$ 100,00", 3],
+                ["R$ 250,00", 5],
+                ["R$ 20,00", 1],
+            ],
+            "Qual foi o maior valor?",
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["operation"], "summary")
+        self.assertIn("Coluna 2", result["answer"])
+        self.assertIn("Coluna 18", result["answer"])
+        self.assertIn("não escolhi uma coluna ao acaso", result["answer"])
+
+    def test_full_summary_includes_minimum_and_maximum_source_rows(self):
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(status="ready", operation="summary"),
+            "Despesas",
+            ["Estabelecimento", "Valor", "Categoria"],
+            [
+                ["Padaria", "R$ 15,00", "Alimentação"],
+                ["Aluguel", "R$ 900,00", "Moradia"],
+                ["Mercado", "R$ 120,00", "Alimentação"],
+            ],
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertIn("Registro do menor", result["answer"])
+        self.assertIn("Padaria", result["answer"])
+        self.assertIn("Registro do maior", result["answer"])
+        self.assertIn("Aluguel", result["answer"])
+        self.assertIn("Maiores totais por Categoria", result["answer"])
 
 if __name__ == "__main__":
     unittest.main()
