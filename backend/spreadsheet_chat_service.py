@@ -1122,19 +1122,27 @@ def _summary_answer(
                 f"- **{item.get('name', 'Coluna')}**: "
                 f"{item.get('meaning', 'significado não identificado')}; "
                 f"unidade: {item.get('unit', 'não identificada')}; "
-                f"fórmulas: {item.get('formula_count', 0)}; "
-                f"vazios: {item.get('missing_values', 0)}."
+                f"vazios nos registros: {item.get('missing_values', 0)}; "
+                f"fórmulas na aba: {item.get('formula_count', 0)} "
+                f"(em registros: {item.get('formula_data_count', 0)}; "
+                f"em totalizações: {item.get('formula_summary_count', 0)})."
             )
             formula_state = item.get("formula_state")
             if formula_state and item.get("formula_count"):
                 detail += f" Fórmulas: {formula_state}."
                 manual_count = item.get("manual_value_count_estimate", 0)
-                detail += f" Valores digitados/sem fórmula estimados: {manual_count}."
+                detail += f" Valores digitados/sem fórmula estimados nos registros: {manual_count}."
                 examples = item.get("formula_examples", [])
                 if examples:
                     example = examples[0]
+                    row_label = {
+                        "summary": "totalização",
+                        "observation": "observação",
+                        "data": "registro",
+                    }.get(example.get("row_kind"), "linha identificada")
                     detail += (
-                        f" Exemplo {example.get('cell', '')}: "
+                        f" Exemplo em {example.get('cell', '')} "
+                        f"(linha de {row_label}): "
                         f"{example.get('formula', '')[:100]}."
                     )
                 errors = item.get("formula_error_cells", [])
