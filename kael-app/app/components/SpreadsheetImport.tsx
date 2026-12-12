@@ -67,7 +67,11 @@ type FocusedSearchPreview = {
   rowNumbers: number[];
 };
 
+type SpreadsheetPanel = "workspace" | "library" | "analysis";
+
 type SpreadsheetImportProps = {
+  activePanel: SpreadsheetPanel;
+  onPanelChange: (panel: SpreadsheetPanel) => void;
   onSearchFileChange?: (file: File | null) => void;
   onSearchDocumentsChange?: (documents: SearchArchiveDocument[]) => void;
   searchFocus?: SpreadsheetSearchFocus | null;
@@ -440,6 +444,8 @@ function highlightSpreadsheetText(value: string, query: string) {
 }
 
 export default function SpreadsheetImport({
+  activePanel,
+  onPanelChange,
   onSearchFileChange,
   onSearchDocumentsChange,
   searchFocus = null,
@@ -1074,11 +1080,11 @@ export default function SpreadsheetImport({
   const analysis = analysisResult?.sheets[activeSheet];
   const dashboard = analysis?.dashboard;
   const kpis = dashboard?.kpis;
-
+  const hasAnalysis = Boolean(analysis && dashboard && kpis);
 
   return (
     <section className="spreadsheetImport">
-      <header className="siHeading">
+      <header className="siHeading" hidden={activePanel !== "workspace"}>
         <div>
           <div className="siEyebrow">
             <FileSpreadsheet size={15} />
@@ -1090,6 +1096,7 @@ export default function SpreadsheetImport({
         <span className="siStatus">PROCESSAMENTO REAL</span>
       </header>
 
+      <div className="siViewPanel siLibraryView" hidden={activePanel !== "library"}>
       <section className="siLibrary" aria-label="Biblioteca de arquivos salvos">
         <header className="siLibraryHeading">
           <div>
@@ -1213,7 +1220,9 @@ export default function SpreadsheetImport({
           </div>
         )}
       </section>
+      </div>
 
+      <div className="siViewPanel siWorkspaceView" hidden={activePanel !== "workspace"}>
       {selectedArchivedDocument && (
         <article className="siPanel siArchiveSelected">
           <div>
@@ -1422,6 +1431,20 @@ export default function SpreadsheetImport({
       )}
 
 
+      </div>
+
+      <div className="siViewPanel siAnalysisView" hidden={activePanel !== "analysis"}>
+      {!hasAnalysis && (
+        <div className="siAnalysisEmpty" role="status">
+          <span className="siAnalysisEmptyIcon"><BarChart3 size={22} /></span>
+          <strong>Suas análises aparecerão aqui.</strong>
+          <p>Abra uma planilha, selecione “Analisar dados” e a KAEL apresentará somente os resultados calculados a partir do arquivo.</p>
+          <button type="button" onClick={() => onPanelChange("workspace")}>
+            <FileSpreadsheet size={15} /> Ir para minha planilha
+          </button>
+        </div>
+      )}
+
       {analysis && dashboard && kpis && (
         <section className="siResults">
           <span className="siEyebrow">RESULTADOS CALCULADOS</span>
@@ -1544,6 +1567,7 @@ export default function SpreadsheetImport({
           ))}
         </article>
       )}
+      </div>
 
 </section>
   );
