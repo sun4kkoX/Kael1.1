@@ -1447,10 +1447,19 @@ export default function SpreadsheetImport({
       : null;
   const searchPreviewReady =
     Boolean(searchFocus && focusedSearchPreview?.sheetName === searchFocus.sheetName);
-  const tableColumns = focusPreview?.columns ?? preview?.columns ?? [];
-  const tableRows = focusPreview?.rows ?? preview?.preview.slice(0, 8) ?? [];
+  const currentEditableSheet = editableSheets[activeSheet];
+  const currentRows = currentEditableSheet?.rows ?? preview?.preview ?? [];
+  const previewPageSize = 25;
+  const currentRowCount = currentEditableSheet?.rows.length ?? preview?.row_count ?? 0;
+  const currentColumnCount = currentEditableSheet?.columns.length ?? preview?.column_count ?? 0;
+  const pageCount = Math.max(1, Math.ceil(currentRowCount / previewPageSize));
+  const currentPage = Math.min(previewPage, pageCount - 1);
+  const pageOffset = currentPage * previewPageSize;
+  const tableColumns = focusPreview?.columns ?? currentEditableSheet?.columns ?? preview?.columns ?? [];
+  const tableRows = focusPreview?.rows ?? currentRows.slice(pageOffset, pageOffset + previewPageSize);
   const tableRowNumbers =
-    focusPreview?.rowNumbers ?? tableRows.map((_, index) => index + 2);
+    focusPreview?.rowNumbers ?? tableRows.map((_, index) => pageOffset + index + 2);
+  const canEditPreview = Boolean(currentEditableSheet && !focusPreview && !searchFocus);
   const analysis = analysisResult?.sheets[activeSheet];
   const dashboard = analysis?.dashboard;
   const kpis = dashboard?.kpis;
