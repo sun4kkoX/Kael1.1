@@ -976,3 +976,345 @@
 @media (prefers-reduced-motion: reduce) {
   .siAnalysisEmpty button { transition: none !important; }
 }
+
+
+
+/* Editor inline da prévia de planilhas */
+.siEditorToolbar {
+  display: grid;
+  gap: 11px;
+  margin: 12px 0;
+  padding: 13px;
+  border: 1px solid rgba(113, 201, 151, .2);
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(79, 214, 145, .065), transparent 52%),
+    rgba(4, 23, 16, .55);
+}
+
+.siEditorToolbarIntro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.siEditorToolbarIntro > div {
+  display: grid;
+  gap: 4px;
+}
+
+.siEditorToolbarIntro strong {
+  color: #dff6e8;
+  font-size: 10px;
+  letter-spacing: .09em;
+}
+
+.siEditorToolbarIntro small {
+  color: #91aa9a;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.siEditorDirty,
+.siEditorClean {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid rgba(113, 201, 151, .2);
+  border-radius: 999px;
+  color: #9fc7ad;
+  background: rgba(79, 190, 132, .07);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .07em;
+}
+
+.siEditorDirty {
+  border-color: rgba(232, 193, 97, .35);
+  color: #e9cb83;
+  background: rgba(232, 193, 97, .08);
+}
+
+.siEditorToolbarActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.siEditorToolbarActions button,
+.siAddColumnForm button {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid rgba(132, 177, 150, .24);
+  border-radius: 9px;
+  color: #d5e9dc;
+  background: rgba(101, 139, 117, .09);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, opacity .16s ease;
+}
+
+.siEditorToolbarActions button:hover:not(:disabled),
+.siAddColumnForm button:hover:not(:disabled) {
+  border-color: rgba(117, 220, 163, .55);
+  background: rgba(79, 190, 132, .16);
+}
+
+.siEditorToolbarActions button:disabled,
+.siAddColumnForm button:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
+
+.siEditorToolbarActions .siEditorSave {
+  border-color: rgba(86, 211, 148, .42);
+  color: #062217;
+  background: linear-gradient(135deg, #9ce8bd, #51cc91);
+}
+
+.siEditorToolbarActions .siEditorSave:hover:not(:disabled) {
+  border-color: rgba(172, 255, 208, .8);
+  background: linear-gradient(135deg, #b5f4ce, #68dda4);
+}
+
+.siEditorSafetyNote {
+  margin: 0;
+  color: #829b8c;
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+.siAddColumnForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(132, 177, 150, .14);
+}
+
+.siAddColumnForm label {
+  width: 100%;
+  color: #a5c5b1;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.siAddColumnForm input {
+  flex: 1 1 170px;
+  min-width: 0;
+  min-height: 35px;
+  padding: 0 10px;
+  border: 1px solid rgba(132, 177, 150, .28);
+  border-radius: 9px;
+  outline: 0;
+  color: #e8f4eb;
+  background: rgba(1, 13, 8, .62);
+  font: inherit;
+  font-size: 10px;
+}
+
+.siAddColumnForm input:focus {
+  border-color: #63d59b;
+  box-shadow: 0 0 0 3px rgba(99, 213, 155, .10);
+}
+
+.siTable .siColumnHead {
+  min-width: 130px;
+  white-space: normal;
+}
+
+.siColumnHeadContent {
+  display: flex;
+  min-width: 105px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+
+.siColumnHeadContent > span {
+  overflow-wrap: anywhere;
+}
+
+.siDeleteColumnButton,
+.siDeleteRowButton {
+  display: inline-grid;
+  flex: 0 0 23px;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: #86a995;
+  background: transparent;
+  cursor: pointer;
+}
+
+.siDeleteColumnButton:hover:not(:disabled),
+.siDeleteRowButton:hover:not(:disabled) {
+  border-color: rgba(237, 129, 114, .35);
+  color: #f0a094;
+  background: rgba(237, 129, 114, .10);
+}
+
+.siDeleteColumnButton:disabled,
+.siDeleteRowButton:disabled {
+  opacity: .25;
+  cursor: not-allowed;
+}
+
+.siTable .siRowNumber {
+  white-space: nowrap;
+}
+
+.siTable .siRowNumber > span {
+  display: inline-block;
+  min-width: 15px;
+}
+
+.siDeleteRowButton {
+  margin-left: 3px;
+  vertical-align: middle;
+}
+
+.siEditableCell {
+  display: block;
+  width: 100%;
+  min-width: 84px;
+  min-height: 27px;
+  padding: 3px 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #c8d9ce;
+  background: transparent;
+  font: inherit;
+  font-size: 10px;
+  text-align: left;
+  cursor: text;
+}
+
+.siEditableCell:hover:not(:disabled),
+.siEditableCell:focus-visible {
+  border-color: rgba(101, 218, 157, .4);
+  outline: 0;
+  color: #effaf3;
+  background: rgba(79, 190, 132, .08);
+}
+
+.siEditableCell.is-empty {
+  color: #6f8978;
+}
+
+.siEditableCell:disabled {
+  cursor: default;
+}
+
+.siCellEditor {
+  display: block;
+  width: 100%;
+  min-width: 92px;
+  min-height: 29px;
+  padding: 4px 7px;
+  border: 1px solid rgba(104, 222, 159, .62);
+  border-radius: 6px;
+  outline: 0;
+  color: #f0fff5;
+  background: rgba(4, 25, 15, .98);
+  box-shadow: 0 0 0 3px rgba(86, 211, 148, .10);
+  font: inherit;
+  font-size: 10px;
+}
+
+.siEditorPagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 2px 0;
+  color: #88a292;
+  font-size: 9px;
+}
+
+.siEditorPagination > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.siEditorPagination button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid rgba(132, 177, 150, .22);
+  border-radius: 8px;
+  color: #cce8d6;
+  background: rgba(101, 139, 117, .08);
+  cursor: pointer;
+}
+
+.siEditorPagination button:disabled {
+  opacity: .35;
+  cursor: not-allowed;
+}
+
+.siEditorPagination small {
+  min-width: 34px;
+  color: #b7cbbd;
+  font-size: 9px;
+  text-align: center;
+}
+
+.siTable .siNoRows {
+  padding: 24px 12px;
+  color: #91aa9a;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .siEditorToolbar {
+    padding: 11px;
+  }
+
+  .siEditorToolbarActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .siEditorToolbarActions button {
+    width: 100%;
+    padding: 0 7px;
+    font-size: 8px;
+  }
+
+  .siEditorToolbarIntro {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .siAddColumnForm input {
+    flex-basis: 100%;
+  }
+
+  .siEditorPagination {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .siEditorToolbarActions button,
+  .siAddColumnForm button {
+    transition: none;
+  }
+}
