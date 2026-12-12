@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 from openpyxl import Workbook
+from openpyxl.worksheet.table import Table
 from datetime import date
 from io import BytesIO
 
@@ -124,6 +125,7 @@ def make_complex_workbook():
     sheet["D9"].number_format = "0.0%"
     sheet["D10"].number_format = "0.0%"
     sheet.auto_filter.ref = "A4:E12"
+    sheet.add_table(Table(displayName="StressTable", ref="A4:E10"))
     sheet.row_dimensions[8].hidden = True
 
     output = BytesIO()
@@ -177,6 +179,7 @@ class SpreadsheetServiceTests(unittest.TestCase):
         ])
         self.assertIn("A1:E1", profile["merged_ranges"])
         self.assertEqual(profile["auto_filter_range"], "A4:E12")
+        self.assertIn("A4:E10", profile["table_filter_ranges"])
         self.assertGreaterEqual(profile["hidden_rows"], 1)
         self.assertEqual(profile["possible_summary_rows"], 1)
         self.assertEqual(profile["summary_row_indexes"], [5])
