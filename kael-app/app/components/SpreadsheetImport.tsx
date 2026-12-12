@@ -451,10 +451,6 @@ async function readEditableSheets(
     if (columnCount > 100) {
       throw new Error("A aba " + name + " ultrapassa o limite de 100 colunas.");
     }
-    if (matrix.length - 1 > 5000) {
-      throw new Error("A aba " + name + " ultrapassa o limite de 5.000 linhas.");
-    }
-
     const usedNames = new Set<string>();
     const columns = Array.from({ length: columnCount }, (_, index) => {
       const baseName = String(header[index] ?? "").trim() || "Coluna " + String(index + 1);
@@ -475,6 +471,10 @@ async function readEditableSheets(
       .map((row) =>
         columns.map((_, columnIndex) => spreadsheetCellToDisplay(row[columnIndex]))
       );
+
+    if (rows.length > 5000) {
+      throw new Error("A aba " + name + " ultrapassa o limite de 5.000 linhas de dados.");
+    }
 
     return { name, columns, rows };
   });
