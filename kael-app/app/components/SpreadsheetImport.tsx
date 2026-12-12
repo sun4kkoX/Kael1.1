@@ -744,7 +744,7 @@ export default function SpreadsheetImport({
     } finally {
       setDetailBusy(false);
     }
-  }, [detailBusy, loadArchivedDocuments, onClearSearchFocus]);
+  }, [detailBusy, onClearSearchFocus]);
 
 
   useEffect(() => {
@@ -1110,6 +1110,13 @@ export default function SpreadsheetImport({
 
       {detailBusy && !file && (
         <div className="siNotice siRestoreLoading" role="status">
+          <RefreshCw size={16} className="siSpin" />
+          <span>Restaurando sua última planilha e preparando a prévia...</span>
+        </div>
+      )}
+
+      {detailBusy && !file && (
+        <div className="siNotice" role="status">
           <RefreshCw size={16} className="siSpin" />
           <span>Restaurando sua última planilha e preparando a prévia...</span>
         </div>
