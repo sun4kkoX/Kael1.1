@@ -5,6 +5,7 @@ from spreadsheet_chat_service import (
     _extract_explicit_column_reference,
     _extract_requested_months,
     _classify_question_intent,
+    _filter_non_data_rows,
     _refine_intent_from_question,
     execute_spreadsheet_chat_intent,
 )
@@ -425,6 +426,74 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertEqual(_classify_question_intent("Quanto gastei?"), "consulta_direta")
         self.assertEqual(_classify_question_intent("Faça uma análise geral"), "analise_exploratoria")
         self.assertEqual(_classify_question_intent("Compare março e abril"), "comparacao_de_periodos")
+
+    def test_ambiguous_dates_require_format_confirmation_in_monthly_analysis(self):
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(
+                status="ready",
+                operation="sum_by_month",
+                value_column="Valor",
+                date_column="Data",
+                months=[3, 4],
+                year=2026,
+            ),
+            "Relatório",
+            ["Data", "Valor"],
+            [
+                ["03/04/2026", 100],
+                ["15/04/2026", 200],
+            ],
+            "calcule março e abril",
+        )
+        self.assertEqual(result["status"], "needs_clarification")
+        self.assertIn("ambíguas", result["answer"])
+        self.assertIn("dia/mês/ano", result["answer"])
+        self.assertNotIn("R$ 300,00", result["answer"])
+
+    def test_totals_and_observation_rows_are_excluded_unless_requested(self):
+        rows = [
+            ["A", "100"],
+            ["B", "200"],
+            ["Total geral", "300"],
+            ["Observação: usar como referência", "999"],
+        ]
+        metadata = {
+            "non_data_rows": [
+                {"data_row_index": 2, "sheet_row_number": 6, "kind": "summary"},
+                {"data_row_index": 3, "sheet_row_number": 7, "kind": "observation"},
+            ],
+        }
+        filtered, excluded = _filter_non_data_rows(rows, metadata, "Quanto foi o total?")
+        self.assertEqual(filtered, rows[:2])
+        self.assertEqual(len(excluded), 2)
+        self.assertEqual(
+            [item["sheet_row_number"] for item in excluded],
+            [6, 7],
+        )
+
+        all_rows, none_excluded = _filter_non_data_rows(
+            rows, metadata, "Qual valor está na linha de total geral?"
+        )
+        self.assertEqual(all_rows, rows)
+        self.assertEqual(none_excluded, [])
+
+    def test_original_raw_date_format_is_not_silently_reversed(self):
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(
+                status="ready",
+                operation="sum_by_month",
+                value_column="Valor",
+                date_column="Data",
+                months=[3, 4],
+                year=2026,
+            ),
+            "Datas",
+            ["Data", "Valor"],
+            [["04/03/2026", 100]],
+            "calcule março e abril",
+        )
+        self.assertEqual(result["status"], "needs_clarification")
+        self.assertIn("04/03/2026", result["answer"])
 
     def test_full_summary_includes_minimum_and_maximum_source_rows(self):
         result = execute_spreadsheet_chat_intent(
