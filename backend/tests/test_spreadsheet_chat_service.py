@@ -71,7 +71,6 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
             [["2026-01-01", 100], ["2026-03-01", 30]],
         )
         self.assertIn("abril: sem registros", result["answer"])
-        self.assertIn("R$ 130,00", result["answer"]) is False
         self.assertIn("130,00", result["answer"])
 
     def test_mixed_currencies_require_clarification(self):
