@@ -44,11 +44,12 @@ CHAT_INTENT_SCHEMA = {
         "group_column": {"type": "string"},
         "months": {"type": "array", "items": {"type": "integer"}},
         "year": {"type": "integer"},
+        "date_format": {"type": "string", "enum": ["", "DMY", "MDY"]},
         "clarification": {"type": "string"},
     },
     "required": [
         "status", "operation", "value_column", "date_column",
-        "group_column", "months", "year", "clarification",
+        "group_column", "months", "year", "date_format", "clarification",
     ],
 }
 
@@ -129,6 +130,7 @@ class SpreadsheetChatIntent(BaseModel):
     group_column: str = Field(default="", max_length=120)
     months: list[int] = Field(default_factory=list, max_length=12)
     year: int = Field(default=0, ge=0, le=9999)
+    date_format: Literal["", "DMY", "MDY"] = ""
     clarification: str = Field(default="", max_length=500)
 
 
