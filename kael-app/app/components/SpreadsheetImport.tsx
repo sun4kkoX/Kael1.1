@@ -1630,9 +1630,7 @@ export default function SpreadsheetImport({
     )).sort((a, b) => a - b);
   }, [currentEditableSheet, periodDateIndex]);
 
-  const dateCandidateKey = periodColumnCandidates.date.join("|");
-  const numericCandidateKey = periodColumnCandidates.numeric.join("|");
-  const availableYearsKey = availablePeriodYears.join("|");
+  const selectedPeriodMonthsKey = selectedPeriodMonths.join("|");
 
   useEffect(() => {
     const columns = currentEditableSheet?.columns ?? [];
@@ -1650,7 +1648,7 @@ export default function SpreadsheetImport({
           ? periodColumnCandidates.numeric[0]
           : ""
     );
-  }, [activeSheet, currentEditableSheet?.name, dateCandidateKey, numericCandidateKey]);
+  }, [activeSheet, currentEditableSheet?.name, periodColumnCandidates]);
 
   useEffect(() => {
     setPeriodYear((current) =>
@@ -1660,7 +1658,7 @@ export default function SpreadsheetImport({
           ? String(availablePeriodYears[0])
           : ""
     );
-  }, [activeSheet, periodDateColumn, availableYearsKey]);
+  }, [activeSheet, periodDateColumn, availablePeriodYears]);
 
   const selectedMonthNumbers = selectedPeriodMonths
     .map(Number)
@@ -1714,7 +1712,7 @@ export default function SpreadsheetImport({
       mixedUnits,
       invalidDateRows,
     };
-  }, [currentEditableSheet, periodDateIndex, periodValueIndex, periodYear, availableYearsKey, selectedPeriodMonths.join("|")]);
+  }, [currentEditableSheet, periodDateIndex, periodValueIndex, periodYear, availablePeriodYears, selectedPeriodMonthsKey]);
 
   const analysis = analysisResult?.sheets[activeSheet];
   const dashboard = analysis?.dashboard;
