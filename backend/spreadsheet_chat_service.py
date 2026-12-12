@@ -1184,7 +1184,10 @@ def _execute_monthly_analysis(
             }
         value_indexes = [value_index]
     else:
-        candidates = _numeric_candidates(columns, selected_rows)
+        candidates = [
+            index for index in _numeric_candidates(columns, selected_rows)
+            if index != date_index
+        ]
         preferred = _best_value_column(columns, selected_rows, candidates, question)
         value_indexes = [preferred] if preferred is not None else candidates
 
@@ -1223,6 +1226,11 @@ def _execute_monthly_analysis(
                 counts[unit] = counts.get(unit, 0) + 1
                 column_used_values += 1
                 all_used_rows.add(id(row))
+            compatible = _compatible_units(set(totals))
+            if "number" in totals and len(compatible) == 1:
+                target_unit = next(iter(compatible))
+                totals[target_unit] = totals.get(target_unit, Decimal("0")) + totals.pop("number")
+                counts[target_unit] = counts.get(target_unit, 0) + counts.pop("number")
             monthly_totals[month] = totals
             monthly_counts[month] = counts
         aggregate_by_column[value_index] = monthly_totals
