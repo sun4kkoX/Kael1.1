@@ -460,7 +460,7 @@ export default function SpreadsheetImport({
   const [activeSheet, setActiveSheet] = useState(0);
   const [archivedDocuments, setArchivedDocuments] = useState<ArchivedDocument[]>([]);
   const [archiveOrganizationId, setArchiveOrganizationId] = useState("");
-  const autoRestoreAttempted = useRef(false);
+  const autoRestoreAttemptedForOrganization = useRef("");
   const [libraryBusy, setLibraryBusy] = useState(true);
   const [libraryError, setLibraryError] = useState("");
   const [selectedArchivedDocument, setSelectedArchivedDocument] =
@@ -865,32 +865,32 @@ export default function SpreadsheetImport({
 
 
   useEffect(() => {
-    if (autoRestoreAttempted.current) return;
-
-    // Fast path: installations that already have the last-organization
-    // marker can start restoration without waiting for the archive listing.
-    let activeDocumentId = readLastActiveSpreadsheetHint()?.documentId ?? null;
-
-    // Compatibility path: older sessions saved only an organization-scoped
-    // document ID. Wait for the authenticated list to reveal the current
-    // organization, then restore the matching document as before.
-    if (!activeDocumentId) {
-      if (libraryBusy || !archiveOrganizationId) return;
-
-      activeDocumentId = readActiveSpreadsheetDocumentId(archiveOrganizationId);
-      const existsInCurrentOrganization = activeDocumentId
-        ? archivedDocuments.some((document) => document.id === activeDocumentId)
-        : false;
-
-      if (!activeDocumentId || !existsInCurrentOrganization) {
-        autoRestoreAttempted.current = true;
-        return;
-      }
+    if (
+      libraryBusy ||
+      !archiveOrganizationId ||
+      autoRestoreAttemptedForOrganization.current === archiveOrganizationId
+    ) {
+      return;
     }
 
-    autoRestoreAttempted.current = true;
+    const fastHint = readLastActiveSpreadsheetHint();
+    const organizationScopedId = readActiveSpreadsheetDocumentId(archiveOrganizationId);
+    const candidateId =
+      fastHint?.organizationId === archiveOrganizationId
+        ? fastHint.documentId
+        : organizationScopedId;
+
+    // Never open a stale cross-organization ID. The current organization's
+    // authenticated archive list is the source of truth before restoration.
+    const activeDocument = candidateId
+      ? archivedDocuments.find((document) => document.id === candidateId)
+      : null;
+
+    autoRestoreAttemptedForOrganization.current = archiveOrganizationId;
+    if (!activeDocument) return;
+
     const scheduledRestore = window.setTimeout(() => {
-      void openArchivedDocument({ id: activeDocumentId! });
+      void openArchivedDocument(activeDocument);
     }, 0);
 
     return () => window.clearTimeout(scheduledRestore);
