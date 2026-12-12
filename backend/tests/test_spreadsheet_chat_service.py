@@ -2,6 +2,8 @@ import unittest
 
 from spreadsheet_chat_service import (
     SpreadsheetChatIntent,
+    _extract_explicit_column_reference,
+    _extract_requested_months,
     _refine_intent_from_question,
     execute_spreadsheet_chat_intent,
 )
@@ -279,6 +281,112 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertEqual(result["operation"], "maximum")
         self.assertIn("R$ 250,00", result["answer"])
         self.assertIn("Coluna 2", result["answer"])
+
+    def test_explicit_generic_column_reference_20_is_resolved(self):
+        columns = [f"Coluna {index}" for index in range(1, 21)]
+        self.assertEqual(
+            _extract_explicit_column_reference("Quanto gastei na coluna 20?", columns),
+            "Coluna 20",
+        )
+        self.assertEqual(
+            _extract_explicit_column_reference("some a coluna vinte", columns),
+            "Coluna 20",
+        )
+
+    def test_month_names_are_extracted_and_classified_as_period_comparison(self):
+        self.assertEqual(_extract_requested_months("calcula março e abril"), [3, 4])
+        refined = _refine_intent_from_question(
+            "calcula março e abril",
+            SpreadsheetChatIntent(
+                status="needs_clarification",
+                operation="sum",
+                clarification="Qual coluna?",
+            ),
+            columns=["Data", "Valor"],
+        )
+        self.assertEqual(refined.status, "ready")
+        self.assertEqual(refined.operation, "sum_by_month")
+        self.assertEqual(refined.months, [3, 4])
+
+    def test_monthly_chat_detects_generic_date_column_and_formats_currency(self):
+        columns = ["Coluna 1", "Coluna 20", "Categoria"]
+        rows = [
+            ["01/03/2026", 100, "A"],
+            ["15/03/2026", 50, "B"],
+            ["02/04/2026", 200, "A"],
+        ]
+        metadata = {
+            "columns": [
+                {"name": "Coluna 20", "unit": "BRL (R$)"},
+            ],
+        }
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(
+                status="ready",
+                operation="sum_by_month",
+                value_column="Coluna 20",
+                months=[3, 4],
+                year=2026,
+            ),
+            "Relatório",
+            columns,
+            rows,
+            "calcule março e abril na coluna 20",
+            metadata,
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertIn("R$ 150,00", result["answer"])
+        self.assertIn("R$ 200,00", result["answer"])
+        self.assertIn("R$ 350,00", result["answer"])
+        self.assertIn("Como calculei", result["answer"])
+
+    def test_monthly_analysis_breaks_out_real_mixed_currencies(self):
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(
+                status="ready",
+                operation="sum_by_month",
+                value_column="Valor",
+                date_column="Data",
+                months=[3, 4],
+                year=2026,
+            ),
+            "Caixa",
+            ["Data", "Valor"],
+            [
+                ["2026-03-01", "R$ 100,00"],
+                ["2026-03-02", "US$ 50.00"],
+                ["2026-04-01", "R$ 25,00"],
+            ],
+            "calcule março e abril",
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertIn("R$ 100,00", result["answer"])
+        self.assertIn("US$ 50,00", result["answer"])
+        self.assertIn("R$ 125,00", result["answer"])
+        self.assertIn("não somei unidades diferentes", result["answer"])
+
+    def test_business_metrics_without_column_definition_are_not_guessed(self):
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(status="ready", operation="average"),
+            "Vendas",
+            ["Receita", "Pedidos"],
+            [[1000, 10], [1500, 12]],
+            "calcule meu ticket médio",
+        )
+        self.assertEqual(result["status"], "needs_clarification")
+        self.assertIn("definição usada no seu negócio", result["answer"])
+
+    def test_metadata_unit_hint_formats_plain_numeric_currency_column(self):
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(status="ready", operation="sum", value_column="Coluna 20"),
+            "Gastos",
+            ["Descrição", "Coluna 20"],
+            [["Aluguel", 1200], ["Mercado", 300]],
+            "Quanto eu gastei na coluna 20?",
+            {"columns": [{"name": "Coluna 20", "unit": "BRL (R$)"}]},
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertIn("R$ 1.500,00", result["answer"])
 
     def test_full_summary_includes_minimum_and_maximum_source_rows(self):
         result = execute_spreadsheet_chat_intent(
