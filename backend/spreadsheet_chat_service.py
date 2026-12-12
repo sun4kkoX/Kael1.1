@@ -6,7 +6,7 @@ inside KAEL's authenticated backend and all numeric results are computed here.
 import calendar
 import json
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Literal, Sequence
 
@@ -22,6 +22,10 @@ MAX_CHAT_HISTORY = 6
 MAX_CHAT_CELL_LENGTH = 10000
 MAX_CHAT_ROWS = 5000
 MAX_CHAT_COLUMNS = 100
+MONTH_LABELS = (
+    "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+)
 
 CHAT_INTENT_SCHEMA = {
     "type": "object",
@@ -157,7 +161,7 @@ def _parse_date(value: Any) -> date | None:
             serial = Decimal(str(value))
             if not serial.is_finite() or serial < 20000 or serial > 80000:
                 return None
-            return date(1899, 12, 30) + __import__("datetime").timedelta(days=int(serial))
+            return date(1899, 12, 30) + timedelta(days=int(serial))
         except (InvalidOperation, OverflowError, ValueError):
             return None
     if not isinstance(value, str) or not value.strip():
@@ -315,7 +319,7 @@ def execute_spreadsheet_chat_intent(
             if current_date.year == year and current_date.month in months
         ]
         if not selected:
-            month_names = ", ".join(calendar.month_name[m] for m in months)
+            month_names = ", ".join(MONTH_LABELS[m - 1] for m in months)
             return {
                 "status": "answered",
                 "operation": "sum_by_month",
@@ -338,20 +342,20 @@ def execute_spreadsheet_chat_intent(
             units.update(month_units)
             ignored_values += ignored
             if not month_rows:
-                label = calendar.month_name[month]
+                label = MONTH_LABELS[month - 1]
                 month_results.append(f"- **{label}:** sem registros")
             elif not values:
-                label = calendar.month_name[month]
+                label = MONTH_LABELS[month - 1]
                 month_results.append(f"- **{label}:** registros encontrados, mas sem valores numéricos válidos")
             else:
                 if len(month_units) > 1:
                     return {
                         "status": "needs_clarification",
-                        "answer": f"A coluna '{value_column}' mistura unidades ou moedas no mês {calendar.month_name[month]}. Separe os valores antes de somar.",
+                        "answer": f"A coluna '{value_column}' mistura unidades ou moedas no mês {MONTH_LABELS[month - 1]}. Separe os valores antes de somar.",
                     }
                 total = sum(values, Decimal("0"))
                 unit = next(iter(month_units))
-                month_results.append(f"- **{calendar.month_name[month]}:** {_format_value(total, unit)} ({len(values)} valores)")
+                month_results.append(f"- **{MONTH_LABELS[month - 1]}:** {_format_value(total, unit)} ({len(values)} valores)")
         if len(units) > 1:
             return {
                 "status": "needs_clarification",
