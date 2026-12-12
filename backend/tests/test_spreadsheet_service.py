@@ -195,11 +195,11 @@ class SpreadsheetServiceTests(unittest.TestCase):
         self.assertTrue(any("ambígua" in warning.lower() for warning in profile["warnings"]))
 
     def test_date_order_is_inferred_from_unambiguous_values_in_same_column(self):
-        content = (
-            "Data,Valor\\n"
-            "15/04/2026,100\\n"
-            "03/04/2026,200\\n"
-        ).encode("utf-8")
+        content = chr(10).join([
+            "Data,Valor",
+            "15/04/2026,100",
+            "03/04/2026,200",
+        ]).encode("utf-8")
         result = read_spreadsheet("datas.csv", content)
         profile = result["sheets"][0]["intelligence"]
         date_column = next(item for item in profile["columns"] if item["name"] == "Data")
