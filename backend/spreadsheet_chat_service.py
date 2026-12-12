@@ -1102,6 +1102,218 @@ def _spending_overview(
     }
 
 
+def _execute_monthly_analysis(
+    intent: SpreadsheetChatIntent,
+    sheet_name: str,
+    columns: Sequence[str],
+    rows: Sequence[Sequence[Any]],
+    question: str,
+) -> dict:
+    date_index = _find_date_column(columns, rows, intent.date_column)
+    if date_index is None:
+        return {
+            "status": "needs_clarification",
+            "answer": "Não consegui identificar com segurança a coluna de datas. Informe o cabeçalho que contém as datas.",
+        }
+
+    months = sorted(set(intent.months or _extract_requested_months(question)))
+    if not months or any(month < 1 or month > 12 for month in months):
+        return {
+            "status": "needs_clarification",
+            "answer": "Quais meses você quer consultar? Informe os nomes dos meses.",
+        }
+
+    dated_rows = []
+    years = set()
+    invalid_dates = 0
+    for row in rows:
+        parsed_date = _parse_date(row[date_index])
+        if parsed_date is None:
+            invalid_dates += 1
+            continue
+        years.add(parsed_date.year)
+        dated_rows.append((parsed_date, row))
+
+    year = intent.year
+    if year == 0:
+        if len(years) == 1:
+            year = next(iter(years))
+        elif len(years) > 1:
+            return {
+                "status": "needs_clarification",
+                "answer": (
+                    f"A coluna {columns[date_index]} contém mais de um ano "
+                    f"({', '.join(str(value) for value in sorted(years))}). "
+                    "Qual ano devo comparar?"
+                ),
+            }
+        else:
+            return {
+                "status": "needs_clarification",
+                "answer": f"Não encontrei datas reconhecíveis na coluna {columns[date_index]}.",
+            }
+
+    selected_by_month = {
+        month: [
+            row for parsed_date, row in dated_rows
+            if parsed_date.year == year and parsed_date.month == month
+        ]
+        for month in months
+    }
+    selected_rows = [
+        row for month_rows in selected_by_month.values() for row in month_rows
+    ]
+    if not selected_rows:
+        return {
+            "status": "answered",
+            "operation": "sum_by_month",
+            "answer": (
+                f"Não encontrei registros para "
+                f"{', '.join(MONTH_LABELS[month - 1] for month in months)} de {year} "
+                f"na aba {sheet_name}."
+            ),
+            "used_rows": 0,
+        }
+
+    if intent.value_column:
+        value_index = _column_index(columns, intent.value_column)
+        if value_index is None:
+            return {
+                "status": "needs_clarification",
+                "answer": f"Não encontrei a coluna {intent.value_column} nesta aba.",
+            }
+        value_indexes = [value_index]
+    else:
+        candidates = _numeric_candidates(columns, selected_rows)
+        preferred = _best_value_column(columns, selected_rows, candidates, question)
+        value_indexes = [preferred] if preferred is not None else candidates
+
+    if not value_indexes:
+        return {
+            "status": "needs_clarification",
+            "answer": "Encontrei as datas, mas não encontrei colunas numéricas para somar nesse período.",
+        }
+
+    multiple_columns = len(value_indexes) > 1
+    sections = [
+        f"**Comparação de {', '.join(MONTH_LABELS[m - 1] for m in months)} de {year}**",
+        f"Período filtrado pela coluna **{columns[date_index]}** na aba **{sheet_name}**.",
+    ]
+    all_used_values = 0
+    all_used_rows = set()
+    aggregate_by_column: dict[int, dict[int, dict[str, Decimal]]] = {}
+
+    for value_index in value_indexes:
+        column = columns[value_index]
+        monthly_totals: dict[int, dict[str, Decimal]] = {}
+        monthly_counts: dict[int, dict[str, int]] = {}
+        column_used_values = 0
+        for month in months:
+            month_rows = selected_by_month[month]
+            totals: dict[str, Decimal] = {}
+            counts: dict[str, int] = {}
+            for row in month_rows:
+                if value_index >= len(row):
+                    continue
+                amount = parse_number(row[value_index])
+                if amount is None or amount[1] == "percent":
+                    continue
+                _, unit = amount
+                totals[unit] = totals.get(unit, Decimal("0")) + amount[0]
+                counts[unit] = counts.get(unit, 0) + 1
+                column_used_values += 1
+                all_used_rows.add(id(row))
+            monthly_totals[month] = totals
+            monthly_counts[month] = counts
+        aggregate_by_column[value_index] = monthly_totals
+        all_used_values += column_used_values
+
+        if multiple_columns:
+            sections.append(f"\n**Coluna {column + '' if False else column}**")
+        for month in months:
+            month_rows = selected_by_month[month]
+            totals = monthly_totals[month]
+            if not month_rows:
+                sections.append(f"- **{MONTH_LABELS[month - 1]}:** sem registros.")
+            elif not totals:
+                sections.append(
+                    f"- **{MONTH_LABELS[month - 1]}:** {len(month_rows)} registros, "
+                    "mas sem valores numéricos válidos."
+                )
+            else:
+                formatted_totals = [
+                    f"{_format_value(total, unit)} ({monthly_counts[month][unit]} valores)"
+                    for unit, total in sorted(totals.items())
+                ]
+                sections.append(
+                    f"- **{MONTH_LABELS[month - 1]} — {column}:** "
+                    + " / ".join(formatted_totals)
+                )
+
+        if len(months) == 2:
+            first_total = monthly_totals[months[0]]
+            second_total = monthly_totals[months[1]]
+            if len(first_total) == 1 and len(second_total) == 1:
+                first_unit, first_value = next(iter(first_total.items()))
+                second_unit, second_value = next(iter(second_total.items()))
+                if first_unit == second_unit:
+                    difference = second_value - first_value
+                    if first_value != 0:
+                        percentage = difference / abs(first_value) * Decimal("100")
+                        direction = "aumento" if difference > 0 else "queda" if difference < 0 else "estabilidade"
+                        sections.append(
+                            f"**Variação de {MONTH_LABELS[months[0] - 1]} para "
+                            f"{MONTH_LABELS[months[1] - 1]} em {column}:** "
+                            f"{direction} de {_format_value(abs(difference), first_unit)} "
+                            f"({percentage.quantize(Decimal('0.01'))}%)."
+                        )
+                    else:
+                        sections.append(
+                            f"**Variação de {MONTH_LABELS[months[0] - 1]} para "
+                            f"{MONTH_LABELS[months[1] - 1]} em {column}:** "
+                            f"{_format_value(difference, first_unit)}; não calculei percentual porque o mês inicial é zero."
+                        )
+
+    if multiple_columns:
+        sections.insert(
+            2,
+            "Não identifiquei uma única coluna de valor; por isso, calculei cada coluna numérica separadamente, sem misturar unidades.",
+        )
+    else:
+        value_column = columns[value_indexes[0]]
+        totals_by_unit: dict[str, Decimal] = {}
+        for month in months:
+            for unit, total in aggregate_by_column[value_indexes[0]][month].items():
+                totals_by_unit[unit] = totals_by_unit.get(unit, Decimal("0")) + total
+        if len(totals_by_unit) == 1:
+            unit, total = next(iter(totals_by_unit.items()))
+            sections.append(
+                f"**Total dos meses solicitados em {value_column}:** {_format_value(total, unit)}."
+            )
+        elif totals_by_unit:
+            sections.append(
+                "**Totais separados por moeda/unidade; não somei unidades diferentes:** "
+                + " · ".join(
+                    f"{unit}: {_format_value(total, unit)}"
+                    for unit, total in sorted(totals_by_unit.items())
+                )
+            )
+
+    sections.append(
+        f"**Como calculei:** filtrei {len(selected_rows)} registro(s) por "
+        f"{columns[date_index]} no ano {year}; somei somente valores numéricos válidos "
+        f"nas colunas indicadas. {invalid_dates} linha(s) com datas não reconhecidas ficaram fora."
+    )
+    return {
+        "status": "answered",
+        "operation": "sum_by_month",
+        "answer": "\n".join(sections),
+        "used_rows": len(selected_rows),
+        "used_values": all_used_values,
+        "ignored_dates": invalid_dates,
+    }
+
+
 def execute_spreadsheet_chat_intent(
     intent: SpreadsheetChatIntent,
     sheet_name: str,
