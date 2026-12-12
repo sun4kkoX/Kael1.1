@@ -26,6 +26,25 @@ def make_xlsx():
     return buffer.getvalue()
 
 
+def make_multi_sheet_xlsx():
+    workbook = Workbook()
+    vendas = workbook.active
+    vendas.title = "Vendas"
+    vendas.append(["Data", "Produto", "Receita (R$)"])
+    vendas.append([date(2026, 3, 2), "Café", 1500])
+
+    custos = workbook.create_sheet("Custos")
+    custos.append(["Data", "Categoria", "Valor (R$)"])
+    custos.append([date(2026, 3, 3), "Aluguel", 800])
+
+    observacoes = workbook.create_sheet("Observacoes")
+    observacoes.append(["Tipo", "Detalhe"])
+    observacoes.append(["Aviso", "Conferir os lançamentos"])
+
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
+
 def rewrite_xlsx(content, extra_entries=None):
     output = BytesIO()
     with zipfile.ZipFile(BytesIO(content), "r") as source:
@@ -225,6 +244,20 @@ class SpreadsheetServiceTests(unittest.TestCase):
         self.assertEqual(date_column["ambiguous_date_count"], 0)
         self.assertEqual(date_column["date_min"], "2026-04-03")
         self.assertEqual(date_column["date_max"], "2026-04-15")
+
+    def test_import_preserves_all_named_worksheets_in_original_order(self):
+        content = make_multi_sheet_xlsx()
+
+        preview = read_spreadsheet("multi_abas.xlsx", content)
+        analysis = read_spreadsheet_for_analysis("multi_abas.xlsx", content)
+        expected_names = ["Vendas", "Custos", "Observacoes"]
+
+        self.assertEqual(preview["sheet_count"], 3)
+        self.assertEqual([sheet["name"] for sheet in preview["sheets"]], expected_names)
+        self.assertEqual([sheet["name"] for sheet in analysis["sheets"]], expected_names)
+        self.assertEqual(preview["sheets"][1]["columns"], ["Data", "Categoria", "Valor (R$)"])
+        self.assertEqual(preview["sheets"][1]["preview"][0][1], "Aluguel")
+        self.assertEqual(analysis["sheets"][2]["rows"][0], ["Aviso", "Conferir os lançamentos"])
 
     def test_excel_analysis_reads_all_rows(self):
         result = read_spreadsheet_for_analysis(
