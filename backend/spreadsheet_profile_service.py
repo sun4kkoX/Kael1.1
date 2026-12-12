@@ -33,14 +33,45 @@ def _is_ambiguous_date_text(value: Any) -> bool:
     return 1 <= first <= 12 and 1 <= second <= 12 and first != second
 
 
-def _as_date(value: Any):
+def _infer_date_format_values(values: Sequence[Any]) -> str:
+    observed = set()
+    for value in values:
+        if not isinstance(value, str):
+            continue
+        match = re.fullmatch(r"\\s*(\\d{1,2})/(\\d{1,2})/(\\d{4})\\s*", value)
+        if not match:
+            continue
+        first, second = int(match.group(1)), int(match.group(2))
+        if first > 12 and 1 <= second <= 12:
+            observed.add("DMY")
+        elif second > 12 and 1 <= first <= 12:
+            observed.add("MDY")
+    if len(observed) > 1:
+        return "MIXED"
+    return next(iter(observed), "")
+
+
+def _as_date(value: Any, date_format: str = ""):
     if isinstance(value, datetime):
         return value.date()
     if isinstance(value, date):
         return value
-    if not isinstance(value, str) or _is_ambiguous_date_text(value):
+    if not isinstance(value, str):
         return None
     raw = value.strip()
+    if _is_ambiguous_date_text(raw):
+        if date_format == "DMY":
+            return datetime.strptime(raw, "%d/%m/%Y").date()
+        if date_format == "MDY":
+            return datetime.strptime(raw, "%m/%d/%Y").date()
+        return None
+    slash_match = re.fullmatch(r"(\\d{1,2})/(\\d{1,2})/(\\d{4})", raw)
+    if slash_match:
+        first, second = int(slash_match.group(1)), int(slash_match.group(2))
+        if second > 12:
+            return datetime.strptime(raw, "%m/%d/%Y").date()
+        if first > 12:
+            return datetime.strptime(raw, "%d/%m/%Y").date()
     for pattern in (
         "%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%d-%m-%Y",
         "%d.%m.%Y", "%Y-%m", "%m/%Y",
@@ -230,8 +261,16 @@ def _profile_sheet(
         non_empty_values = [value for value in values if not _is_empty(value)]
         missing = len(values) - len(non_empty_values)
         unique_values = len({str(value).strip().casefold() for value in non_empty_values})
-        dates = [parsed for value in non_empty_values if (parsed := _as_date(value))]
-        ambiguous_dates = sum(_is_ambiguous_date_text(value) for value in non_empty_values)
+        date_format = _infer_date_format_values(non_empty_values)
+        dates = [
+            parsed for value in non_empty_values
+            if (parsed := _as_date(value, date_format))
+        ]
+        ambiguous_dates = sum(
+            _is_ambiguous_date_text(value)
+            for value in non_empty_values
+            if date_format not in {"DMY", "MDY"}
+        )
         date_values.extend(dates)
 
         role, meaning = _meaning(name)
@@ -272,6 +311,7 @@ def _profile_sheet(
             "business_definition": definition_status,
                 "date_min": min(dates).isoformat() if dates else None,
             "date_max": max(dates).isoformat() if dates else None,
+            "date_format": date_format or "not_inferred",
             "ambiguous_date_count": ambiguous_dates,
         })
 
