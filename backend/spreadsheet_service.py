@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from spreadsheet_profile_service import build_spreadsheet_profiles
+
 MAX_FILE_SIZE = 10 * 1024 * 1024
 MAX_ROWS = 5000
 MAX_COLUMNS = 100
@@ -380,13 +382,26 @@ def _load_frames(filename, content):
     return Path(filename).name, extension.lstrip("."), frames
 
 
-def read_spreadsheet(filename, content):
-    safe_name, file_format, frames = _load_frames(filename, content)
-    sheets = []
-
+def _profile_input_sheets(frames):
+    items = []
     for name, frame in frames:
         columns = _clean_columns(frame)
+        rows = [
+            [_json_value(value) for value in row]
+            for row in frame.itertuples(index=False, name=None)
+        ]
+        items.append({"name": name, "columns": columns, "rows": rows})
+    return items
 
+
+def read_spreadsheet(filename, content):
+    safe_name, file_format, frames = _load_frames(filename, content)
+    profile_inputs = _profile_input_sheets(frames)
+    profiles = build_spreadsheet_profiles(safe_name, content, profile_inputs)
+    sheets = []
+
+    for (name, frame), profile_input in zip(frames, profile_inputs):
+        columns = profile_input["columns"]
         preview = [
             [_json_value(value) for value in row]
             for row in frame.head(MAX_PREVIEW_ROWS).itertuples(
@@ -401,6 +416,7 @@ def read_spreadsheet(filename, content):
             "column_count": len(columns),
             "preview": preview,
             "preview_truncated": len(frame) > MAX_PREVIEW_ROWS,
+            "intelligence": profiles.get(name, {}),
         })
 
     return {
@@ -413,21 +429,19 @@ def read_spreadsheet(filename, content):
 
 def read_spreadsheet_for_analysis(filename, content):
     safe_name, file_format, frames = _load_frames(filename, content)
+    profile_inputs = _profile_input_sheets(frames)
+    profiles = build_spreadsheet_profiles(safe_name, content, profile_inputs)
     sheets = []
 
-    for name, frame in frames:
-        columns = _clean_columns(frame)
-
-        rows = [
-            [_json_value(value) for value in row]
-            for row in frame.itertuples(index=False, name=None)
-        ]
-
+    for profile_input in profile_inputs:
+        name = profile_input["name"]
+        rows = profile_input["rows"]
         sheets.append({
             "name": name,
-            "columns": columns,
+            "columns": profile_input["columns"],
             "rows": rows,
             "row_count": len(rows),
+            "intelligence": profiles.get(name, {}),
         })
 
     return {
