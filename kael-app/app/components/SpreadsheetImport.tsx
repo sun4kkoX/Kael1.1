@@ -1706,7 +1706,7 @@ export default function SpreadsheetImport({
               })),
               active_filter_columns: hasDraftChanges ? [] : (profile.active_filter_columns ?? []).slice(0, 20),
               active_filter_count: hasDraftChanges ? 0 : profile.active_filter_count,
-              formula_details: hasDraftChanges ? [] : (profile.formula_details ?? []).slice(0, 100).map((item) => ({
+              formula_details: hasDraftChanges ? [] : (profile.formula_details ?? []).slice(0, 50).map((item) => ({
                 cell: item.cell,
                 column: item.column,
                 formula: item.formula.slice(0, 160),
