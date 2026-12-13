@@ -11,6 +11,7 @@ from spreadsheet_chat_service import (
     _refine_intent_from_question,
     execute_spreadsheet_chat_intent,
     chat_with_spreadsheet,
+    parse_spreadsheet_chat_intent,
 )
 
 
@@ -635,6 +636,19 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         )
         self.assertEqual(refined.status, "ready")
         self.assertEqual(refined.operation, "show_records")
+
+    def test_literal_listing_wins_over_all_columns_summary_shortcut(self):
+        question = (
+            "Reproduza literalmente o conteúdo das 4 linhas da aba Observacoes, "
+            "incluindo todas as colunas. Organize em uma tabela, preservando os textos."
+        )
+        intent = parse_spreadsheet_chat_intent(
+            question,
+            "Observacoes",
+            ["Moeda", "Valores monetários estão em reais (R$)."],
+        )
+        self.assertEqual(intent.status, "ready")
+        self.assertEqual(intent.operation, "show_records")
 
     def test_show_records_preserves_all_cells_and_non_data_rows(self):
         columns = ["Tipo", "Observação"]
