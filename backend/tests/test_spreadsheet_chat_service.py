@@ -665,6 +665,18 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertEqual(intent.status, "ready")
         self.assertEqual(intent.operation, "structure")
 
+    def test_row_filter_request_is_not_misclassified_as_structure_audit(self):
+        refined = _refine_intent_from_question(
+            "Filtre as vendas por março",
+            SpreadsheetChatIntent(
+                status="ready",
+                operation="sum",
+                value_column="Receita",
+            ),
+            columns=["Data", "Receita"],
+        )
+        self.assertNotEqual(refined.operation, "structure")
+
     def test_structure_answer_lists_all_formula_cells_and_layout_metadata(self):
         metadata = {
             "formula_count": 4,
