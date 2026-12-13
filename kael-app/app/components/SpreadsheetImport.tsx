@@ -84,6 +84,31 @@ type SpreadsheetIntelligenceProfile = {
   ambiguous_date_count?: number;
   merged_ranges?: string[];
   auto_filter_range?: string | null;
+  table_filter_ranges?: string[];
+  tables?: Array<{
+    name: string;
+    ref: string;
+    has_filter: boolean;
+    active_filter_count: number;
+  }>;
+  active_filter_columns?: Array<{
+    range: string;
+    column_index: number | null;
+  }>;
+  active_filter_count?: number;
+  formula_details?: Array<{
+    cell: string;
+    column: string;
+    formula: string;
+    cached_result?: string | null;
+    row_kind?: "data" | "summary" | "observation";
+  }>;
+  formula_details_truncated?: boolean;
+  formula_audit?: Array<{
+    column: string;
+    state: string;
+    count: number;
+  }>;
   hidden_rows?: number;
   formula_count?: number;
   formula_error_count?: number;
@@ -1668,6 +1693,26 @@ export default function SpreadsheetImport({
               observation_row_indexes: hasDraftChanges ? [] : profile.observation_row_indexes,
               non_data_rows: hasDraftChanges ? [] : (profile.non_data_rows ?? []).slice(0, 100),
               ambiguous_date_count: hasDraftChanges ? 0 : profile.ambiguous_date_count,
+              merged_ranges: hasDraftChanges ? [] : (profile.merged_ranges ?? []).slice(0, 30),
+              auto_filter_range: hasDraftChanges ? null : profile.auto_filter_range,
+              table_filter_ranges: hasDraftChanges ? [] : (profile.table_filter_ranges ?? []).slice(0, 10),
+              tables: hasDraftChanges ? [] : (profile.tables ?? []).slice(0, 20).map((table) => ({
+                name: table.name,
+                ref: table.ref,
+                has_filter: table.has_filter,
+                active_filter_count: table.active_filter_count,
+              })),
+              active_filter_columns: hasDraftChanges ? [] : (profile.active_filter_columns ?? []).slice(0, 20),
+              active_filter_count: hasDraftChanges ? 0 : profile.active_filter_count,
+              formula_details: hasDraftChanges ? [] : (profile.formula_details ?? []).slice(0, 100).map((item) => ({
+                cell: item.cell,
+                column: item.column,
+                formula: item.formula.slice(0, 160),
+                cached_result: item.cached_result?.slice(0, 80) ?? null,
+                row_kind: item.row_kind,
+              })),
+              formula_details_truncated: hasDraftChanges ? false : profile.formula_details_truncated,
+              formula_audit: hasDraftChanges ? [] : (profile.formula_audit ?? []).slice(0, 20),
               formula_count: hasDraftChanges ? 0 : profile.formula_count,
               formula_error_count: hasDraftChanges ? 0 : profile.formula_error_count,
               uncalculated_formula_count: hasDraftChanges ? 0 : profile.uncalculated_formula_count,
