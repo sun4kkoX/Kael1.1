@@ -104,6 +104,7 @@ type SpreadsheetIntelligenceProfile = {
     row_kind?: "data" | "summary" | "observation";
   }>;
   formula_details_truncated?: boolean;
+  structure_metadata_available?: boolean;
   formula_audit?: Array<{
     column: string;
     state: string;
@@ -1693,6 +1694,7 @@ export default function SpreadsheetImport({
               observation_row_indexes: hasDraftChanges ? [] : profile.observation_row_indexes,
               non_data_rows: hasDraftChanges ? [] : (profile.non_data_rows ?? []).slice(0, 100),
               ambiguous_date_count: hasDraftChanges ? 0 : profile.ambiguous_date_count,
+              structure_metadata_available: !hasDraftChanges,
               merged_ranges: hasDraftChanges ? [] : (profile.merged_ranges ?? []).slice(0, 30),
               auto_filter_range: hasDraftChanges ? null : profile.auto_filter_range,
               table_filter_ranges: hasDraftChanges ? [] : (profile.table_filter_ranges ?? []).slice(0, 10),
