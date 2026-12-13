@@ -717,6 +717,24 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertIn("VendasFiltro", result["answer"])
         self.assertIn("A4:E7", result["answer"])
 
+    def test_structure_audit_does_not_claim_stale_metadata_for_draft_edits(self):
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(status="ready", operation="structure"),
+            "Vendas",
+            ["Data", "Receita"],
+            [],
+            "Informe a estrutura",
+            {
+                "structure_metadata_available": False,
+                "formula_count": 4,
+                "merged_ranges": ["A1:E1"],
+            },
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertIn("alterações em rascunho", result["answer"])
+        self.assertNotIn("Total: 4", result["answer"])
+        self.assertNotIn("A1:E1", result["answer"])
+
     def test_show_records_preserves_all_cells_and_non_data_rows(self):
         columns = ["Tipo", "Observação"]
         rows = [
