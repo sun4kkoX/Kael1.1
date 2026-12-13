@@ -1858,7 +1858,7 @@ def _show_structure(
         return {
             "status": "answered",
             "operation": "structure",
-            "answer": "\\n\\n".join(sections),
+            "answer": "\n\n".join(sections),
             "used_rows": 0,
         }
     if not has_structure_metadata:
