@@ -32,7 +32,7 @@ MONTH_LABELS = (
 OPERATIONS = [
     "sum", "average", "count", "minimum", "maximum",
     "sum_by_month", "group_sum", "top_groups", "bottom_groups",
-    "top_records", "bottom_records", "summary", "spending_overview", "trend", "show_records",
+    "top_records", "bottom_records", "summary", "spending_overview", "trend", "show_records", "structure",
 ]
 
 CHAT_INTENT_SCHEMA = {
