@@ -2020,6 +2020,9 @@ def execute_spreadsheet_chat_intent(
     metadata: dict | None = None,
 ) -> dict:
     """Run deterministic spreadsheet operations against the supplied worksheet."""
+    if intent.operation == "structure":
+        return _show_structure(sheet_name, columns, metadata)
+
     if intent.operation == "show_records":
         return _show_literal_records(sheet_name, columns, rows)
 
@@ -2032,9 +2035,6 @@ def execute_spreadsheet_chat_intent(
             "status": "needs_clarification",
             "answer": intent.clarification or "Pode indicar qual informação deseja consultar?",
         }
-
-    if intent.operation == "structure":
-        return _show_structure(sheet_name, columns, metadata)
 
     if intent.operation == "count":
         return {
