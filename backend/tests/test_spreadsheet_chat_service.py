@@ -717,6 +717,37 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertIn("VendasFiltro", result["answer"])
         self.assertIn("A4:E7", result["answer"])
 
+    def test_structure_audit_warns_when_formula_reference_list_is_truncated(self):
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(status="ready", operation="structure"),
+            "Vendas",
+            ["Data", "Receita"],
+            [],
+            "Informe as fórmulas",
+            {
+                "formula_count": 51,
+                "columns": [{
+                    "name": "Receita",
+                    "formula_count": 51,
+                    "formula_data_count": 50,
+                    "formula_summary_count": 1,
+                }],
+                "formula_details": [{
+                    "cell": "B2",
+                    "column": "Receita",
+                    "formula": "=A2*2",
+                    "row_kind": "data",
+                }],
+                "formula_details_truncated": True,
+                "merged_ranges": [],
+                "tables": [],
+                "table_filter_ranges": [],
+                "active_filter_count": 0,
+            },
+        )
+        self.assertIn("Total: 51", result["answer"])
+        self.assertIn("A lista de referências foi limitada", result["answer"])
+
     def test_structure_audit_does_not_claim_stale_metadata_for_draft_edits(self):
         result = execute_spreadsheet_chat_intent(
             SpreadsheetChatIntent(status="ready", operation="structure"),
