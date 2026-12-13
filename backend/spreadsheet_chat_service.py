@@ -145,10 +145,27 @@ def parse_spreadsheet_chat_intent(
     question_history: Sequence[str] = (),
     metadata: dict | None = None,
 ) -> SpreadsheetChatIntent:
+    # Structural audits are deterministic and take priority even when the
+    # prompt mentions records or rows as part of the formula description.
     if _is_structure_request(question):
         return SpreadsheetChatIntent(
             status="ready",
             operation="structure",
+            clarification="",
+        )
+
+    # Literal listings and broad summaries are also deterministic. They must
+    # remain available when Gemini is disabled in local tests or deployment.
+    if _is_record_listing_request(question):
+        return SpreadsheetChatIntent(
+            status="ready",
+            operation="show_records",
+            clarification="",
+        )
+    if _is_all_data_request(question):
+        return SpreadsheetChatIntent(
+            status="ready",
+            operation="summary",
             clarification="",
         )
 
@@ -166,21 +183,6 @@ def parse_spreadsheet_chat_intent(
         for item in question_history[-MAX_CHAT_HISTORY:]
         if isinstance(item, str) and item.strip()
     ]
-    # Explicit literal row/record listing takes precedence over the generic
-    # "all columns/data" summary shortcut, including prompts that say
-    # "include all columns".
-    if _is_record_listing_request(question):
-        return SpreadsheetChatIntent(
-            status="ready",
-            operation="show_records",
-            clarification="",
-        )
-    if _is_all_data_request(question):
-        return SpreadsheetChatIntent(
-            status="ready",
-            operation="summary",
-            clarification="",
-        )
 
     column_dictionary = []
     for item in (metadata or {}).get("columns", [])[:100]:
