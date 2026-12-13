@@ -213,6 +213,9 @@ def _profile_sheet(
     formula_cell_count = 0
     formula_error_count = 0
     uncalculated_formula_count = 0
+    # Keep a bounded, workbook-wide list for precise structural questions.
+    formula_details = []
+    max_formula_details = 100
 
     for index, name in enumerate(columns):
         values = [row[index] if index < len(row) else None for row in data_rows]
@@ -244,6 +247,14 @@ def _profile_sheet(
                         "cached_result": str(cached)[:120] if cached is not None else None,
                         "row_kind": row_kind or "data",
                     })
+                    if len(formula_details) < max_formula_details:
+                        formula_details.append({
+                            "cell": cell.coordinate,
+                            "column": str(name),
+                            "formula": raw[:160],
+                            "cached_result": str(cached)[:80] if cached is not None else None,
+                            "row_kind": row_kind or "data",
+                        })
                     if row_kind is None:
                         formula_data_count += 1
                     elif row_kind == "summary":
@@ -367,6 +378,7 @@ def _profile_sheet(
     merged_ranges = []
     auto_filter_range = None
     table_filter_ranges = []
+    table_details = []
     active_filter_columns = []
     hidden_rows = 0
     if worksheet is not None:
@@ -381,8 +393,15 @@ def _profile_sheet(
         for table in worksheet.tables.values():
             table_filter_ranges.append(str(table.ref))
             table_filter = getattr(table, "autoFilter", None)
+            table_filter_columns = getattr(table_filter, "filterColumn", []) or []
+            table_details.append({
+                "name": str(getattr(table, "displayName", "")),
+                "ref": str(table.ref),
+                "has_filter": table_filter is not None,
+                "active_filter_count": len(table_filter_columns),
+            })
             if table_filter is not None:
-                for item in getattr(table_filter, "filterColumn", []) or []:
+                for item in table_filter_columns:
                     active_filter_columns.append({
                         "range": str(table.ref),
                         "column_index": getattr(item, "colId", None),
@@ -470,8 +489,11 @@ def _profile_sheet(
         "merged_ranges": merged_ranges,
         "auto_filter_range": auto_filter_range,
         "table_filter_ranges": table_filter_ranges[:10],
+        "tables": table_details[:20],
         "active_filter_columns": active_filter_columns[:20],
         "active_filter_count": len(active_filter_columns),
+        "formula_details": formula_details,
+        "formula_details_truncated": formula_cell_count > len(formula_details),
         "hidden_rows": hidden_rows,
         "formula_count": formula_cell_count,
         "formula_error_count": formula_error_count,
