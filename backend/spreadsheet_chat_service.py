@@ -289,12 +289,22 @@ def _is_structure_request(question: str) -> bool:
         return True
     if _contains_any(text, (
         "mesclad", "mesclagem", "celula combinada", "celulas combinadas",
-        "autofilter", "auto filter", "filtro", "painel congelado",
+        "autofilter", "auto filter", "painel congelado",
         "linha congelada", "coluna congelada", "linha oculta", "linhas ocultas",
         "coluna oculta", "colunas ocultas", "estrutura da planilha",
         "estrutura do arquivo", "estrutura da aba", "layout da planilha",
         "referencia de celula", "referencias de celulas",
     )):
+        return True
+    asks_about_filter_configuration = (
+        re.search(r"\bfiltros?\b", text)
+        and _contains_any(text, (
+            "ha filtro", "existe filtro", "possui filtro", "filtro ativo",
+            "filtros ativos", "filtro configurado", "filtros configurados",
+            "intervalo de filtro",
+        ))
+    )
+    if asks_about_filter_configuration:
         return True
     asks_about_table = re.search(r"\btabelas?\b", text) and _contains_any(
         text,
