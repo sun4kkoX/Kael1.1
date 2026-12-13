@@ -72,6 +72,7 @@ REGRAS:
    os dados da linha correspondente.
 6. "Quais foram os maiores/menores gastos?" = top_records/bottom_records.
 6A. Pedidos para reproduzir, listar, mostrar, copiar ou transcrever registros/linhas completos = show_records; preserve a ordem e inclua todas as linhas, inclusive observações, duplicatas e totalizações.
+6B. Pedidos sobre fórmulas, referências de células, células mescladas, tabelas, filtros ou estrutura do arquivo = structure; responda apenas com os metadados estruturais recebidos, sem inferir propriedades ausentes.
 7. "O que a planilha mostra?", "resuma" ou "faça uma análise geral" = summary.
 8. "Qual eu gastei mais?" ou "onde está concentrada a despesa?" = spending_overview,
    que compara o total e os principais grupos encontrados na planilha.
@@ -126,7 +127,7 @@ class SpreadsheetChatIntent(BaseModel):
     operation: Literal[
         "sum", "average", "count", "minimum", "maximum",
         "sum_by_month", "group_sum", "top_groups", "bottom_groups",
-        "top_records", "bottom_records", "summary", "spending_overview", "trend", "show_records",
+        "top_records", "bottom_records", "summary", "spending_overview", "trend", "show_records", "structure",
     ]
     value_column: str = Field(default="", max_length=120)
     date_column: str = Field(default="", max_length=120)
@@ -144,6 +145,13 @@ def parse_spreadsheet_chat_intent(
     question_history: Sequence[str] = (),
     metadata: dict | None = None,
 ) -> SpreadsheetChatIntent:
+    if _is_structure_request(question):
+        return SpreadsheetChatIntent(
+            status="ready",
+            operation="structure",
+            clarification="",
+        )
+
     if settings.KAEL_AI_MODE != "gemini":
         raise RuntimeError(
             "O chat inteligente exige KAEL_AI_MODE=gemini no backend."
@@ -274,6 +282,28 @@ def _is_record_listing_request(question: str) -> bool:
     return mentions_rows and asks_to_list
 
 
+def _is_structure_request(question: str) -> bool:
+    """Recognize workbook-structure questions before record-listing shortcuts."""
+    text = _normalized_text(question)
+    if re.search(r"\bformulas?\b", text):
+        return True
+    if _contains_any(text, (
+        "mesclad", "mesclagem", "celula combinada", "celulas combinadas",
+        "autofilter", "auto filter", "filtro", "painel congelado",
+        "linha congelada", "coluna congelada", "linha oculta", "linhas ocultas",
+        "coluna oculta", "colunas ocultas", "estrutura da planilha",
+        "estrutura do arquivo", "estrutura da aba", "layout da planilha",
+        "referencia de celula", "referencias de celulas",
+    )):
+        return True
+    asks_about_table = re.search(r"\btabelas?\b", text) and _contains_any(
+        text,
+        ("filtro", "nome", "intervalo", "referencia", "existe", "identifique",
+         "identificar", "detectada", "detectadas", "estrutura", "configurada"),
+    )
+    return bool(asks_about_table)
+
+
 def _refine_intent_from_question(
     question: str,
     intent: SpreadsheetChatIntent,
@@ -282,6 +312,15 @@ def _refine_intent_from_question(
 ) -> SpreadsheetChatIntent:
     """Give common, unambiguous questions deterministic intent defaults."""
     text = _normalized_text(question)
+    if _is_structure_request(question):
+        return intent.model_copy(update={
+            "status": "ready",
+            "operation": "structure",
+            "value_column": "",
+            "date_column": "",
+            "group_column": "",
+            "clarification": "",
+        })
     if _is_record_listing_request(question):
         return intent.model_copy(update={
             "status": "ready",
@@ -561,6 +600,8 @@ def _find_date_column(
 
 def _classify_question_intent(question: str) -> str:
     text = _normalized_text(question)
+    if _is_structure_request(question):
+        return "auditoria_estrutural"
     if _extract_requested_months(question) and _contains_any(
         text, ("compare", "comparar", "variacao", "evolucao", "quanto", "calcule", "calcula", "some", "total")
     ):
@@ -1788,6 +1829,158 @@ def _format_literal_table_cell(value: Any) -> str:
     return str(value).replace("|", "\\|").replace("\r\n", "<br>").replace("\r", "<br>").replace("\n", "<br>")
 
 
+def _show_structure(
+    sheet_name: str,
+    columns: Sequence[str],
+    metadata: dict | None = None,
+) -> dict:
+    """Report formulas and workbook layout using profile metadata only."""
+    profile = metadata or {}
+    column_profiles = [
+        item for item in profile.get("columns", [])
+        if isinstance(item, dict)
+    ]
+    has_structure_metadata = any(
+        key in profile
+        for key in (
+            "formula_count", "merged_ranges", "auto_filter_range",
+            "table_filter_ranges", "tables", "formula_details",
+        )
+    ) or bool(column_profiles)
+
+    sections = [f"**Estrutura da aba {sheet_name}**"]
+    if not has_structure_metadata:
+        sections.append(
+            "O perfil estrutural desta aba não está disponível nesta consulta. "
+            "Não é possível confirmar fórmulas, mesclagens ou filtros."
+        )
+        return {
+            "status": "answered",
+            "operation": "structure",
+            "answer": "\n\n".join(sections),
+            "used_rows": 0,
+        }
+
+    formula_count = profile.get("formula_count")
+    if formula_count is None:
+        formula_count = sum(int(item.get("formula_count", 0) or 0) for item in column_profiles)
+    formula_data_count = sum(
+        int(item.get("formula_data_count", 0) or 0) for item in column_profiles
+    )
+    formula_summary_count = sum(
+        int(item.get("formula_summary_count", 0) or 0) for item in column_profiles
+    )
+    sections.append(
+        "**Fórmulas detectadas**\n"
+        f"- Total: {formula_count}.\n"
+        f"- Em registros: {formula_data_count}.\n"
+        f"- Em totalizações: {formula_summary_count}."
+    )
+
+    formula_details = [
+        item for item in profile.get("formula_details", [])
+        if isinstance(item, dict)
+    ]
+    # Compatibility fallback for profiles created before the workbook-wide list existed.
+    if not formula_details:
+        seen_cells = set()
+        for column in column_profiles:
+            for example in column.get("formula_examples", []) or []:
+                if not isinstance(example, dict) or example.get("cell") in seen_cells:
+                    continue
+                seen_cells.add(example.get("cell"))
+                formula_details.append({
+                    **example,
+                    "column": column.get("name", "Coluna não identificada"),
+                })
+    if formula_count and formula_details:
+        formula_lines = []
+        for item in formula_details:
+            cell = str(item.get("cell") or "Célula não identificada")
+            column = str(item.get("column") or "Coluna não identificada")
+            row_kind = {
+                "summary": "totalização",
+                "observation": "observação",
+                "data": "registro",
+            }.get(item.get("row_kind"), "linha não classificada")
+            formula = str(item.get("formula") or "fórmula não disponível")
+            line = f"- **{cell}** ({column}; {row_kind}): `{formula}`"
+            cached = item.get("cached_result")
+            if cached is not None:
+                line += f" — resultado em cache: {cached}"
+            formula_lines.append(line)
+        sections.append("**Referências e fórmulas**\n" + "\n".join(formula_lines))
+    elif formula_count:
+        sections.append(
+            "As fórmulas foram contabilizadas, mas as referências e expressões "
+            "não estão disponíveis no perfil recebido."
+        )
+    else:
+        sections.append("Nenhuma fórmula foi detectada no perfil desta aba.")
+
+    if profile.get("formula_details_truncated"):
+        sections.append(
+            "A lista de referências foi limitada por segurança; a contagem total "
+            "acima continua sendo a contagem detectada."
+        )
+
+    merged_ranges = profile.get("merged_ranges")
+    if isinstance(merged_ranges, list):
+        sections.append(
+            "**Células mescladas**\n"
+            + (", ".join(str(item) for item in merged_ranges) if merged_ranges
+               else "Nenhuma mesclagem foi detectada.")
+        )
+    else:
+        sections.append("**Células mescladas:** informação não disponível.")
+
+    tables = [
+        item for item in profile.get("tables", [])
+        if isinstance(item, dict)
+    ]
+    if tables:
+        table_lines = []
+        for table in tables:
+            name = str(table.get("name") or "Nome não identificado")
+            reference = str(table.get("ref") or "Intervalo não identificado")
+            filter_status = (
+                "filtro habilitado" if table.get("has_filter")
+                else "sem filtro confirmado nos metadados"
+            )
+            table_lines.append(f"- **{name}** — {reference} ({filter_status}).")
+        sections.append("**Tabelas do Excel**\n" + "\n".join(table_lines))
+    elif profile.get("table_filter_ranges"):
+        sections.append(
+            "**Tabelas do Excel**\n"
+            + "\n".join(
+                f"- Tabela sem nome informado — {item}."
+                for item in profile["table_filter_ranges"]
+            )
+        )
+    else:
+        sections.append("**Tabelas do Excel:** nenhuma tabela foi detectada.")
+
+    table_ranges = profile.get("table_filter_ranges") or []
+    auto_filter_range = profile.get("auto_filter_range")
+    if auto_filter_range and not (
+        len(table_ranges) == 1 and str(auto_filter_range) == str(table_ranges[0])
+    ):
+        sections.append(f"**AutoFiltro da aba:** {auto_filter_range}.")
+    elif auto_filter_range and not tables:
+        sections.append(f"**Intervalo de filtro detectado:** {auto_filter_range}.")
+
+    active_filter_count = profile.get("active_filter_count")
+    if active_filter_count is not None:
+        sections.append(f"**Critérios de filtro ativos detectados:** {active_filter_count}.")
+
+    return {
+        "status": "answered",
+        "operation": "structure",
+        "answer": "\n\n".join(sections),
+        "used_rows": 0,
+    }
+
+
 def _show_literal_records(
     sheet_name: str,
     columns: Sequence[str],
@@ -1839,6 +2032,9 @@ def execute_spreadsheet_chat_intent(
             "status": "needs_clarification",
             "answer": intent.clarification or "Pode indicar qual informação deseja consultar?",
         }
+
+    if intent.operation == "structure":
+        return _show_structure(sheet_name, columns, metadata)
 
     if intent.operation == "count":
         return {
@@ -2156,8 +2352,8 @@ def chat_with_spreadsheet(
     intent = parse_spreadsheet_chat_intent(
         question, sheet_name, columns, question_history, metadata
     )
-    if intent.operation == "show_records":
-        # Literal record display must include source notes and total rows as-is.
+    if intent.operation in {"show_records", "structure"}:
+        # Structural audits and literal listings use the original full worksheet context.
         analysis_rows, excluded_rows = list(rows), []
     else:
         analysis_rows, excluded_rows = _filter_non_data_rows(rows, metadata, question)
@@ -2200,11 +2396,11 @@ def chat_with_spreadsheet(
             + " Foram preservadas no arquivo original."
         )
     warnings = result["audit"]["warnings"]
-    if warnings and result.get("status") == "answered" and intent.operation != "show_records":
+    if warnings and result.get("status") == "answered" and intent.operation not in {"show_records", "structure"}:
         result["answer"] += "\n\n**Conferência da planilha**\n" + "\n".join(
             f"- {warning}" for warning in warnings
         )
-    if result["audit"]["duplicates_kept"] and result.get("status") == "answered" and intent.operation != "show_records":
+    if result["audit"]["duplicates_kept"] and result.get("status") == "answered" and intent.operation not in {"show_records", "structure"}:
         result["answer"] += (
             f"\n\nForam mantidas {result['audit']['duplicates_kept']} linha(s) "
             "exatamente duplicada(s); a KAEL não as removeu automaticamente."
