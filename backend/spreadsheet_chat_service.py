@@ -158,6 +158,15 @@ def parse_spreadsheet_chat_intent(
         for item in question_history[-MAX_CHAT_HISTORY:]
         if isinstance(item, str) and item.strip()
     ]
+    # Explicit literal row/record listing takes precedence over the generic
+    # "all columns/data" summary shortcut, including prompts that say
+    # "include all columns".
+    if _is_record_listing_request(question):
+        return SpreadsheetChatIntent(
+            status="ready",
+            operation="show_records",
+            clarification="",
+        )
     if _is_all_data_request(question):
         return SpreadsheetChatIntent(
             status="ready",
