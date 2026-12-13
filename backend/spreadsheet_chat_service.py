@@ -1849,6 +1849,18 @@ def _show_structure(
     ) or bool(column_profiles)
 
     sections = [f"**Estrutura da aba {sheet_name}**"]
+    if profile.get("structure_metadata_available") is False:
+        sections.append(
+            "Há alterações em rascunho nesta aba. O perfil estrutural da versão "
+            "original não representa essas alterações; reimporte a versão salva "
+            "para auditar fórmulas, mesclagens e filtros com segurança."
+        )
+        return {
+            "status": "answered",
+            "operation": "structure",
+            "answer": "\\n\\n".join(sections),
+            "used_rows": 0,
+        }
     if not has_structure_metadata:
         sections.append(
             "O perfil estrutural desta aba não está disponível nesta consulta. "
