@@ -650,6 +650,73 @@ class SpreadsheetChatCalculationTests(unittest.TestCase):
         self.assertEqual(intent.status, "ready")
         self.assertEqual(intent.operation, "show_records")
 
+    def test_structural_question_is_not_mistaken_for_literal_record_listing(self):
+        question = (
+            "Na aba Vendas, informe quantas fórmulas foram detectadas ao todo, "
+            "quantas pertencem aos registros e quantas são de totalização. "
+            "Apresente as referências das células e as fórmulas de exemplo. "
+            "Informe também se há células mescladas e tabela com filtro."
+        )
+        intent = parse_spreadsheet_chat_intent(
+            question,
+            "Vendas",
+            ["Data", "Produto", "Quantidade", "Preço unitário", "Receita total"],
+        )
+        self.assertEqual(intent.status, "ready")
+        self.assertEqual(intent.operation, "structure")
+
+    def test_structure_answer_lists_all_formula_cells_and_layout_metadata(self):
+        metadata = {
+            "formula_count": 4,
+            "columns": [{
+                "name": "Receita total (R$)",
+                "formula_count": 4,
+                "formula_data_count": 3,
+                "formula_summary_count": 1,
+            }],
+            "formula_details": [
+                {"cell": "E5", "column": "Receita total (R$)", "formula": "=C5*D5", "cached_result": "25", "row_kind": "data"},
+                {"cell": "E6", "column": "Receita total (R$)", "formula": "=C6*D6", "cached_result": "24", "row_kind": "data"},
+                {"cell": "E7", "column": "Receita total (R$)", "formula": "=C7*D7", "cached_result": "26", "row_kind": "data"},
+                {"cell": "E8", "column": "Receita total (R$)", "formula": "=SUM(E5:E7)", "cached_result": "75", "row_kind": "summary"},
+            ],
+            "formula_details_truncated": False,
+            "merged_ranges": ["A1:E1", "A2:E2", "A8:D8"],
+            "auto_filter_range": "A4:E7",
+            "table_filter_ranges": ["A4:E7"],
+            "tables": [{
+                "name": "VendasFiltro",
+                "ref": "A4:E7",
+                "has_filter": True,
+                "active_filter_count": 0,
+            }],
+            "active_filter_count": 0,
+        }
+        result = execute_spreadsheet_chat_intent(
+            SpreadsheetChatIntent(status="ready", operation="structure"),
+            "Vendas",
+            ["Data", "Produto", "Quantidade", "Preço unitário", "Receita total"],
+            [],
+            "Liste a estrutura da aba",
+            metadata,
+        )
+        self.assertEqual(result["status"], "answered")
+        self.assertIn("Total: 4", result["answer"])
+        self.assertIn("Em registros: 3", result["answer"])
+        self.assertIn("Em totalizações: 1", result["answer"])
+        for cell, formula in {
+            "E5": "=C5*D5",
+            "E6": "=C6*D6",
+            "E7": "=C7*D7",
+            "E8": "=SUM(E5:E7)",
+        }.items():
+            self.assertIn(cell, result["answer"])
+            self.assertIn(formula, result["answer"])
+        for merged_range in ("A1:E1", "A2:E2", "A8:D8"):
+            self.assertIn(merged_range, result["answer"])
+        self.assertIn("VendasFiltro", result["answer"])
+        self.assertIn("A4:E7", result["answer"])
+
     def test_show_records_preserves_all_cells_and_non_data_rows(self):
         columns = ["Tipo", "Observação"]
         rows = [
