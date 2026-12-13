@@ -397,7 +397,7 @@ def _profile_sheet(
             table_details.append({
                 "name": str(getattr(table, "displayName", "")),
                 "ref": str(table.ref),
-                "has_filter": table_filter is not None,
+                "has_filter": table_filter is not None or bool(table.ref),
                 "active_filter_count": len(table_filter_columns),
             })
             if table_filter is not None:
