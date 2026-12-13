@@ -215,6 +215,7 @@ class SpreadsheetServiceTests(unittest.TestCase):
         )
         self.assertEqual(profile["tables"][0]["name"], "StressTable")
         self.assertEqual(profile["tables"][0]["ref"], "A4:E10")
+        self.assertTrue(profile["tables"][0]["has_filter"])
         value_column = next(item for item in profile["columns"] if item["name"] == "Valor")
         self.assertEqual(value_column["unit"], "BRL (R$)")
         # A blank on the total/observation rows is not a missing transaction value.
