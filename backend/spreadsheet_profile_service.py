@@ -215,7 +215,7 @@ def _profile_sheet(
     uncalculated_formula_count = 0
     # Keep a bounded, workbook-wide list for precise structural questions.
     formula_details = []
-    max_formula_details = 100
+    max_formula_details = 50
 
     for index, name in enumerate(columns):
         values = [row[index] if index < len(row) else None for row in data_rows]
