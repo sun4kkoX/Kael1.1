@@ -207,6 +207,14 @@ class SpreadsheetServiceTests(unittest.TestCase):
         self.assertGreaterEqual(profile["blank_rows"], 1)
         self.assertEqual(profile["ambiguous_date_count"], 1)
         self.assertGreaterEqual(profile["formula_count"], 5)
+        self.assertEqual(len(profile["formula_details"]), profile["formula_count"])
+        self.assertFalse(profile["formula_details_truncated"])
+        self.assertEqual(
+            {item["cell"] for item in profile["formula_details"]},
+            {"E5", "E7", "E8", "E9", "E10", "C11"},
+        )
+        self.assertEqual(profile["tables"][0]["name"], "StressTable")
+        self.assertEqual(profile["tables"][0]["ref"], "A4:E10")
         value_column = next(item for item in profile["columns"] if item["name"] == "Valor")
         self.assertEqual(value_column["unit"], "BRL (R$)")
         # A blank on the total/observation rows is not a missing transaction value.
